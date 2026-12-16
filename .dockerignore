@@ -1,6 +1,7 @@
 # Allowlist only the inputs used by the application Dockerfile.
 **
 !Dockerfile
+!LICENSE
 !backend/
 !backend/**
 !frontend/

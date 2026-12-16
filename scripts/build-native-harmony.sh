@@ -28,3 +28,4 @@ mode="${HARMONY_MODE:-release}"
 [[ "$mode" == release || "$mode" == debug ]] || exit 2
 hvigorw --mode module -p module=entry@default -p product=default -p buildMode="$mode" assembleHap --no-daemon
 python3 "$root/scripts/check-harmony-hap.py" entry/build/default/outputs/default/entry-default-unsigned.hap "$output" "$mode"
+cp "$root/LICENSE" "$output/LICENSE"

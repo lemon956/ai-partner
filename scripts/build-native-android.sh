@@ -16,6 +16,7 @@ python3 "$partner_root/scripts/generate-android-signing.py"
 "$partner_root/android/gradlew" -p "$partner_root/android" assembleRelease testDebugUnitTest lintRelease --no-daemon --console=plain "$@"
 mkdir -p "$partner_root/.build/android-native"
 cp "$partner_root/android/app/build/outputs/apk/release/app-release.apk" "$partner_root/.build/android-native/partner-release.apk"
+cp "$partner_root/LICENSE" "$partner_root/.build/android-native/LICENSE"
 python3 - "$partner_root" <<'PY'
 from pathlib import Path
 import hashlib,sys

@@ -23,6 +23,10 @@ class OfflineBuildTests(unittest.TestCase):
             self.assertEqual([line for line in recipe.splitlines() if line.startswith(('FROM ', 'RUN '))],
                              ['FROM scratch'])
             standard = (offline.ROOT / 'Dockerfile').read_text()
+            self.assertEqual((stage / 'LICENSE').read_bytes(), (offline.ROOT / 'LICENSE').read_bytes())
+            for dockerfile in (recipe, standard):
+                self.assertIn('COPY LICENSE /app/LICENSE', dockerfile.splitlines())
+                self.assertIn('LABEL org.opencontainers.image.licenses="MIT"', dockerfile.splitlines())
             self.assertEqual(recipe[recipe.index('ENV PARTNER_ADDR='):], standard[standard.index('ENV PARTNER_ADDR='):])
 
     def test_failed_build_preserves_previous_context(self):

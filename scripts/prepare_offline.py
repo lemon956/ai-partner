@@ -14,7 +14,7 @@ OUTPUT = ROOT / '.build' / 'partner-offline'
 
 
 def prepare_runtime(stage):
-    # Copy only public trust roots and example files. Never copy the project
+    # Copy only public trust roots, license and example files. Never copy the project
     # directory, .env, the active YAML, or the host's user database.
     bundle = next((p for p in map(Path, (
         '/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt',
@@ -36,6 +36,7 @@ def prepare_runtime(stage):
     tmp.chmod(0o1777)
     (stage / 'config').mkdir()
     shutil.copyfile(ROOT / 'config/partner.example.yaml', stage / 'config/partner.example.yaml')
+    shutil.copyfile(ROOT / 'LICENSE', stage / 'LICENSE')
     shutil.copyfile(ROOT / 'deploy/offline/Dockerfile', stage / 'Dockerfile')
 
 

@@ -1,7 +1,9 @@
 # Standalone context created by scripts/prepare_offline.py. No registry frontend.
 FROM scratch
+LABEL org.opencontainers.image.licenses="MIT"
 COPY runtime/ /
 WORKDIR /app
+COPY LICENSE /app/LICENSE
 COPY partner /app/partner
 COPY frontend/dist frontend/dist
 COPY admin/dist admin/dist

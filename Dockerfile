@@ -44,8 +44,10 @@ RUN mkdir -p /runtime/etc/ssl/certs /runtime/tmp \
 COPY config/partner.example.yaml /public-config/
 
 FROM ${RUNTIME_IMAGE}
+LABEL org.opencontainers.image.licenses="MIT"
 COPY --from=backend /runtime/ /
 WORKDIR /app
+COPY LICENSE /app/LICENSE
 COPY --from=backend /partner /app/partner
 COPY --from=frontend /build/frontend/dist frontend/dist
 COPY --from=admin /build/admin/dist admin/dist
