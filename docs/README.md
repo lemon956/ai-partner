@@ -29,7 +29,7 @@
 | 配置图片、音频与视频附件 | [聊天媒体与视频](chat-media.md) → [环境音与插话策略](voice-interruption.md) |
 | 配置语音与实时通话 | [能力/调用方式](framework.md) → [实时通话](realtime-voice.md) → [HTTPS 与访问](server-access.md) |
 | 管理设备隐私、机器人与语音状态 | [隐私与机器人](privacy-and-companions.md) |
-| 构建移动客户端 | [原生 Android](android-client.md) / [原生鸿蒙](harmony-client.md) / [移动端维护范围](client.md) |
+| 安装移动客户端 | [下载 Android APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk) / [Android 连接](android-client.md) / [鸿蒙签名与打包图解](harmony-client.md) / [移动端维护范围](client.md) |
 | 查看当前验证范围 | [测试入口与思维导图](testing/README.md) → 对应专项报告和逐例证据 |
 
 ## 文档职责

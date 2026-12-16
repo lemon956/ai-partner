@@ -51,7 +51,7 @@
 
 [八种地图来源](map-sources.md)共用同一渲染器。只请求可见区域，服务商能从 IP 和图块编号推断浏览区域。五个内置公共图层和自建 XYZ 由手机直连，均不携带栖伴令牌。天地图由已登录的手机请求栖伴后端，后端附加服务端密钥访问天地图。地图图块请求不携带聊天文本或原始 GPS 坐标。手机使用应用内存和 48 MiB 的私有 HTTP 缓存，按响应头复用图片。天地图响应禁止写入 HTTP 缓存。删除对话不会清除应用缓存，可在系统设置清除栖伴缓存。没有批量或离线下载功能。
 
-跳转时优先对已安装且可调用的[高德地图](https://lbs.amap.com/api/amap-mobile/guide/android/marker)和[百度地图](https://lbsyun.baidu.com/docs/webapi?title=mapadjustment%2Furi%2Fandriod)使用各自支持的原始 GPS 坐标参数，其他支持 [Android geo](https://developer.android.com/guide/components/intents-common#Maps) 的应用可进入选择列表。未解析出坐标时按原名搜索。只在用户点击后才会将目标交给外部应用。卓易通是否暴露鸿蒙原生地图取决于手机的跨系统桥接能力。
+跳转时优先对已安装且可调用的[高德地图](https://lbs.amap.com/api/amap-mobile/guide/android/marker)和[百度地图](https://lbsyun.baidu.com/docs/webapi?title=mapadjustment%2Furi%2Fandriod)使用各自支持的原始 GPS 坐标参数，其他支持 [Android geo](https://developer.android.com/guide/components/intents-common#Maps) 的应用可进入选择列表。未解析出坐标时按原名搜索。只在用户点击后才会将目标交给外部应用。
 
 ## 位置与声纹
 
@@ -63,6 +63,6 @@
 
 先按原方式更新 Go／Web／后台，启动会执行迁移 20；再覆盖安装同签名 Android 0.8.2。仅天地图需要单独设置服务端密钥。旧后端未声明设备动作协议时，新 App 不发送新增字段，也不开放这些工具。
 
-使用公开 Android Intent 和单次选择接口，而非厂商私有组件名。未安装处理应用、系统拒绝和分类不可直达会给出失败或回退状态。当前已完成构建、模拟系统及隔离数据库测试；厂商真机仍需验收。特别是卓易通：能解析 Android Intent 不等于它能转发到鸿蒙原生日历、时钟、联系人或设置，必须在实际手机上核对结果。
+使用公开 Android Intent 和单次选择接口，而非厂商私有组件名。未安装处理应用、系统拒绝和分类不可直达会给出失败或回退状态。
 
 协议、状态与故障恢复见[设备动作设计](design/native-device-actions.md)，校验记录见[测试报告](testing/companion-sharing-voiceprint-20261213.md)。公开接口依据：[Android Common Intents](https://developer.android.com/guide/components/intents-common)、[接收其他应用的数据](https://developer.android.com/training/sharing/receive)、[Settings](https://developer.android.com/reference/android/provider/Settings)。

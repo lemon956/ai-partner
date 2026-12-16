@@ -26,11 +26,11 @@ Android 使用标准 `CalendarContract`，不写死小米、OPPO、vivo、荣耀
 
 新建/改期在同一 Calendar Provider batch 中提交日程和闹铃；删除同步移除闹铃及事件。权限撤销、只读账户、无可用 Provider、无系统查看入口或回读失败会明确报错。手机需在“我的 → 隐私设置”授权日历读写后自动连接本机保存位置，多份管理位于“我的 → 应用设置 → 日历管理”，不要求日程的 Android 准时闹钟权限，也不由本应用申请通知权限代替日历通知设置。
 
-卓易通如暴露标准 Calendar Provider，可以使用相同连接与 CRUD 流程；“打开系统日历”及日程详情使用标准日历 Intent，能否映射到鸿蒙日历由卓易通决定。没有公开接口或设备证据时，不能宣称支持直写鸿蒙 Calendar Kit，也不能把兼容层内的成功当作鸿蒙原生日历成功。若无可用桥接，显示限制，不回退到应用定时器或文件导入。
+鸿蒙客户端通过系统 Calendar Kit 写入日程。请在对应设备的系统日历中检查事件和提醒时间。
 
 Web 通过注册的原生设备或桌面连接器执行，浏览器没有通用的本地日历权限。GNOME、macOS、Windows 的安装与实际验证范围见[日历连接器](calendar-connectors.md)。桌面 helper 使用各自的原生日历接口；Windows 仍只覆盖经典 Outlook COM，不能称为通用 Windows 日历支持。
 
-参考：[Android Calendar Provider](https://developer.android.com/identity/providers/calendar-provider)、[日历账户能力列](https://developer.android.com/reference/android/provider/CalendarContract.CalendarColumns.html)、[卓易通常见问题](https://www.droitong.com/CommonQues.html)。查阅日期：2026-12-12，公开卓易通资料未提供 APK 直接调用鸿蒙 Calendar Kit 的接口说明。
+参考：[Android Calendar Provider](https://developer.android.com/identity/providers/calendar-provider)、[日历账户能力列](https://developer.android.com/reference/android/provider/CalendarContract.CalendarColumns.html)。
 
 ## 保留的工具与配置
 

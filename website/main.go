@@ -42,7 +42,7 @@ var pages = []page{
 	{"工作原理", "tools-and-reminders", "工具与系统日历"},
 	{"工作原理", "trace-principles", "链路追踪与隐私"},
 	{"客户端", "android-client", "Android 客户端"},
-	{"客户端", "harmony-client", "鸿蒙客户端"},
+	{"客户端", "harmony-client", "鸿蒙签名与打包"},
 	{"客户端", "privacy-and-companions", "隐私与机器人"},
 	{"客户端", "chat-media", "多媒体消息"},
 	{"部署与访问", "deployment", "源码部署与备份"},
@@ -51,13 +51,14 @@ var pages = []page{
 	{"开发与参考", "admin-reference", "后台字段参考"},
 	{"开发与参考", "services", "外部服务与协议"},
 	{"开发与参考", "development", "开发与测试"},
-	{"开发与参考", "publishing", "镜像与网站发布"},
+	{"开发与参考", "publishing", "镜像、APK 与网站发布"},
 }
 
-// Only reviewed, synthetic screenshots referenced by the guides may ship.
+// Only reviewed screenshots and diagrams referenced by the guides may ship.
 var screenshots = []string{
 	"login", "navigation", "connection", "protocol", "model", "binding", "verify",
 	"routing", "robot", "memory", "lab", "voice", "search", "trace-demo",
+	"harmony-auto", "harmony-csr", "harmony-certificate", "harmony-profile", "harmony-build", "harmony-release",
 }
 
 type entry struct{ Page, Title, URL, Text string }

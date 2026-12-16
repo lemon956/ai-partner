@@ -11,9 +11,9 @@
 
 [YAML 示例](../config/grpc.example.yaml)与[对应 proto](../config/grpc-inference.example.proto)采用自托管示范契约，需合并到现有配置；不是云服务预设或可覆盖全部配置的独立部署文件。真实服务应替换描述符和方法。
 
-以下命令可在 Fish 逐条运行。应用运行时不依赖 protoc：
+在终端生成描述符。应用运行时无需 protoc。
 
-```fish
+```sh
 protoc -I /你的/proto根目录 --include_imports --descriptor_set_out=/tmp/model.pb /你的/proto根目录/model.proto
 go -C backend run -buildvcs=false ./cmd/partner-proto-descriptor --input /tmp/model.pb --output /tmp/model-descriptor.json
 ```
@@ -56,6 +56,6 @@ grpc:
 
 ## 验证范围
 
-已验证本机原生 gRPC HTTP/2、动态描述符、oneof、批量分句、Metadata、取消和数据库持久化；尚未调用真实云端供应商或验收其私有 proto、mTLS、音质和性能。[本轮报告](testing/grpc-protocol-20261210.md)区分这些范围。
+对接前请用目标服务提供的 proto、鉴权方式和测试样本验证兼容性。
 
 gRPC-Web、ConnectRPC、WebRTC 不会因为新增原生 gRPC 而自动支持。四种标准 RPC 形态参见 [官方 Go gRPC 说明](https://grpc.io/docs/languages/go/basics/)，项目支持范围以上述实现为准。

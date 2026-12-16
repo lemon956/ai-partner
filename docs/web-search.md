@@ -29,23 +29,13 @@ docker compose --profile browser up -d browser
 
 Docker 部署建议在项目的 `.env` 中把 `browser` 追加到已有的 `COMPOSE_PROFILES`。例如已使用 HTTPS 时保留原配置并写成 `COMPOSE_PROFILES=https,browser`。保存后在安装目录执行启动命令。
 
-```fish
+```sh
 docker compose up -d
 ```
 
-新版本主服务已更新时，可单独执行 `sudo docker compose --profile browser up -d browser`。容器通过内部网络与后端通信，不发布 9222 端口，不挂载配置或个人目录。无头浏览器镜像独立下载，默认使用固定摘要的 [chromedp/headless-shell](https://github.com/chromedp/docker-headless-shell)，可用 `PARTNER_BROWSER_IMAGE` 指定本地兼容镜像。只使用搜索 API 和 HTTP 正文提取时无需该容器。
-
-已有 PostgreSQL 和离线构建目录的部署，可只更新主服务并启动浏览器。离线目录只包含栖伴应用，完全离线的机器需提前导入匹配平台的镜像。
-
-```fish
-sudo docker compose -f compose.yaml -f deploy/compose.offline.yaml --profile browser up -d --build --no-deps partner browser
-```
+新版本主服务已更新时，可单独执行 `docker compose --profile browser up -d browser`。容器通过内部网络与后端通信，不发布 9222 端口，不挂载配置或个人目录。无头浏览器镜像独立下载，默认使用固定摘要的 [chromedp/headless-shell](https://github.com/chromedp/docker-headless-shell)，可用 `PARTNER_BROWSER_IMAGE` 指定本地兼容镜像。只使用搜索 API 和 HTTP 正文提取时无需该容器。
 
 自动检测依次检查 `PARTNER_BROWSER_CDP_URL`、本机可执行文件和 Compose 指定的 `PARTNER_BROWSER_DOCKER_URL`，使用首先找到的配置。Docker 中的本机指容器内部。要使用专用远程 Chromium，选择「远程 CDP」并填写 HTTP(S) 调试根地址或 WS(S) 的 `/devtools/browser/…` 地址。请只连接自己控制的专用实例，不要公开调试端口。原有 [Playwright MCP](mcp-presets.md) 可以独立保留，两者不需要同时安装。
-
-## sing-box 与 Fake-IP
-
-若代理将域名解析到合成地址，可先换用能返回真实公网地址的搜索引擎，或在本机代理里为需要读取的域名使用正常 DNS。若已确认部署网络由可信 sing-box 接管 `198.18.0.0/15`，还可在 `.env` 显式设置 `PARTNER_WEB_ALLOW_FAKE_IP=1` 并重新创建后端容器。此选项默认关闭，仅用于 HTTPS 域名的合成解析结果，不允许直接访问该范围内的 IP 地址。不要在未接管这段地址的网络中开启。
 
 ## 配置文件
 

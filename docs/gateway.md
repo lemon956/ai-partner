@@ -27,9 +27,9 @@ PARTNER_GATEWAY_UPSTREAM=partner:8000
 
 启动 / 更新：
 
-```fish
-sudo docker compose up -d --build
-sudo docker compose logs --tail=100 https
+```sh
+docker compose up -d --build
+docker compose logs --tail=100 https
 ```
 
 修改 `.env` 后用 `up -d` 更新容器环境；`restart` 不更新环境变量。应用也需要新的入口地址，因此更改主机名或端口后应更新应用和网关。
@@ -42,7 +42,7 @@ sudo docker compose logs --tail=100 https
 
 复制默认配置作为自己的文件，保留现有证书分发 import，然后编辑监听策略、转发规则或访问日志：
 
-```fish
+```sh
 cp deploy/https/Caddyfile deploy/https/Caddyfile.local
 ```
 
@@ -54,17 +54,17 @@ PARTNER_CADDYFILE=./deploy/https/Caddyfile.local
 
 使用提供的 [Compose 附加文件](../deploy/https/compose.custom.example.yaml)：
 
-```fish
-sudo docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml --profile https up -d --build
+```sh
+docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml --profile https up -d --build
 ```
 
 附加文件只读挂载主 Caddyfile，保留原数据卷与镜像内的 `bootstrap.caddy`。路径相对于根 `compose.yaml`，也可填写绝对路径；不存在的文件会报错，不会自动创建空目录。
 
 每次直接修改挂载文件后，先校验再重启网关读取新内容。内置网关关闭了 Caddy 管理 API，使用重启生效：
 
-```fish
-sudo docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml exec https caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-and sudo docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml restart https
+```sh
+docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml exec https caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile &&
+    docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml restart https
 ```
 
 后续维护均需带同一组 `-f` 参数。若同时修改环境变量或镜像，使用同一组参数执行 `up -d --build --force-recreate https`。仅重建容器不删除 CA 卷。
@@ -80,7 +80,7 @@ PARTNER_ACCESS_MODE=public_https
 PARTNER_PUBLIC_URL=https://partner.example.com
 ```
 
-将示例域名换为自己的真实域名，按实际 DNS 和证书方案部署网关，然后执行 `sudo docker compose up -d --build partner` 更新应用。由内置网关切换过来时，可执行 `sudo docker compose --profile https stop https` 停止原网关，保留证书卷。
+将示例域名换为自己的真实域名，按实际 DNS 和证书方案部署网关，然后执行 `docker compose up -d --build partner` 更新应用。由内置网关切换过来时，可执行 `docker compose --profile https stop https` 停止原网关，保留证书卷。
 
 也可取消上述 `PARTNER_ACCESS_MODE` / `PARTNER_PUBLIC_URL` 环境覆盖，改在“管理后台 → 安全访问”选择受信任域名 HTTPS 并保存地址，重启应用生效。外部网关和 DNS 的地址仍需同步配置。
 

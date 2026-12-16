@@ -28,8 +28,8 @@ PARTNER_HTTPS_PORT=8443
 
 `192.168.1.10` 是示例，需要替换为服务器实际 IP。然后按普通部署命令启动：
 
-```fish
-sudo docker compose up -d --build
+```sh
+docker compose up -d --build
 ```
 
 新部署模板默认启用 HTTPS profile。对于已有 `.env`，添加 `COMPOSE_PROFILES=https` 后使用同一命令重建。若已经通过其他反向代理提供域名 HTTPS，可将此值留空。

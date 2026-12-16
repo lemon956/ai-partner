@@ -1,6 +1,6 @@
 # 快速开始
 
-先用公开镜像在本机启动栖伴，再到管理后台接通第一个文字模型。准备好 Docker、支持 `configs.content` 的 Docker Compose v2、curl 和 OpenSSL。以下命令适用于 fish 和 Bash。
+先用公开镜像在本机启动栖伴，再到管理后台接通第一个文字模型。准备好 Docker、支持 `configs.content` 的 Docker Compose v2、curl 和 OpenSSL。在终端按顺序执行以下命令。
 
 ## 1. 下载镜像版 Compose
 
@@ -57,7 +57,7 @@ curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/a
 
 **[继续看图配置第一个模型 →](admin-configuration.md)**
 
-验证通过后，打开 [聊天网页](http://127.0.0.1:8000/) 用同一令牌单独登录，发送第一条消息。手机接入见 [Android](android-client.md) 或 [原生鸿蒙](harmony-client.md)。
+验证通过后，打开 [聊天网页](http://127.0.0.1:8000/) 用同一令牌单独登录，发送第一条消息。手机可[直接下载 Android APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk)，参照[连接说明](android-client.md)登录。鸿蒙设备见[申请签名和打包图解](harmony-client.md)。
 
 ## 已有源码部署如何换成镜像
 

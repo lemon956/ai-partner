@@ -4,19 +4,7 @@
 
 需要 Go 1.26+、Node.js 22.12+（或 20.19+）、npm，以及 PostgreSQL 17+ / pgvector。容器启动还需要可用的 Docker Compose 和正在运行的 Docker 服务。主服务无需 Python 或 C 编译环境；可选 GNOME 日历连接器需要 Python GI。
 
-先运行 `docker compose version` 确认 Compose 可用。如果执行 `docker compose up -d db` 出现 `unknown shorthand flag: 'd' in -d` 或 `docker: unknown command: docker compose`，先检查 Compose 是否安装；命令中的 `-d` 位置是正确的。
-
-Fedora 使用系统仓库的 Moby / docker-cli 时，安装包名称为 `docker-compose`：
-
-```bash
-sudo dnf install docker-compose
-sudo systemctl start docker
-docker compose version
-```
-
-如果使用 Docker 官方仓库的 docker-ce，Compose 包名称通常为 `docker-compose-plugin`。按当前 Docker 的安装来源选择组件，见 [Fedora Compose 安装说明](https://developer.fedoraproject.org/tools/docker/compose.html) 和 [Docker 官方说明](https://docs.docker.com/compose/install/linux/)。
-
-下面的 Docker 命令需要当前用户拥有 Docker 服务访问权限；没有权限时，用 `sudo docker compose ...` 执行。已经配置的 rootless Docker 无需启动系统级服务。可用 `docker info` 检查当前上下文能否访问服务。
+使用 `docker compose version` 和 `docker info` 检查环境。需要安装时参阅 [Docker Compose 安装指南](https://docs.docker.com/compose/install/)。
 
 ```bash
 # 仅首次创建；已有配置不要覆盖。
@@ -30,7 +18,7 @@ npm --prefix admin ci
 node scripts/dev.mjs
 ```
 
-使用 Podman 时，`podman compose` 还需要独立的 Compose provider；只有 Podman 引擎并不足够。可先检查 `podman compose version`，再使用 `podman compose up -d db`；Fedora 也可安装 `podman-compose` 作为 provider。已有数据库可以直接填写连接信息，先由有权限的角色安装扩展：
+使用 Podman 时，`podman compose` 还需要独立的 Compose provider；只有 Podman 引擎并不足够。可先检查 `podman compose version`，再使用 `podman compose up -d db`。已有数据库可以直接填写连接信息，先由有权限的角色安装扩展：
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -91,7 +79,7 @@ make integration-test
 
 [全局调度示例](design/global-routing.example.yaml)与[独立路由示例](design/router-models.example.yaml)使用虚构服务。现有部署先导出目录，再合并 `settings.global_routing`、`settings.model_bindings` 及所需的模型和连接。首次初始化自动导入，已有数据库需要在「同步与文件导入」显式导入。导入会替换模型目录，勿用示例覆盖自己的配置。
 
-```fish
+```sh
 npm --prefix admin test
 npm --prefix admin run build
 go test ./backend/internal/companion -run '^Test(GlobalRouting|Router)' -race -count=1

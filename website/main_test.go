@@ -36,6 +36,9 @@ func TestGuidesAndScreenshots(t *testing.T) {
 		if (p.ID == "admin-configuration" || p.ID == "quickstart") && len(images) < 2 {
 			t.Errorf("missing setup instructions in %s", p.ID)
 		}
+		if p.ID == "harmony-client" && len(images) < 6 {
+			t.Error("missing illustrated HarmonyOS signing and packaging instructions")
+		}
 		for _, match := range images {
 			file := match[1]
 			if _, ok := expected[file]; !ok {

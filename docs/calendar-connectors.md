@@ -4,7 +4,7 @@
 
 | 平台 | 实现 | 当前验证情况 |
 | --- | --- | --- |
-| Android | Kotlin Calendar Provider，运行时读取/写入权限、账户提醒能力检查、batch提交及回读 | 0.5.0 已有隔离 Provider 测试；不同厂商真机与卓易通到鸿蒙日历映射仍待分别验收 |
+| Android | Kotlin Calendar Provider，运行时读取/写入权限、账户提醒能力检查、batch提交及回读 | 可写账户和支持的提醒方式由系统日历提供 |
 | iOS | 未来可独立接入 EventKit | 旧工程已移除，当前未实现 |
 | HarmonyOS | [Calendar Kit](harmony-client.md)，本机授权、设备注册、命令回执、日历快照 | 已编译，实际可见账户、提醒触发和锁屏行为待签名真机验收 |
 | GNOME | Go 连接器 + Python GI/Evolution Data Server | 隔离 D-Bus 日历已验证创建、去重、读、改、删 |
@@ -18,13 +18,14 @@ Harmony 普通公开权限能访问的日历范围由系统版本控制；较新
 
 需要已登录的 GNOME 用户会话、Evolution Data Server 和 Python GI，不要以 root 运行连接器。Fedora 通常需要 `python3-gobject`、`evolution-data-server`，Ubuntu 通常需要 `python3-gi`、`gir1.2-ecal-2.0`、`gir1.2-edataserver-1.2`、`gir1.2-ical-3.0`。缺少可写日历时，先在 GNOME 日历中建立一个本地日历。
 
-在仓库根目录使用 fish：
+以下命令在仓库根目录的 Bash 终端执行。
 
-```fish
+```bash
 mkdir -p .bin
 go build -buildvcs=false -o .bin/partner-calendar-connector ./backend/cmd/partner-calendar-connector
-read -s -P '个人访问令牌: ' -x PARTNER_ACCESS_TOKEN
-.bin/partner-calendar-connector --server https://你的服务地址 --name 'GNOME 日历' --helper /usr/bin/python3 --helper-arg (pwd)/connectors/gnome/calendar.py
+read -rs -p '个人访问令牌 ' PARTNER_ACCESS_TOKEN
+export PARTNER_ACCESS_TOKEN
+.bin/partner-calendar-connector --server https://你的服务地址 --name 'GNOME 日历' --helper /usr/bin/python3 --helper-arg "$PWD/connectors/gnome/calendar.py"
 ```
 
 然后在 Web「系统日历日程 → 日历连接」或 Android「我的 → 应用设置 → 日历管理 → 其他已授权设备」刷新查看。创建日程时选择该设备下的日历。源代码路径含空格时可使用带引号的绝对路径参数。设备身份保存在用户配置目录的 `partner/`，文件不含令牌；另一服务使用独立的 `--state /绝对路径/device.json`。令牌从环境读取，连接器不会将它传给日历 helper。
@@ -59,4 +60,4 @@ read -s -P '个人访问令牌: ' -x PARTNER_ACCESS_TOKEN
 
 新建与修改日程必须选择可写且支持提醒的设备日历，默认开始时提醒。后端不再生成关联的应用计时任务。Android 已验证日程和闹铃回读；GNOME/Windows/macOS helper 目前使用各自系统 API 确认，不能继承 Android 的验证范围。日程已在系统保存后，应用离线不影响该日历的本地闹铃；取消与修改未同步时，系统仍可能执行旧安排。
 
-卓易通有标准 Calendar Provider 时自动使用相同适配器；标准 Intent 可打开它实际暴露的日历界面。没有公开鸿蒙 Calendar Kit 直调 API，当前不保证映射到鸿蒙原生日历。若没有接口或账户，明确不可用，不创建兼容层假账户。旧独立提醒停用与重建说明见[工具与系统日历](tools-and-reminders.md#050-升级)。
+鸿蒙设备请使用[原生客户端](harmony-client.md)授权日历。旧独立提醒停用与重建说明见[工具与系统日历](tools-and-reminders.md#050-升级)。

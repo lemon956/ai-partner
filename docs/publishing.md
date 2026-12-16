@@ -1,12 +1,43 @@
-# 镜像与网站发布
+# 镜像、APK 与网站发布
 
 栖伴的源码、应用镜像和介绍网站分别由 GitHub、GitHub Container Registry 和 GitHub Pages 托管。网站是独立的静态文档，真实管理后台仍在各自部署的 `/admin/`，网站没有模型密钥，也不连接个人服务器。
 
 ## 首次准备
 
 1. 在仓库 Settings → Pages 选择 GitHub Actions 作为 Source。启用仓库的 Actions，确保可用 Pages 部署和包写入权限。参见 [GitHub Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)。
-2. 提交前查看 `git status --short`，只加入源代码、公开示例与文档。不要提交真实 YAML、`.env`、设备签名、数据库、截图证据或个人测试数据。
+2. 提交前查看 `git status --short`，只加入源代码、公开示例与文档。不要提交真实 YAML、`.env`、签名私钥、口令、调试 Profile、数据库、截图证据或个人测试数据。
 3. 发布首个版本后，在个人或组织的 Packages → 对应镜像 → Package settings 中核对可见性。需要匿名拉取时将包设为 Public。镜像首次发布可能默认私有，仓库公开与包公开分别管理。参见 [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。
+
+## 发布 Android 安装包
+
+用户从 [GitHub Releases](https://github.com/lemon956/ai-partner/releases) 下载 `partner-android.apk`。每次发布同时提供 SHA-256 文件和对应标签的源码。Android 标签以 `android-v` 开头，服务端镜像使用单独的 `v` 标签。
+
+### 维护者签名
+
+1. 在 `android/app/build.gradle.kts` 中更新 `versionName` 和递增的 `versionCode`。先核对已备份的正式签名文件。正式发布必须沿用原有密钥。Fork 请配置自己的包名和证书指纹，并同步修改 `scripts/android-release.py` 中的包名校验和 `CERT`。
+2. 使用与工作流一致的 Linux 构建环境、JDK 17、Android SDK 35、Build Tools 35.0.0、Python 3.11+ 和标准 zlib。设置 `JAVA_HOME`、`ANDROID_HOME`。在干净的源码目录执行以下命令。
+
+```bash
+python3 -m venv .build/release-tools
+.build/release-tools/bin/pip install --only-binary=:all: --require-hashes -r scripts/android-release-requirements.txt
+bash scripts/build-native-android.sh
+.build/release-tools/bin/python scripts/android-release.py extract .build/android-native/partner-release.apk
+```
+
+3. 提取脚本核对 APK 的包名、版本、发布证书和签名，只生成 `android/signatures/<versionCode>/` 下的公开签名块、偏移和文件 SHA-256。已有版本目录不会被覆盖。将源码与这三个文件一同提交到 `main`。不要提交 `.signing/`、密钥库、口令或设备调试文件。
+
+### 在 GitHub 上验证与发布
+
+打开 [Android APK 工作流](https://github.com/lemon956/ai-partner/actions/workflows/android.yml)。主分支提交签名数据后会自动验证，也可手动运行。Actions 从源码构建未签名包，按 [F-Droid 的可复现构建方法](https://f-droid.org/en/docs/Reproducible_Builds/)附上公开签名，再核对整个 APK 的 SHA-256 和签名证书。私钥只在维护者本地使用。
+
+确认对应提交验证通过后，用下列命令发布。将示例版本替换为实际 `versionName`，确认当前提交与已验证版本一致。
+
+```sh
+git tag android-v1.2.3
+git push origin android-v1.2.3
+```
+
+标签触发重新构建与验签。校验失败时不会创建 Release，请比对源码、SDK、JDK 和 ZIP 压缩实现。成功后检查 APK 直链和校验文件，并同步更新下载入口。
 
 ## 发布镜像
 

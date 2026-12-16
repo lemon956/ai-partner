@@ -1,62 +1,121 @@
-# 栖伴原生鸿蒙客户端
+# 鸿蒙客户端签名与打包
 
-工程目录为 `harmony/`。使用 ArkTS、ArkUI 和 Stage 模型，支持 HarmonyOS 5.0.2 / API 14 起的 ARM64 手机和平板。本次构建使用 HarmonyOS SDK 5.1.0.125 / API 18。鸿蒙工程独立于 Android APK 和卓易通，服务配置仍在独立管理后台。
+栖伴的原生鸿蒙工程在 `harmony/`，支持 **HarmonyOS 5.0.2（API 14）及以上**的 ARM64 手机和平板。首次在自己手机上运行，建议选 A，无需上架。
 
-## 在鸿蒙手机上运行
+| 目标 | 选择 | 完成后得到 |
+| --- | --- | --- |
+| 在手机上试用 | [A · 自动签名](#自动签名) | DevEco Studio 安装并启动应用 |
+| 自己管理调试证书和设备 | [B · 手动签名](#手动签名) | 已签名的调试 HAP |
+| 准备提交应用市场 | [C · 正式发布](#正式发布) | 用发布证书签名的 APP 包 |
 
-1. **按需更新服务。** 如果后端已运行 0.8.11，只需覆盖安装鸿蒙客户端即可修复语音条显示，原有语音可直接播放。如果还在使用 0.8.7 之前的后端，请先备份数据库，再在项目根目录执行 `sudo docker compose up -d --build`。启动时自动执行迁移 22，保留原消息和附件。记忆详情支持[使用范围与删除预览](memory.md)。旧后端缺少个人统计和鸿蒙语音握手兼容处理。
-2. 选择签名方式。已有手动申请的调试证书和 Profile 时，可以直接用下方的[命令行签名和安装](#命令行签名和安装)，再继续第 4 步。使用自动签名时，打开 DevEco Studio，选择 Open，选择包含 `build-profile.json5` 和 `AppScope/` 的 `harmony/` 目录。源码压缩包已经包含模型。若从仓库获取，先在仓库根目录运行 `python3 scripts/prepare-voiceprint.py --harmony`。等待 ohpm 完成依赖同步。
-3. 在手机上启用开发者模式和 USB 调试，连接电脑并在手机侧允许调试。选择已连接的设备。在 DevEco Studio 的 File → Project Structure → Project → Signing Configs 中选择 default，启用 Automatically generate signature，按提示登录华为开发者账号并应用。选择 entry，点 Run。真机调试无需先发布到应用市场。详见[华为调试签名说明](https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/ide-hmos-signing/)。
-4. 进入栖伴，填写手机可访问的电脑地址。例如在同一局域网填写 `192.168.1.15:8000`，请替换为部署主机当前地址。反代可填 `https://your-domain.example/partner`，无需手动追加 `/api`。先测试网络，再用个人访问令牌验证。客户端把换得的设备会话保存到系统 Asset Store，常规使用无需重复粘贴令牌。公网使用可信 HTTPS，反代同时转发 SSE 和 WebSocket。
-5. 从卓易通 APK 迁移时，两端的系统授权、设备会话和声纹各自独立。建议先在原客户端断开不再使用的日历同步，再在鸿蒙客户端的“日程 → 连接本机日历”里授权。已有安排保留原目标日历，先确认实际日历中的事件，避免重复创建。
+下图均为操作示意，界面名称可能随开发工具版本调整。图片中的文件名和设备名为示例。
 
-未签名 HAP 不能直接安装。DevEco 的 Run 会从工程生成调试签名包。正式分发需要与应用包名匹配的发布签名和 Profile。默认包名为 `io.partner.companion`。如需使用自有包名，在华为平台注册对应的 APP ID，并同步设置 `harmony/AppScope/app.json5` 的 `bundleName`。后台作业、通知跳转和分享校验均读取本应用的实际包名。不要把私钥、签名口令、Profile 或自动签名写入的本机配置提交到仓库。
+## 打开工程
 
-## 在开发者中心手动申请调试证书
+1. 准备[华为开发者账号](https://developer.huawei.com/consumer/cn/)、[DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/) 和 Python 3。安装工程目标 SDK 5.1.0（API 18）。
+2. 下载并解压[项目源码](https://github.com/lemon956/ai-partner/archive/refs/heads/main.zip)。在含有 `scripts/`、`harmony/` 的仓库根目录执行以下命令，准备并校验离线声纹模型。
 
-已使用 DevEco Studio 自动签名的设备可以跳过此节。手动申请时，在项目根目录运行以下命令。需要 JDK 17 的 keytool 和 OpenSSL。
+```sh
+python3 scripts/prepare-voiceprint.py --harmony
+```
+
+3. 在 DevEco Studio 里选择 **Open → harmony/**，等待工程同步和依赖安装完成。运行配置选 `entry`。
+4. 在手机上开启开发者模式和 USB 调试，用数据线连接电脑，在手机上确认调试授权。确认设备出现在 IDE 的运行目标列表。
+
+## 自动签名
+
+在 DevEco Studio 打开 **File → Project Structure → Project → Signing Configs → default**。勾选 **Automatically generate signature**，登录开发者账号并按提示授权，点击 **Apply → OK**。
+
+![A　DevEco Studio 中选择 default、开启自动签名、选择真机运行 entry](images/setup/harmony-auto.png)
+
+在工具栏选择已连接的真机，点击 **Run**。手机自动打开栖伴后，直接前往[安装后检查](#安装后检查)。如果账号无法关联工程包名，请先核对开发者账号有权使用的应用标识。详见[华为真机调试与签名](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-hmos-signing/)。
+
+## 手动签名
+
+这条路径使用仓库脚本和华为开发者中心。请在一台电脑上完成密钥生成和签名。准备 JDK 17、OpenSSL、Bash 和[华为命令行工具](https://developer.huawei.com/consumer/en/doc/harmonyos-guides-V5/ide-commandline-get-V5/)。以下以 Bash 为例，在同一终端设置实际安装路径。
+
+```bash
+export JAVA_HOME="/path/to/jdk-17"
+export HARMONY_CLI="/path/to/command-line-tools"
+export DEVECO_SDK_HOME="$HARMONY_CLI/sdk"
+export PATH="$JAVA_HOME/bin:$HARMONY_CLI/bin:$DEVECO_SDK_HOME/default/openharmony/toolchains:$PATH"
+```
+
+### B1　生成证书请求
+
+在仓库根目录执行以下命令。首次生成调试密钥，已存在时会检查原文件。
 
 ```sh
 python3 scripts/generate-harmony-signing.py
 ```
 
-首次运行会生成独立的 P-256 调试密钥，密钥别名为 `partner_debug`。重复运行会校验现有文件，不更换密钥。密钥库 `.signing/harmony/partner.p12` 及其随机口令文件 `partner.password` 仅供本机签名，请加密备份，避免分享整个目录。
+![B1　密钥库与口令留在本机，只上传 partner.csr，下载调试证书](images/setup/harmony-csr.png)
 
-在华为开发者中心的“开发者管理 → ID、证书和Profile → 证书 → 新增证书”选择“调试证书”，只上传 `.signing/harmony/partner.csr`。下载 `.cer` 后，注册手机的 UDID，并为对应的 APP ID、证书和手机申请调试 Profile（`.p7b`）。参见[申请调试证书](https://developer.huawei.com/consumer/cn/doc/app/agc-help-add-debugcert-0000001914263178/)和[申请调试 Profile](https://developer.huawei.com/consumer/cn/doc/App/agc-help-debug-profile-0000002248181278/)。生成 CSR 不会自动签署现有 HAP。
+打开 `.signing/harmony/`。请加密备份 `partner.p12` 和 `partner.password`。申请证书只需选中 **`partner.csr`**，不要发送整个目录。
 
-## 命令行构建
+### B2　申请调试证书
 
-此工作区已准备项目内工具链。fish、bash 下都可以直接运行以下命令。
+登录[华为开发者中心](https://developer.huawei.com/consumer/cn/)，进入 **开发者管理 → ID、证书和 Profile → 证书 → 新增证书**。选择 **调试证书**，填写便于识别的名称，上传上一步的 CSR，提交后下载 `.cer`。
+
+![B2　在证书页面选择调试证书、上传 CSR 并下载 cer 文件](images/setup/harmony-certificate.png)
+
+将下载的 `.cer` 放入 `.signing/harmony/`，保留原密钥。详见[申请调试证书](https://developer.huawei.com/consumer/cn/doc/app/agc-help-add-debugcert-0000001914263178/)。
+
+### B3　注册设备并申请调试 Profile
+
+1. 在开发者中心或 [AppGallery Connect](https://developer.huawei.com/consumer/cn/service/josp/agc/index.html) 选择或创建自己的 HarmonyOS 应用。核对包名与 `harmony/AppScope/app.json5` 中的 `bundleName` 完全一致。工程默认值为 `io.partner.companion`。若该标识已被占用，使用自己有权申请的唯一包名，同步修改工程后再构建。
+2. 只连接一台已授权的真机。在终端运行下列命令。第一行检查连接，第二行读取用于登记的 **UDID**。请勿将输出放到公开日志中。
 
 ```sh
-bash scripts/build-native-harmony.sh
+hdc list targets
+hdc shell bm get --udid
 ```
 
-在新电脑安装 JDK 17 与[华为命令行工具](https://developer.huawei.com/consumer/en/doc/harmonyos-guides-V5/ide-commandline-get-V5/)，确保 `ohpm` 和 `hvigorw` 可用。本次使用 Linux x64 Command Line Tools 5.1.0.840。也可在 fish 中使用下面的方式指定工具目录。
+3. 在 **设备 → 新增设备** 中登记手机 UDID。进入 **Profile → 新增**，选择调试类型，依次选择应用、B2 的调试证书和本次登记的手机。生成后下载 `.p7b`。
 
-```fish
-set -gx HARMONY_CLI /path/to/command-line-tools
-set -gx JAVA_HOME /path/to/jdk17
-bash scripts/build-native-harmony.sh
+![B3　在调试 Profile 中同时选定应用、调试证书和已经登记的设备](images/setup/harmony-profile.png)
+
+将 `.p7b` 放回 `.signing/harmony/`。该目录内只保留一份 `.cer` 和一份 `.p7b`，旧文件另行备份。换手机后请更新设备列表、重新下载 Profile 并签名。参阅[注册调试设备](https://developer.huawei.com/consumer/cn/doc/App/agc-help-add-device-0000001946142249/)和[申请调试 Profile](https://developer.huawei.com/consumer/cn/doc/doccenter-getting-started/agc-help-debug-profile-0000002248181278)。
+
+### B4　构建、签名和安装
+
+在仓库根目录执行以下命令。构建脚本会安装依赖并检查 HAP 的最低 API、权限、架构和声纹模型。签名脚本会检查包名、证书、Profile 和签名结果。
+
+```sh
 env HARMONY_MODE=debug bash scripts/build-native-harmony.sh
+python3 scripts/sign-native-harmony.py
 ```
 
-- 构建脚本使用项目内的 `.build/hmos/home` 缓存。首次解析 ohpm 与构建工具依赖需要网络。可用 `HARMONY_BUILD_HOME` 指向已有构建缓存。
-- 产物位于 `.build/harmony-native/partner-0.8.12-harmony-release-unsigned.hap`，旁边有 SHA-256 文件。脚本检查实际 HAP 的兼容版本、设备类型、权限、分享目标、后台作业、原生库、字节码和模型摘要。
-- 当前包只含 arm64-v8a。开启 x86_64 模拟器调试需要移除 `entry/build-profile.json5` 里的 x86_64 过滤条件，使用 IDE 另行构建。交付脚本仍会检查手机包不含模拟器库。
-- 语音使用 ohpm 锁定的 `sherpa_onnx 1.13.3` 和与 Android 相同的 CAMPPlus 模型。模型约 27 MiB，未引入 Android AAR。校验脚本按固定摘要核对本地模型。第三方许可位于 `entry/src/main/resources/rawfile/`。
+![B4　从未签名 HAP 到签名校验通过，再通过 USB 安装的终端示意](images/setup/harmony-build.png)
 
-## 命令行签名和安装
-
-在 `.signing/harmony/` 中保留生成脚本创建的密钥、口令和 CSR，并放入华为签发的调试证书 `.cer` 和调试 Profile `.p7b` 各一份。手机开启开发者模式和 USB 调试，在手机上同意此电脑调试。连接一台已登记的手机，在工程根目录执行以下命令。
+看到「签名和验签通过」后，在 `.build/harmony-native/` 找到 `partner-<版本>-harmony-debug-signed.hap`。需要直接安装时运行以下命令，它会重新签名、检查设备、安装并启动。
 
 ```sh
-env HARMONY_MODE=debug bash scripts/build-native-harmony.sh && python3 scripts/sign-native-harmony.py --install
+python3 scripts/sign-native-harmony.py --install
 ```
 
-省略 `--install` 时只签名和验签。脚本检查应用包名、调试证书、Profile 有效期及实际签名包内的 Profile。安装前还会核实手机在 Profile 的设备名单内。产物位于 `.build/harmony-native/partner-0.8.12-harmony-debug-signed.hap`，内含调试设备信息，请勿公开分发。更新版本时复用原密钥。脚本不会自动卸载旧客户端。
+**调试 HAP 内含设备登记信息，请勿上传到公开仓库或 Releases。** 未指定 `HARMONY_MODE=debug` 时，构建脚本默认生成未签名的 release HAP，不能用调试脚本直接安装。
 
-**安装报 9568276 时**，检查是否已安装相同包名的应用。即使原生应用列表查不到，卓易通中的同包名 APK 也可能占用包名。先备份本机草稿和连接信息。需要保留两个版本时，请使用独立的鸿蒙包名及匹配的 APP ID 和 Profile。只保留鸿蒙版时，可自行移除兼容环境中的旧版栖伴，再执行签名安装命令。移除旧版可能清除其本机数据。详见[华为安装错误码](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/bm-tool/)。
+## 正式发布
+
+面向应用市场时，在 AppGallery Connect 创建应用并核对包名，使用独立的发布密钥和发布 Profile。
+
+![C　生成发布密钥和 CSR、申请发布证书和 Profile、构建 app 文件](images/setup/harmony-release.png)
+
+1. 在 DevEco Studio 选择 **Build → Generate Key and CSR**，创建发布密钥库和 CSR，保存好密钥别名与口令。
+2. 在开发者中心申请 **发布证书**，上传发布 CSR。为目标应用和这份证书申请 **发布 Profile**，下载对应的 `.cer` 和 `.p7b`。
+3. 回到 **Signing Configs → default**，关闭自动签名，选择发布密钥库，填写别名和口令，选中发布证书与发布 Profile。
+4. 选择发布构建，使用 **Build → Build Hap(s)/APP(s) → Build APP(s)**。在构建输出中找到签名的 `.app`，核对包名和版本，按[华为发布应用指南](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-publish-app/)提交。不要把包含口令和签名路径的本地 IDE 配置提交到仓库。
+
+## 安装后检查
+
+- 打开栖伴，输入手机可访问的[服务根地址](deployment.md#局域网访问)与个人访问令牌。测试连接后进入聊天，确认能收到回复。
+- 页面提示设备未登记时，核对手机 UDID 和调试 Profile。提示包名或证书不匹配时，检查 `bundleName`、证书和密钥是否为同一套。覆盖安装前先确认原应用的签名。
+- 开发者可用 `bash scripts/test-native-harmony.sh` 运行离线测试，需要 Node.js 和 TypeScript。麦克风、系统日历写入、分享和锁屏提醒需在目标设备上分别验证。
+
+## 实时通话连接
+
+在「我的 → 隐私设置」允许麦克风。拨号后检查连接、字幕、收音、播报和挂断。聊天正常但电话连接失败时，检查反向代理是否保留 Host 和端口、转发 WebSocket 升级请求及 `X-Partner-Voice-Ticket`。请勿记录或分享票据。
 
 ## 功能与平台差异
 
@@ -76,52 +135,3 @@ env HARMONY_MODE=debug bash scripts/build-native-harmony.sh && python3 scripts/s
 | 地图和设备 | 位置审批、缩略图、全屏平移缩放、地图应用跳转。包含五个公共图层、两个天地图图层及自建 XYZ。公共图源有网络和使用条款限制，见[图源说明](map-sources.md)。第三方底图会收到可见区域瓦片请求。系统设置分类直达、联系人、拨号、音频设备选择和地图唤起受本机支持情况约束。 |
 | 用量与费用 | 按时间、币种、模型、供应商、会话、用途、日期查看费用与 Token 柱状趋势、可排序表格。未知费用单独标记。后台负责阈值与模型价格。 |
 | 功能状态与导出 | 查看当前配置诊断与修复步骤，进入独立管理后台，或选择文件位置导出个人数据。 |
-
-## 导航、动效和触感
-
-- 隐私设置、通话设置和应用设置共用 ArkUI 原生开关。滑轨 48 × 28 vp，圆形滑块直径 22 vp，触控区 56 × 48 vp。通过 `switchStyle` 设置关闭状态及滑块色，避免给整个触控区铺矩形底色。系统授权请求结束后重新读取本机状态。
-- 选择新的导航项时，系统图标播放一次 `BounceSymbolEffect`。聊天抽屉打开和短距离拖动后回位使用 `curves.springMotion`。遮罩随抽屉一起变淡，快速向左轻扫或拖过约三分之一宽度可关闭，也可点关闭或系统返回。
-- 设置子页使用 [ArkUI Navigation](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-guides/arkts-navigation-animation/) 管理前进和返回。从会话工具进入功能状态，返回后仍在聊天页。从全屏地图切换图源，返回后保留平移位置，缩放级别受新图源上限约束。
-- 四个主页面的标题区最小高度为 56 vp，内容左右留白为 20 vp。设置子页、分享和通话记录标题两侧各预留 48 vp。底部导航的图标和文字水平中心对齐，附件面板上下两组使用相同的三列布局。半模态面板、全屏地图浮动控件和图片预览角落按钮使用系统模糊材质。
-- 聊天中的图片和地图使用[共享元素转场](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-transition-animation-geometrytransition/)，点按缩略图放大，关闭或系统返回时收起。没有对应缩略图的文件直接打开。
-- 通话声波每 80 毫秒读取一次最近的音量峰值。收音使用麦克风 PCM，流式播报读取实际写入播放器的 PCM，分段播报使用播放器的振幅事件。声波只保留短时音量值。静音、插话和换轮时清空历史。如果播放器不提供振幅，分段播报时声波保持静止。
-- 在“我的 → 应用设置”中可独立关闭“界面动画”和“触感反馈”。动画控制导航图标、子页进出、抽屉回位、缩略图展开、通话头像入场和动态声波。关闭后仍可手动拖动，系统控件保留系统交互反馈。
-- 录音开始、上滑后松开取消和通话接通会尝试短促振动。客户端声明 `ohos.permission.VIBRATE`。不支持振动或系统限制触感时仍可录音和通话。
-
-## 实时通话连接
-
-在同一局域网用手机可访问的地址测试，例如 `http://192.168.1.15:8000`。反向代理要保留 Host 中的实际端口，转发 WebSocket 升级请求和 `X-Partner-Voice-Ticket`。票据仅能使用一次，请勿记录或分享。网页继续使用原有来源校验。
-
-根据[华为 WebSocket 文档](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-websocket/)，支持 `supportOriginPort` 的系统可以在 Origin 中保留端口。客户端在 API 26 起启用它。旧系统省略端口时，后端只为携带有效鸿蒙专用票据的同主机原生连接处理这一差异。
-
-拨号后依次检查创建通话、获取凭据、WebSocket 握手、服务就绪和本机音频启动。收到 `session.ready` 并启动音频后才显示已接通。若失败，记录屏幕显示的阶段和错误码。普通聊天能用只能证明 HTTP 接口可达。
-
-## 通话中授权和闹钟
-
-0.8.7 会把变化后的权限同步给当前通话的下一轮。闹钟和倒计时在确认内容后请求系统通知权限。请在“我的 → 应用设置”核对本机任务。升级方法、系统回执和复测步骤见[实时通话内授权和闹钟](privacy-and-companions.md#实时通话内授权和闹钟)。
-
-## 验证范围
-
-2026-12-15 鸿蒙 0.8.12 已通过 37 项离线测试，包括浅色及深色气泡对比度、音频时长读取与播放复用、授权取消、定位期间切换对话、历史地图归属。权限、定位、媒体提取使用模拟系统接口。真机验收请核对首次及再次定位、拒绝授权、滚动查看历史 MP3 秒数、点击播放和长按转文字。
-
-2026-12-15 鸿蒙 0.8.11 修复了纯语音回复只显示转写文字的问题。`audio.transcript_only` 表示正文仅供转写查看。即使 MP3 没有时长信息，也要显示可播放的语音条。调试版和发布版构建通过，调试包已验签。28 项离线测试通过，覆盖流式回复、历史消息和转写展开与收起。真机复测时，先打开一条已有的纯语音消息，点击播放，再长按转文字并收起。重新进入聊天后应仍能看到语音条。
-
-2026-12-14 已完成 0.8.7 调试版、发布版构建和调试包签名验证，在原生鸿蒙手机上从 0.8.6 覆盖安装，启动后回读版本号 80701。26 项离线测试通过，覆盖参数顺序、时间变化、通知授权失败重试、重复确认、回执失败和通话内权限刷新。系统代理提醒接口及语音服务使用模拟实现，真机响铃和通话内授权仍需实际验证。
-
-2026-12-13 已完成 ARM64 Release 构建和 HAP 内容校验。Go 使用隔离 PostgreSQL 17 与 pgvector，500 项通过，3 项可选浏览器夹具及 Caddy 校验跳过。鸿蒙 0.8.5 客户端 20 项离线测试通过，覆盖本轮授权校验、语音票据、地址、流式分片、消息合并、分享 URI、PCM WAV、采集与播报电平、静音与声波重置、图源、抽屉拖动与开关明暗配色对比度。执行客户端测试需要 Node.js 和 TypeScript 编译器，可复用仓库前端已安装的 TypeScript。
-
-```sh
-bash scripts/test-native-harmony.sh
-```
-
-构建器提示部分设备不支持联系人和拨号器，客户端有运行时检查。保存到相册使用[鸿蒙安全保存控件](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-security-components-savebutton/)获取临时授权，静态检查仍提示媒体写权限。另存为文件可走系统文件选择器。
-
-2026-12-13 在一台 HarmonyOS 7（API 26）手机上验证了 0.8.2 调试包安装及 0.8.3、0.8.4 同签名覆盖安装，0.8.4 已回读系统包版本（80401）、前台状态和运行进程。Linux 预览器缺少匹配的运行库，未完成模拟器或界面截图验收。0.8.5 已完成调试包签名与验签。模拟流式语音服务验证了握手、就绪、错误来源和票据重放。以下功能仍需在真机上逐项验证。
-
-- 在 HarmonyOS 7 和最低目标系统上分别检查启动、键盘避让、系统返回、深色、放大字体与横屏。切换机器人、重启、断网重试，确认草稿、分享接收人和历史隔离正确。
-- 打开“我的 → 应用设置”，检查自动跟随回复、界面动画、触感反馈三行的文字起点和开关右边缘。再打开地图来源并用系统返回，确认回到原来的滚动位置。在聊天页展开加号面板，检查拍照与生成图片、相册与生成视频的图标中心分别对齐。
-- 关闭界面动画，验证缩略图、抽屉、通话和子页仍可正常操作。单独切换触感反馈，检查按住录音、上滑松开和接通时的反馈。测试收音、机器人播报、静音和打断时的声波，确认字幕和挂断按钮位置稳定。
-- 从图库及文件管理器分享照片、语音、视频和文档，测试选择接收人、长按、全屏缩放、相册保存和导出。检查操作取消后是否误发。
-- 分别用局域网 HTTP 和 HTTPS 测试流式语音。覆盖静默 5 秒、录音 60 秒、上滑取消、本人插话、旁人说话、蓝牙、断线、退后台和挂断后的资源释放。
-- 使用测试日历安排五分钟后的事件。到系统日历核对时间和提醒，锁屏等候，在系统日历中修改后确认回同步。再测试撤权、断网、重试和取消，确认无重复安排。
-- 验证聊天定位审批、大致位置、不同图源、离线回退、外部地图、系统设置分类、联系人选择与拨号器。核对系统代理计时、通知跳转、用量统计及后台补同步。

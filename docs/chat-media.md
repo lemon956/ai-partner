@@ -93,6 +93,6 @@ Android 0.4.1 调整消息交互，并增加文件附件、视频理解与持久
 
 服务重启后从 PostgreSQL 中的原任务 ID 继续查询。成功后生成可播放的视频附件；失败或取消保留准确的失败状态。关闭页面不代表取消任务，也不撤销已经产生的模型用量。保存结果最多 32 MiB，超限会显示失败；供应商短期链接不会作为永久聊天附件。
 
-后台模型测试支持选择最多 4 MiB 的视频理解样本；视频生成使用异步任务测试。视频用途在概览中提供模型样本/异步测试入口；不会因为模型接口测试成功就自动标记为已完成全部用途与真机验收。测试真实模型可能收费。本轮验证使用合成服务，未验证真实账号权限、生成质量和真机解码范围。
+后台模型测试支持选择最多 4 MiB 的视频理解样本；视频生成使用异步任务测试。视频用途在概览中提供模型样本/异步测试入口；不会因为模型接口测试成功就自动标记为已完成全部用途与真机验收。测试真实模型可能收费。
 
 协议依据：[火山 Chat API](https://docs.volcengine.com/docs/ark/chat-api?lang=en)、[视频理解](https://docs.volcengine.com/docs/ark/video-understanding?lang=en)、[视频生成](https://docs.volcengine.com/docs/ark/video-generation-tutorial?lang=en&redirect=1)、[Android 系统相机 Intent](https://developer.android.com/guide/components/intents-common)。
