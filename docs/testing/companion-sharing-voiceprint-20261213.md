@@ -42,7 +42,9 @@
 
 Linux x86_64 可在完成 Android 依赖准备后复现：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 python3 scripts/verify-voiceprint.py --offline
 ```
 
@@ -61,7 +63,9 @@ APK：`.build/android-native/partner-0.8.0-release.apk`，约 72.34 MiB，包含
 
 签名证书 SHA256：`97c5880f3fcf416addf0e7355cb6dce6afeee9e7546bac69f54f5d97692526ce`，与 0.7.0 一致，覆盖安装保留原数据。
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose up -d --build
 ```
 

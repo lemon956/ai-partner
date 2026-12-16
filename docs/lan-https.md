@@ -28,6 +28,8 @@ PARTNER_HTTPS_PORT=8443
 
 `192.168.1.10` 是示例，需要替换为服务器实际 IP。然后按普通部署命令启动：
 
+**Bash / Zsh · Fish**
+
 ```sh
 docker compose up -d --build
 ```

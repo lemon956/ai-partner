@@ -52,6 +52,15 @@
 
 管理后台进入「陪伴设置 → 记忆实验室 → 进阶设置 → 栖伴回归测试」，在「模型与评测方式」选择离线回放和整套题目，先以基础检索运行并导出，再切自适应召回。展开场景查看「召回诊断」。复现已归档的比较只需 Python。
 
+**Bash / Zsh**
+
+```bash
+data=docs/testing/evidence/memory-fusion-20261215
+python3 scripts/memory_benchmark.py $data/memory-benchmark.adaptive.json --baseline $data/memory-benchmark.json
+```
+
+**Fish**
+
 ```fish
 set data docs/testing/evidence/memory-fusion-20261215
 python3 scripts/memory_benchmark.py $data/memory-benchmark.adaptive.json --baseline $data/memory-benchmark.json

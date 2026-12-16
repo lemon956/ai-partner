@@ -28,6 +28,8 @@ Android 需覆盖安装 **0.4.2 / versionCode 402**，保留现有签名和数�
 
 后端构建后通过 `/api/health` 可检查版本 `0.4.2`。当前工具环境无法访问 Docker 管理接口，sudo 也受 `no new privileges` 限制，未重启生产容器。部署者在自己的终端执行：
 
+**Bash / Zsh · Fish**
+
 ```sh
 sudo docker compose up -d --build partner
 ```

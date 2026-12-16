@@ -47,6 +47,8 @@ Go完整回归中跳过的是 `TestGatewayCaddyAcceptsAllGeneratedModes`，环�
 
 在项目根目录运行（按本机环境提供独立 `PARTNER_TEST_DATABASE_URL`）：
 
+**Bash / Zsh · Fish**
+
 ```sh
 go -C backend test -buildvcs=false ./... -count=1
 go -C backend test -race -buildvcs=false ./internal/companion -run '^Test(InvocationBindings|InvocationDeclarations|PurposeInvocation|BindingMode)' -count=1
@@ -54,7 +56,13 @@ npm --prefix admin test
 npm --prefix admin run build
 npm --prefix client test
 npm --prefix frontend run build
-# PARTNER_HBUILDERX_HOME指向已安装的HBuilderX后：
+```
+
+以下历史构建步骤需要将 `PARTNER_HBUILDERX_HOME` 指向 HBuilderX 安装目录。
+
+**Bash / Zsh · Fish**
+
+```sh
 npm --prefix client run build:web
 ```
 

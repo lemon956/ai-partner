@@ -6,11 +6,18 @@
 
 使用 `docker compose version` 和 `docker info` 检查环境。需要安装时参阅 [Docker Compose 安装指南](https://docs.docker.com/compose/install/)。
 
-```bash
-# 仅首次创建；已有配置不要覆盖。
+**Bash / Zsh · Fish**
+
+```sh
 cp -n .env.example .env
 cp -n config/partner.example.yaml config/partner.yaml
-# 编辑 .env，设置数据库密码。
+```
+
+编辑 `.env`，设置数据库密码和个人访问令牌。然后启动服务。
+
+**Bash / Zsh · Fish**
+
+```sh
 docker compose up -d db
 go -C backend mod download
 npm --prefix frontend ci
@@ -49,15 +56,26 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 详细测试用例见 [测试思维导图与执行说明](testing/README.md)，提供可导入的 `.mm` 导图、逐项步骤/预期和历史证据索引；用例设计不等于已经执行通过。
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 go test ./backend/...
 npm --prefix frontend run build
 ```
 
 没有测试数据库配置时，Go 测试会明确跳过数据库集成项。要完整验证，使用独立测试数据库：
 
+**Bash / Zsh**
+
 ```bash
 export PARTNER_TEST_DATABASE_URL='postgresql://test_user:test_password@127.0.0.1:5432/partner_test?sslmode=disable'
+make integration-test
+```
+
+**Fish**
+
+```fish
+set -gx PARTNER_TEST_DATABASE_URL 'postgresql://test_user:test_password@127.0.0.1:5432/partner_test?sslmode=disable'
 make integration-test
 ```
 
@@ -78,6 +96,8 @@ make integration-test
 ### 路由 YAML 与自动化测试
 
 [全局调度示例](design/global-routing.example.yaml)与[独立路由示例](design/router-models.example.yaml)使用虚构服务。现有部署先导出目录，再合并 `settings.global_routing`、`settings.model_bindings` 及所需的模型和连接。首次初始化自动导入，已有数据库需要在「同步与文件导入」显式导入。导入会替换模型目录，勿用示例覆盖自己的配置。
+
+**Bash / Zsh · Fish**
 
 ```sh
 npm --prefix admin test

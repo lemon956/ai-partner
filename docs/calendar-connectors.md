@@ -18,13 +18,26 @@ Harmony 普通公开权限能访问的日历范围由系统版本控制；较新
 
 需要已登录的 GNOME 用户会话、Evolution Data Server 和 Python GI，不要以 root 运行连接器。Fedora 通常需要 `python3-gobject`、`evolution-data-server`，Ubuntu 通常需要 `python3-gi`、`gir1.2-ecal-2.0`、`gir1.2-edataserver-1.2`、`gir1.2-ical-3.0`。缺少可写日历时，先在 GNOME 日历中建立一个本地日历。
 
-以下命令在仓库根目录的 Bash 终端执行。
+在仓库根目录执行以下命令，按提示输入个人访问令牌。
+
+**Bash / Zsh**
 
 ```bash
 mkdir -p .bin
 go build -buildvcs=false -o .bin/partner-calendar-connector ./backend/cmd/partner-calendar-connector
-read -rs -p '个人访问令牌 ' PARTNER_ACCESS_TOKEN
+printf '个人访问令牌 ' >&2
+read -rs PARTNER_ACCESS_TOKEN
+printf '\n' >&2
 export PARTNER_ACCESS_TOKEN
+.bin/partner-calendar-connector --server https://你的服务地址 --name 'GNOME 日历' --helper /usr/bin/python3 --helper-arg "$PWD/connectors/gnome/calendar.py"
+```
+
+**Fish**
+
+```fish
+mkdir -p .bin
+go build -buildvcs=false -o .bin/partner-calendar-connector ./backend/cmd/partner-calendar-connector
+read -s -P '个人访问令牌 ' -x PARTNER_ACCESS_TOKEN
 .bin/partner-calendar-connector --server https://你的服务地址 --name 'GNOME 日历' --helper /usr/bin/python3 --helper-arg "$PWD/connectors/gnome/calendar.py"
 ```
 

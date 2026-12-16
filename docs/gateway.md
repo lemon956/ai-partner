@@ -27,6 +27,8 @@ PARTNER_GATEWAY_UPSTREAM=partner:8000
 
 启动 / 更新：
 
+**Bash / Zsh · Fish**
+
 ```sh
 docker compose up -d --build
 docker compose logs --tail=100 https
@@ -42,6 +44,8 @@ docker compose logs --tail=100 https
 
 复制默认配置作为自己的文件，保留现有证书分发 import，然后编辑监听策略、转发规则或访问日志：
 
+**Bash / Zsh · Fish**
+
 ```sh
 cp deploy/https/Caddyfile deploy/https/Caddyfile.local
 ```
@@ -54,6 +58,8 @@ PARTNER_CADDYFILE=./deploy/https/Caddyfile.local
 
 使用提供的 [Compose 附加文件](../deploy/https/compose.custom.example.yaml)：
 
+**Bash / Zsh · Fish**
+
 ```sh
 docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml --profile https up -d --build
 ```
@@ -62,9 +68,18 @@ docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml --pro
 
 每次直接修改挂载文件后，先校验再重启网关读取新内容。内置网关关闭了 Caddy 管理 API，使用重启生效：
 
-```sh
+**Bash / Zsh**
+
+```bash
 docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml exec https caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile &&
     docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml restart https
+```
+
+**Fish**
+
+```fish
+docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml exec https caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+and docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml restart https
 ```
 
 后续维护均需带同一组 `-f` 参数。若同时修改环境变量或镜像，使用同一组参数执行 `up -d --build --force-recreate https`。仅重建容器不删除 CA 卷。

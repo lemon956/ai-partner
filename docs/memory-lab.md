@@ -50,7 +50,15 @@
 
 ## 复跑与版本
 
-在仓库根目录配置指向独立 PostgreSQL 测试库的 `PARTNER_TEST_DATABASE_URL` 后，执行 `make memory-exam`。生成 `.build/memory-exam.json`。命令行在临时测试 schema 中运行，结果不会添加到日常管理后台。工程测试通过表示评测流程和边界断言成立，具体检索分数以报告为准。
+将 `PARTNER_TEST_DATABASE_URL` 指向独立的 PostgreSQL 测试库，在仓库根目录运行以下命令。
+
+**Bash / Zsh · Fish**
+
+```sh
+make memory-exam
+```
+
+报告保存在 `.build/memory-exam.json`。命令行在临时测试 schema 中运行，结果不会添加到日常管理后台。工程测试通过表示评测流程和边界断言成立，具体检索分数以报告为准。
 
 自动评测的管理接口是 `/api/admin/memory-lab/exams`。POST 提交 `{"suite":"all"}` 或单个方向，GET 返回题库目录、进度与历史。GET 加上 `?progress=1` 只返回进度。GET `/exams/{id}` 取回报告，DELETE `/exams/{id}` 只停止仍在运行的任务。
 

@@ -19,6 +19,8 @@ Android 和原生鸿蒙在“我的 → 隐私设置”管理本机访问。聊�
 
 从 0.8.6 升级且数据库已在运行时，进入项目根目录执行以下命令。服务重启会断开正在进行的通话。使用自定义端口时请替换 8000。
 
+**Bash / Zsh · Fish**
+
 ```sh
 sudo docker compose up -d --build --no-deps partner
 curl -fsS http://127.0.0.1:8000/api/health

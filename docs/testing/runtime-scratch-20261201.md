@@ -46,13 +46,24 @@ RT-06、RT-07 预期程序报错退出，因此实际非零退出是测试通过
 
 在项目根目录执行，Fish 同样支持：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 python3 scripts/test_runtime.py --report .data/runtime-check-report.json
 ```
 
 脚本输出每项状态，以非零退出码表示有检查失败。Go 测试的跳过数记录在 JSON 中。脚本不代替容器验收。
 
 具有 Docker 权限的环境可继续执行 RT-09、RT-10：
+
+**Bash / Zsh**
+
+```bash
+sudo docker compose build partner &&
+    sudo docker compose run --rm --no-deps partner /app/partner --check-runtime
+```
+
+**Fish**
 
 ```fish
 sudo docker compose build partner

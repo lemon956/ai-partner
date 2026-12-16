@@ -4,6 +4,8 @@
 
 使用 Docker 部署并且没有现成浏览器时，先在安装目录启动可选的无头浏览器。
 
+**Bash / Zsh · Fish**
+
 ```sh
 docker compose --profile browser up -d browser
 ```
@@ -28,6 +30,8 @@ docker compose --profile browser up -d browser
 直接运行 Go 时可以复用服务主机上可执行的 Chrome、Chromium、Edge 或 headless-shell。每次任务使用临时会话，不读取个人登录状态。运行时无需 Node.js 或 Playwright MCP。
 
 Docker 部署建议在项目的 `.env` 中把 `browser` 追加到已有的 `COMPOSE_PROFILES`。例如已使用 HTTPS 时保留原配置并写成 `COMPOSE_PROFILES=https,browser`。保存后在安装目录执行启动命令。
+
+**Bash / Zsh · Fish**
 
 ```sh
 docker compose up -d

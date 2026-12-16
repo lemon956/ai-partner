@@ -52,7 +52,9 @@ PC TTS实际检查到 `readyState=4`、`duration=1`、`paused=false`、`error=nu
 
 本轮测试使用独立服务，不会自动更新你当前Docker中运行的旧镜像。代码回归完成后，在原部署项目目录执行：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose up -d --build partner
 ```
 

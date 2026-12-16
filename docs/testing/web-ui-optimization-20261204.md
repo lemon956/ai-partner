@@ -79,7 +79,9 @@
 
 两份前端产物已构建，Docker镜像未自动重建。使用现有项目部署配置执行：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose up -d --build
 ```
 

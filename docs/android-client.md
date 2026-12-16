@@ -12,6 +12,8 @@
 
 需要验证安装包时，将 APK 与校验文件放在同一目录。安装 Android SDK Build Tools 后可执行第二条命令查看签名证书。
 
+**Bash / Zsh · Fish**
+
 ```sh
 sha256sum -c partner-android.apk.sha256
 apksigner verify --print-certs partner-android.apk
@@ -49,6 +51,8 @@ apksigner verify --print-certs partner-android.apk
 ## 构建与安装
 
 自行开发时，安装 JDK 17、Python 3、Android SDK Platform 35 和 Build Tools 35.0.0。将 `JAVA_HOME`、`ANDROID_HOME` 指向各自的安装目录，使用完整项目源码，在仓库根目录执行以下命令。
+
+**Bash / Zsh · Fish**
 
 ```sh
 bash scripts/build-native-android.sh

@@ -35,6 +35,8 @@ PARTNER_INITIAL_MODEL_PRESET=volcengine-companion-streaming-v4
 
 Compose 将该变量传给 Go。重建并启动：
 
+**Bash / Zsh · Fish**
+
 ```sh
 docker compose up -d --build
 ```
@@ -60,10 +62,18 @@ WHERE id = 'volcengine-companion-streaming-v4';
 
 开发环境可生成不含密钥值的模型方案：
 
+**Bash / Zsh · Fish**
+
 ```sh
 cd backend
 go run ./cmd/partner-model-plan
-# 合并已有模型库导出：
+```
+
+要合并已有模型库导出，在同一目录执行以下命令。
+
+**Bash / Zsh · Fish**
+
+```sh
 go run ./cmd/partner-model-plan -input /绝对路径/catalog.json
 ```
 

@@ -16,6 +16,8 @@
 
 在有 `compose.yaml` 的项目目录执行以下命令，启动服务及独立浏览器容器。
 
+**Bash / Zsh · Fish**
+
 ```sh
 docker compose --profile playwright up -d
 ```

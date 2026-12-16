@@ -1,10 +1,12 @@
 # 快速开始
 
-先用公开镜像在本机启动栖伴，再到管理后台接通第一个文字模型。准备好 Docker、支持 `configs.content` 的 Docker Compose v2、curl 和 OpenSSL。在终端按顺序执行以下命令。
+先用公开镜像在本机启动栖伴，再到管理后台接通第一个文字模型。准备好 Docker、支持 `configs.content` 的 Docker Compose v2、curl 和 OpenSSL。在命令框上方选择 **Bash / Zsh** 或 **Fish**。选择会在各页间保留，行内命令两者通用。
 
 ## 1. 下载镜像版 Compose
 
 在**新的空目录**中执行。也可以[直接下载部署文件](../deploy/compose.ghcr.yaml)，命名为 `compose.yaml`。
+
+**Bash / Zsh · Fish**
 
 ```sh
 curl -fL https://lemon956.github.io/ai-partner/compose.yaml -o compose.yaml
@@ -14,9 +16,27 @@ curl -fL https://lemon956.github.io/ai-partner/compose.yaml -o compose.yaml
 
 ## 2. 生成登录令牌
 
-```sh
+**Bash / Zsh**
+
+```bash
 umask 077
-test -e .env || printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+if [ ! -e .env ]; then
+    db_password=$(openssl rand -hex 32) &&
+        access_token=$(openssl rand -hex 32) &&
+        printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\n' "$db_password" "$access_token" > .env
+    unset db_password access_token
+fi
+```
+
+**Fish**
+
+```fish
+umask 077
+if not test -e .env
+    set -l db_password (openssl rand -hex 32)
+    and set -l access_token (openssl rand -hex 32)
+    and printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\n' "$db_password" "$access_token" > .env
+end
 ```
 
 命令会保留已有的 `.env`。用本地编辑器打开它，确认下列两项都已填写。请勿上传或分享这个文件。
@@ -27,6 +47,8 @@ test -e .env || printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\n' "$(open
 | `PARTNER_ACCESS_TOKEN` | 登录管理后台和聊天网页，复制等号右侧的值 |
 
 ## 3. 启动并检查
+
+**Bash / Zsh · Fish**
 
 ```sh
 docker compose up -d
@@ -62,6 +84,8 @@ curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/a
 ## 已有源码部署如何换成镜像
 
 如果当前使用仓库根目录的默认 Compose 项目和数据卷，先[备份](deployment.md#数据与配置备份)。在**原项目根目录**保留 `.env`，执行以下命令。若曾使用 `-p` 指定项目名，请继续传入原来的项目名。
+
+**Bash / Zsh · Fish**
 
 ```sh
 docker compose --project-directory . -f deploy/compose.ghcr.yaml pull partner

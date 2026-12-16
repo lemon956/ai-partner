@@ -35,7 +35,9 @@
 
 这些是代码和构建产物的验证，现有 Docker 实例需重新构建后生效：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose up -d --build
 ```
 

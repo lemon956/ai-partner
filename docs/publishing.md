@@ -2,6 +2,8 @@
 
 栖伴的源码、应用镜像和介绍网站分别由 GitHub、GitHub Container Registry 和 GitHub Pages 托管。网站是独立的静态文档，真实管理后台仍在各自部署的 `/admin/`，网站没有模型密钥，也不连接个人服务器。
 
+发布时保留仓库根目录的 [MIT 许可证](https://github.com/lemon956/ai-partner/blob/main/LICENSE)。当前构建脚本将它放在应用镜像的 `/app/LICENSE` 以及 APK、HAP 输出目录中。Android 发布工作流会把它作为独立附件上传。第三方组件与模型保留各自的许可声明。
+
 ## 首次准备
 
 1. 在仓库 Settings → Pages 选择 GitHub Actions 作为 Source。启用仓库的 Actions，确保可用 Pages 部署和包写入权限。参见 [GitHub Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)。
@@ -17,7 +19,9 @@
 1. 在 `android/app/build.gradle.kts` 中更新 `versionName` 和递增的 `versionCode`。先核对已备份的正式签名文件。正式发布必须沿用原有密钥。Fork 请配置自己的包名和证书指纹，并同步修改 `scripts/android-release.py` 中的包名校验和 `CERT`。
 2. 使用与工作流一致的 Linux 构建环境、JDK 17、Android SDK 35、Build Tools 35.0.0、Python 3.11+ 和标准 zlib。设置 `JAVA_HOME`、`ANDROID_HOME`。在干净的源码目录执行以下命令。
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 python3 -m venv .build/release-tools
 .build/release-tools/bin/pip install --only-binary=:all: --require-hashes -r scripts/android-release-requirements.txt
 bash scripts/build-native-android.sh
@@ -32,6 +36,8 @@ bash scripts/build-native-android.sh
 
 确认对应提交验证通过后，用下列命令发布。将示例版本替换为实际 `versionName`，确认当前提交与已验证版本一致。
 
+**Bash / Zsh · Fish**
+
 ```sh
 git tag android-v1.2.3
 git push origin android-v1.2.3
@@ -43,6 +49,8 @@ git push origin android-v1.2.3
 
 以健康接口中的版本号为准。修改版本或 Compose 服务时，运行以下命令同步安装文件。
 
+**Bash / Zsh · Fish**
+
 ```sh
 python3 scripts/image_compose.py --version
 python3 scripts/image_compose.py
@@ -52,12 +60,16 @@ bash scripts/build_site.sh
 
 确认改动已提交并推送到 `main`，再给对应提交打标签。以下版本号仅作示例，已发布标签不要重复使用。
 
+**Bash / Zsh · Fish**
+
 ```sh
 git tag v0.8.17
 git push origin v0.8.17
 ```
 
 工作流先校验标签与应用版本，在临时数据库上验证 Linux AMD64 版的健康接口、前后台和鉴权，成功后构建并推送 Linux AMD64 与 ARM64 镜像。使用 Actions 自带的 `GITHUB_TOKEN`。标签包括版本号和 `sha-` 加提交的前 12 位，安装文件固定到版本号。核对 [Actions](https://github.com/lemon956/ai-partner/actions) 后，可执行以下命令检查镜像。
+
+**Bash / Zsh · Fish**
 
 ```sh
 docker buildx imagetools inspect ghcr.io/lemon956/ai-partner:0.8.17
@@ -72,7 +84,13 @@ docker pull ghcr.io/lemon956/ai-partner:0.8.17
 
 后台操作步骤写在「管理后台」，只保留入口、字段和验证结果。调度规则、数据流与实现细节放入「工作原理」，在相关操作页末尾添加链接。
 
+终端命令上方标注适用的 Shell。三者通用时用 **Bash / Zsh · Fish** 和 `sh` 代码块。语法有差异时依次写 **Bash / Zsh** 和 **Fish**，分别使用 `bash` 和 `fish` 代码块，两段之间只保留 **Fish** 标签。行内命令应在三种终端下通用。配置文件仍使用 `dotenv`、`yaml` 等对应标记。
+
+安装 Bash、Zsh 和 Fish 后，可在仓库根目录运行 `python3 scripts/check_doc_shells.py`，检查已纳入 Git 的 Markdown 文件。检查只解析命令语法，部署操作不会执行。
+
 本地需要 Go 1.24 或更高版本、Python 3 和 Bash。在仓库根目录执行以下命令后访问 `http://127.0.0.1:4173/`。
+
+**Bash / Zsh · Fish**
 
 ```sh
 bash scripts/build_site.sh

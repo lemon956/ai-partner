@@ -1,6 +1,12 @@
 # 管理端抽屉交互测试页面
 
-在项目根目录执行 `npm --prefix admin run test:drawers:serve`，用浏览器打开终端输出的地址。页面直接使用实际管理端组件，接口由本机合成服务提供；不读取 `.env`、数据库、真实密钥或云模型。
+在项目根目录启动测试服务，用浏览器打开终端输出的地址。页面直接使用实际管理端组件，接口由本机合成服务提供，不读取 `.env`、数据库、真实密钥或云模型。
+
+**Bash / Zsh · Fish**
+
+```sh
+npm --prefix admin run test:drawers:serve
+```
 
 测试状态和接口写入记录位于 `.build/drawer-browser-state.json`。默认每次启动恢复初始合成数据；需要继续上次状态时执行 `npm --prefix admin run test:drawers:serve -- --resume`。按 Ctrl+C 停止。
 

@@ -70,7 +70,16 @@ P0 表示发布范围内的身份/数据正确性、主交互和核心能力阻�
 
 ## 维护与再生成
 
-编辑 `test-cases.json` 后，在项目根目录执行以下命令（Fish 兼容）：
+编辑 `test-cases.json` 后，在项目根目录依次检查并生成测试文档。
+
+**Bash / Zsh**
+
+```bash
+python3 scripts/build_test_mindmap.py --check &&
+    python3 scripts/build_test_mindmap.py
+```
+
+**Fish**
 
 ```fish
 python3 scripts/build_test_mindmap.py --check
@@ -87,7 +96,9 @@ and python3 scripts/build_test_mindmap.py
 
 如需在 Codex 中重新呈现可交互导图，生成 HTML 片段到本次会话可写的可视化目录：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 python3 scripts/build_test_mindmap.py --visual /本次会话可视化目录/partner-test-mindmap.html
 ```
 

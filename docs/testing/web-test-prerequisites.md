@@ -21,9 +21,11 @@
 
 新增 [专用 Compose](../../deploy/testing/compose.yaml) 和 [配置生成器](../../scripts/prepare_web_test_env.py)。它们使用 `.env.web-test`，默认 HTTP `18080`、HTTPS `18443`、数据库回环端口 `15432`；数据卷属于独立项目 `partner-web-test`，不引用正式配置卷或正式数据库卷，也不自动注入正式模型密钥。
 
-在项目根目录执行（Fish 可直接使用）：
+在项目根目录运行下面的命令。
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 python3 scripts/prepare_web_test_env.py
 sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml up -d --build
 sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml ps
@@ -33,7 +35,9 @@ sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml run 
 
 以上 Docker 命令分别补测完整镜像构建/启动、容器健康和实际运行层自检。自检应为 `status=ok`、`uid=65532`；这不替代真实供应商的 DNS/TLS 调用测试。随后可执行下方重启命令，重新检查 health，并确认本轮测试对话、配置仍保留，用于验证容器重启后的持久化：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml restart partner db
 sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml ps
 curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:18080/api/health
@@ -46,6 +50,16 @@ curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:1808
 `--env-file .env.web-test` 使用独立配置，**不会自动继承正式 `.env` 中的 `PARTNER_GOPROXY` / `PARTNER_NPM_REGISTRY`**。测试栈对应的变量名称为 `PARTNER_TEST_GOPROXY` / `PARTNER_TEST_NPM_REGISTRY`。宿主机可下载也不等于构建容器的网络可用。
 
 如果日志在 `RUN go mod download` 访问 `proxy.golang.org` 超时，可选择与本机正式部署相同的公开镜像源，然后重建（无需清空缓存或数据卷）：
+
+**Bash / Zsh**
+
+```bash
+python3 scripts/prepare_web_test_env.py --download-source china
+sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml config --quiet &&
+    sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml up -d --build
+```
+
+**Fish**
 
 ```fish
 python3 scripts/prepare_web_test_env.py --download-source china
@@ -74,7 +88,9 @@ HTTPS 测试入口：`https://localhost:18443`。先从 HTTP 页的安全访问�
 
 查看日志或停止测试项目：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml logs --no-color --tail 200 partner db https
 sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml down
 ```

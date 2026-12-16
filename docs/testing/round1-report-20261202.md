@@ -140,7 +140,9 @@ MODEL-07 原预期写的是“文本/状态”，成功状态本身满足其中�
 
 新增 Go 测试使用 `acceptance` build tag，浏览器夹具使用 `browserfixture` tag。普通构建/既有测试不自动启动夹具或执行故意保留的失败断言。复现需要专用 PostgreSQL 测试 DSN，命令不包含正式密钥：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 cd ai-partner/backend
 env PARTNER_TEST_DATABASE_URL='postgresql://测试用户@测试主机:端口/独立测试库?sslmode=disable' go test -race -count=1 ./...
 env PARTNER_TEST_DATABASE_URL='postgresql://测试用户@测试主机:端口/独立测试库?sslmode=disable' go test -race -tags acceptance -count=1 -run '^TestRound1' ./internal/companion

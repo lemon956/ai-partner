@@ -75,20 +75,95 @@ function highlight() {
 window.addEventListener('scroll',highlight,{passive:true})
 highlight()
 for (const a of document.querySelectorAll('a[href="compose.yaml"]')) a.download = 'compose.yaml'
-for (const pre of document.querySelectorAll('pre')) {
+const shellKey = 'partner-docs-shell'
+const shellSamples = []
+function savedShell() {
+  try {
+    return localStorage.getItem(shellKey) === 'fish' ? 'fish' : 'bash'
+  } catch {
+    return 'bash'
+  }
+}
+
+function setShell(shell) {
+  for (const { code, versions, buttons } of shellSamples) {
+    code.textContent = versions[shell]
+    code.className = 'language-' + shell
+    for (const option of buttons) option.setAttribute('aria-pressed', String(option.value === shell))
+  }
+}
+
+function copyButton(code) {
   const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'copy'
   button.textContent = '复制'
+  button.setAttribute('aria-live', 'polite')
+  let timer
   button.onclick = async () => {
     try {
-      await navigator.clipboard.writeText(pre.querySelector('code').textContent)
+      await navigator.clipboard.writeText(code.textContent.replace(/\n$/, ''))
       button.textContent = '已复制'
     } catch {
       button.textContent = '请手动复制'
     }
-    setTimeout(() => button.textContent = '复制',2000)
+    clearTimeout(timer)
+    timer = setTimeout(() => button.textContent = '复制', 2000)
   }
-  pre.append(button)
+  return button
 }
+
+// Keep both Markdown examples readable on GitHub and when JS is disabled.
+for (const pre of document.querySelectorAll('article pre')) {
+  if (!pre.isConnected) continue
+  const code = pre.querySelector('code')
+  const label = pre.previousElementSibling
+  const shared = code.matches('.language-sh') && label?.textContent === 'Bash / Zsh · Fish'
+  const fishLabel = pre.nextElementSibling
+  const fishCode = fishLabel?.nextElementSibling?.querySelector('code.language-fish')
+  const pair = code.matches('.language-bash') && label?.textContent === 'Bash / Zsh'
+    && fishLabel?.textContent === 'Fish' && fishCode
+  const copy = copyButton(code)
+  if (!shared && !pair) {
+    pre.append(copy)
+    continue
+  }
+  const versions = { bash: code.textContent, fish: shared ? code.textContent : fishCode.textContent }
+  label.remove()
+  if (pair) {
+    fishLabel.remove()
+    fishCode.closest('pre').remove()
+  }
+  const box = document.createElement('div')
+  box.className = 'shell-sample'
+  const bar = document.createElement('div')
+  bar.className = 'shell-bar'
+  const group = document.createElement('div')
+  group.setAttribute('role', 'group')
+  group.setAttribute('aria-label', '选择终端，整页命令同步切换')
+  for (const [value, title] of [['bash','Bash / Zsh'], ['fish','Fish']]) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = title
+    button.value = value
+    button.onclick = () => {
+      const top = button.getBoundingClientRect().top
+      setShell(value)
+      // Keep the clicked control in place when preceding commands change height.
+      window.scrollBy(0, button.getBoundingClientRect().top - top)
+      try { localStorage.setItem(shellKey, value) } catch { /* page-only choice */ }
+    }
+    group.append(button)
+  }
+  bar.append(group, copy)
+  pre.before(box)
+  box.append(bar, pre)
+  shellSamples.push({ code, versions, buttons: group.children })
+}
+setShell(savedShell())
+window.addEventListener('pageshow', event => {
+  if (event.persisted) setShell(savedShell())
+})
 
 // An enlarged screenshot can be scrolled at its original resolution on phones.
 const preview = find('#preview')

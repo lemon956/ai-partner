@@ -115,7 +115,9 @@
 
 在项目根目录更新容器：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose up -d --build partner
 ```
 

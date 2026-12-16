@@ -51,7 +51,16 @@
 
 ## 如何复跑
 
-使用独立测试数据库，安装 pgvector，测试账号需能创建测试 schema。每项数据库测试在随机 schema 中执行并清理。请勿连接正在使用的栖伴数据库。命令在项目根目录执行，适用于 fish。下面的数据库连接是示例，按实际测试环境调整。
+使用独立测试数据库，安装 pgvector，测试账号需能创建测试 schema。每项数据库测试在随机 schema 中执行并清理。请勿连接正在使用的栖伴数据库。命令在项目根目录执行。下面的数据库连接是示例，按实际测试环境调整。
+
+**Bash / Zsh**
+
+```bash
+export PARTNER_TEST_DATABASE_URL='postgres://tester@127.0.0.1:15432/partner_test?sslmode=disable'
+go test -C backend -tags=acceptance,memoryassessment -race ./internal/companion -run '^TestMemoryAssessment' -count=1 -timeout=150s -v
+```
+
+**Fish**
 
 ```fish
 set -lx PARTNER_TEST_DATABASE_URL 'postgres://tester@127.0.0.1:15432/partner_test?sslmode=disable'
@@ -60,7 +69,9 @@ go test -C backend -tags=acceptance,memoryassessment -race ./internal/companion 
 
 [专项测试](../../backend/internal/companion/memory_assessment_test.go)使用额外的编译标签，按期望行为断言。当前版本已加入混合检索竞争和实验室验证。以下命令覆盖原有 51 项和新增 5 项，务必先设置同一个测试库变量，避免缺少测试数据库时跳过集成测试。
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 go test -C backend -tags=acceptance,memoryassessment -race ./internal/companion -run '^Test(Memory|Semantic(Intent|OptOut|Forget|Decision|Paraphrase)|FailedSemantic|V3UnfinishedKeyword|PreviouslyQueuedPeriodic|PeriodicMemory|ExplicitMemory|AutomaticMemory|Forget|RerankProtocol|ExplicitLane|SummaryFailure|PastState|InvalidatedPeriodicRange|FailedMemory|Round1(PeriodicBoundaries|ConfidenceBoundary|Decay|Context|Embedding)|ConversationStreamAutomaticExplicitMemory|DeleteConversationCascades|PrivateTurn|MalformedExtraction|CompanionIdentity|RealtimeVoiceFinalDedup|ImagePersistenceRoutingMemory|VideoUnderstandingSendsOriginalVideo|CompanionVirtualDays|CallConversationTypesAndOpening|DelayedEventExtraction|EmbeddingProtocolChange)' -count=1 -timeout=150s -v
 ```
 

@@ -15,6 +15,8 @@
 1. 准备[华为开发者账号](https://developer.huawei.com/consumer/cn/)、[DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/) 和 Python 3。安装工程目标 SDK 5.1.0（API 18）。
 2. 下载并解压[项目源码](https://github.com/lemon956/ai-partner/archive/refs/heads/main.zip)。在含有 `scripts/`、`harmony/` 的仓库根目录执行以下命令，准备并校验离线声纹模型。
 
+**Bash / Zsh · Fish**
+
 ```sh
 python3 scripts/prepare-voiceprint.py --harmony
 ```
@@ -32,7 +34,9 @@ python3 scripts/prepare-voiceprint.py --harmony
 
 ## 手动签名
 
-这条路径使用仓库脚本和华为开发者中心。请在一台电脑上完成密钥生成和签名。准备 JDK 17、OpenSSL、Bash 和[华为命令行工具](https://developer.huawei.com/consumer/en/doc/harmonyos-guides-V5/ide-commandline-get-V5/)。以下以 Bash 为例，在同一终端设置实际安装路径。
+这条路径使用仓库脚本和华为开发者中心。请在一台电脑上完成密钥生成和签名。准备 JDK 17、OpenSSL、Bash 和[华为命令行工具](https://developer.huawei.com/consumer/en/doc/harmonyos-guides-V5/ide-commandline-get-V5/)。按终端类型选择命令，将示例路径替换为实际安装目录。后续构建和签名请在同一终端执行。
+
+**Bash / Zsh**
 
 ```bash
 export JAVA_HOME="/path/to/jdk-17"
@@ -41,9 +45,20 @@ export DEVECO_SDK_HOME="$HARMONY_CLI/sdk"
 export PATH="$JAVA_HOME/bin:$HARMONY_CLI/bin:$DEVECO_SDK_HOME/default/openharmony/toolchains:$PATH"
 ```
 
+**Fish**
+
+```fish
+set -gx JAVA_HOME "/path/to/jdk-17"
+set -gx HARMONY_CLI "/path/to/command-line-tools"
+set -gx DEVECO_SDK_HOME "$HARMONY_CLI/sdk"
+set -gx PATH "$JAVA_HOME/bin" "$HARMONY_CLI/bin" "$DEVECO_SDK_HOME/default/openharmony/toolchains" $PATH
+```
+
 ### B1　生成证书请求
 
 在仓库根目录执行以下命令。首次生成调试密钥，已存在时会检查原文件。
+
+**Bash / Zsh · Fish**
 
 ```sh
 python3 scripts/generate-harmony-signing.py
@@ -66,6 +81,8 @@ python3 scripts/generate-harmony-signing.py
 1. 在开发者中心或 [AppGallery Connect](https://developer.huawei.com/consumer/cn/service/josp/agc/index.html) 选择或创建自己的 HarmonyOS 应用。核对包名与 `harmony/AppScope/app.json5` 中的 `bundleName` 完全一致。工程默认值为 `io.partner.companion`。若该标识已被占用，使用自己有权申请的唯一包名，同步修改工程后再构建。
 2. 只连接一台已授权的真机。在终端运行下列命令。第一行检查连接，第二行读取用于登记的 **UDID**。请勿将输出放到公开日志中。
 
+**Bash / Zsh · Fish**
+
 ```sh
 hdc list targets
 hdc shell bm get --udid
@@ -81,6 +98,8 @@ hdc shell bm get --udid
 
 在仓库根目录执行以下命令。构建脚本会安装依赖并检查 HAP 的最低 API、权限、架构和声纹模型。签名脚本会检查包名、证书、Profile 和签名结果。
 
+**Bash / Zsh · Fish**
+
 ```sh
 env HARMONY_MODE=debug bash scripts/build-native-harmony.sh
 python3 scripts/sign-native-harmony.py
@@ -89,6 +108,8 @@ python3 scripts/sign-native-harmony.py
 ![B4　从未签名 HAP 到签名校验通过，再通过 USB 安装的终端示意](images/setup/harmony-build.png)
 
 看到「签名和验签通过」后，在 `.build/harmony-native/` 找到 `partner-<版本>-harmony-debug-signed.hap`。需要直接安装时运行以下命令，它会重新签名、检查设备、安装并启动。
+
+**Bash / Zsh · Fish**
 
 ```sh
 python3 scripts/sign-native-harmony.py --install

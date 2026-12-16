@@ -270,6 +270,8 @@ Android方案后续更正：独立Kotlin原生工程及签名APK已完成构建�
 
 复现基础命令（使用自己准备的独立测试数据库与HBuilderX路径）：
 
+**Bash / Zsh · Fish**
+
 ```sh
 env PARTNER_TEST_DATABASE_URL='postgresql://测试用户@测试地址/独立测试库' go test -race ./backend/... -count=1
 go vet ./backend/...

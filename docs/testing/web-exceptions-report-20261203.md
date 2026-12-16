@@ -69,7 +69,9 @@
 
 在项目根目录可执行以下命令（Fish兼容）。第一条把本批前端修复构建进测试镜像；第二条只对隔离测试栈执行上述恢复验证，结果写入 `docs/testing/evidence/web-test-ops/results.json`。当前工具没有 Docker socket 权限，所以这一步需要本机终端执行，无需提供 sudo 密码。
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml up -d --build
 sudo python3 scripts/verify_web_test_ops.py
 ```

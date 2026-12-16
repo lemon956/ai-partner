@@ -57,6 +57,8 @@
 
 签名包：[partner-0.4.0-release.apk](../../.build/android-native/partner-0.4.0-release.apk)。SHA256：`fa3cef4d5c6cc00ab11f8593bd5cf34b50f21cb88a628a053864506c4bf75673`。签名未更换，[验证记录](evidence/android-redesign-20261211/android-redesign-apk-signature-20261211.txt)只包含公开证书信息。源码和配置不含发布私钥。
 
+**Bash / Zsh · Fish**
+
 ```sh
 bash scripts/build-native-android.sh
 adb install -r .build/android-native/partner-release.apk

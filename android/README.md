@@ -4,12 +4,11 @@
 
 最低Android 14 / API34；编译和目标API35，JDK17或21，Gradle Wrapper固定8.11.1。用Android Studio打开本目录，SDK Manager安装Android SDK Platform35和Build Tools35.0.0，即可开发。
 
-从仓库根目录运行（fish可直接调用）：
+从仓库根目录运行以下脚本，准备依赖并构建签名 APK。
 
-```fish
-python3 scripts/generate-android-signing.py
-./android/gradlew -p android assembleRelease testDebugUnitTest lintRelease
-# 或使用包含产物归档的一条命令：
+**Bash / Zsh · Fish**
+
+```sh
 bash scripts/build-native-android.sh
 ```
 

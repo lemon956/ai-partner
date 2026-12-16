@@ -31,7 +31,9 @@
 
 在项目根目录运行独立测试栈（Fish 可直接执行），用于补齐镜像构建、容器启动、HTTP 健康与实际镜像运行层自检：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 python3 scripts/prepare_web_test_env.py
 sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml up -d --build
 sudo docker compose --env-file .env.web-test -f deploy/testing/compose.yaml ps

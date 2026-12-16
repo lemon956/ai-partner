@@ -19,6 +19,8 @@
 
 覆盖安装同签名的 APK。需要天地图或自建地图时，在项目根目录更新 Go 服务与管理后台，保留原有配置卷和数据库。
 
+**Bash / Zsh · Fish**
+
 ```sh
 sudo docker compose up -d --build partner
 ```

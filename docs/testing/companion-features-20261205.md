@@ -42,7 +42,9 @@ APK SHA-256：`1562f7808d82eb256f4b8902651fd021c7eecbf6fdb06937853cc8f1df4c0f0d`
 
 在项目根目录执行：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose up -d --build partner
 ```
 

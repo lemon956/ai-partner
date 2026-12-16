@@ -13,6 +13,8 @@
 
 在终端生成描述符。应用运行时无需 protoc。
 
+**Bash / Zsh · Fish**
+
 ```sh
 protoc -I /你的/proto根目录 --include_imports --descriptor_set_out=/tmp/model.pb /你的/proto根目录/model.proto
 go -C backend run -buildvcs=false ./cmd/partner-proto-descriptor --input /tmp/model.pb --output /tmp/model-descriptor.json

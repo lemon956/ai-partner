@@ -89,7 +89,9 @@ RAG故障实测前台耗时：embedding 429/超时/非法输出分别为21.7 ms 
 
 用例源码：`backend/internal/companion/memory_closure_test.go`、`memory_closure_live_test.go`；浏览器fixture和审计脚本在同目录及`docs/testing/fixtures/`。普通回归从`.env.web-test`读取独立测试数据库参数，不打印密码：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 python3 docs/testing/fixtures/memory_closure_environment.py regression
 npm --prefix client test
 ```
@@ -98,7 +100,9 @@ npm --prefix client test
 
 **修复已在源码和本机新构建资源中验证，当前Docker镜像未自动重建部署。** 复用现有`.env`和网关配置后执行项目既有启动命令即可应用：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose up -d --build
 ```
 

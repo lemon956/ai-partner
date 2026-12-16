@@ -32,7 +32,9 @@
 
 ## 复现
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 bash scripts/build-native-android.sh --offline
 env PARTNER_TEST_DATABASE_URL='postgresql://测试用户@测试地址/独立UTF8测试库' go test -C backend ./... -count=1
 env PARTNER_TEST_DATABASE_URL='postgresql://测试用户@测试地址/独立UTF8测试库' go test -C backend -race ./internal/companion -run TestNativeAction -count=1
@@ -49,7 +51,9 @@ npm --prefix frontend run build
 
 签名证书 SHA256：`97c5880f3fcf416addf0e7355cb6dce6afeee9e7546bac69f54f5d97692526ce`，与既有 0.6.2 相同，可覆盖安装。先按原方式更新后端、PC 和后台：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose up -d --build
 ```
 

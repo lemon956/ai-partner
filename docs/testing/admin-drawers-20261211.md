@@ -31,6 +31,8 @@
 
 ## 复现
 
+**Bash / Zsh · Fish**
+
 ```sh
 npm --prefix admin test
 npm --prefix admin run build

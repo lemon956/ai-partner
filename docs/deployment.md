@@ -4,7 +4,7 @@
 
 Compose 分别编译 PC Web（React）、独立管理后台（React）与 Go 后端，最终镜像包含两份网页产物。移动客户端单独构建，见 [Android 文档](android-client.md)和[鸿蒙文档](harmony-client.md)。
 
-在项目根目录执行下列命令。示例采用 Bash，执行前请确认当前用户可以访问同一个 Docker 服务。
+在项目根目录执行下列命令。执行前请确认当前用户可以访问同一个 Docker 服务。
 
 ## 部署结构与访问地址
 
@@ -33,7 +33,9 @@ Compose 分别编译 PC Web（React）、独立管理后台（React）与 Go 后
 
 ### 检查 Docker 与 Compose
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 docker compose version
 docker info
 ```
@@ -44,10 +46,21 @@ docker info
 
 首次创建 `.env`，已有文件会保留：
 
+**Bash / Zsh**
+
 ```bash
 if [ ! -f .env ]; then
     cp .env.example .env
 fi
+chmod 600 .env
+```
+
+**Fish**
+
+```fish
+if not test -f .env
+    cp .env.example .env
+end
 chmod 600 .env
 ```
 
@@ -71,11 +84,20 @@ PARTNER_GOPROXY=https://goproxy.cn,direct
 
 ### 构建并启动
 
-先校验配置，再部署；`and` 保证校验失败时不会继续执行：
+先校验配置。只有校验成功，才会继续构建和启动服务。
+
+**Bash / Zsh**
 
 ```bash
 docker compose config --quiet &&
     docker compose up -d --build
+```
+
+**Fish**
+
+```fish
+docker compose config --quiet
+and docker compose up -d --build
 ```
 
 Compose 会构建前端、编译 Go 后端、生成运行镜像，先等待数据库健康，再启动应用。Go 后端启动时自动执行数据库迁移，首次部署无需手动建表。
@@ -84,7 +106,9 @@ Compose 会构建前端、编译 Go 后端、生成运行镜像，先等待数�
 
 ### 确认启动结果
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 docker compose ps
 docker compose logs --tail=100 partner
 curl --fail --silent --show-error http://127.0.0.1:8000/api/health
@@ -135,6 +159,8 @@ curl --fail --silent --show-error http://127.0.0.1:8000/api/health
 
 不需要进入容器运行 shell。默认运行层为 `scratch`，只包含应用及运行必需文件，不包含 `sh`、编辑器等工具。可先复制实际配置到本机，期间暂停其他后台配置修改：
 
+**Bash / Zsh**
+
 ```bash
 mkdir -p .data/config-edit
 chmod 700 .data/config-edit
@@ -144,11 +170,31 @@ chmod 600 .data/config-edit/partner.yaml
 cp .data/config-edit/partner.yaml .data/config-edit/partner.before.yaml
 ```
 
+**Fish**
+
+```fish
+mkdir -p .data/config-edit
+chmod 700 .data/config-edit
+docker compose cp partner:/app/config/partner.yaml .data/config-edit/partner.yaml
+sudo chown (id -u):(id -g) .data/config-edit/partner.yaml
+chmod 600 .data/config-edit/partner.yaml
+cp .data/config-edit/partner.yaml .data/config-edit/partner.before.yaml
+```
+
 以下复制命令适用于系统级 Docker。编辑 `.data/config-edit/partner.yaml` 后，使用同一 Docker 上下文保留容器用户所有权。使用 rootless Docker 时优先在后台编辑配置。
+
+**Bash / Zsh**
 
 ```bash
 sudo chown 65532:65532 .data/config-edit/partner.yaml &&
     sudo docker compose cp -a .data/config-edit/partner.yaml partner:/app/config/partner.yaml
+```
+
+**Fish**
+
+```fish
+sudo chown 65532:65532 .data/config-edit/partner.yaml
+and sudo docker compose cp -a .data/config-edit/partner.yaml partner:/app/config/partner.yaml
 ```
 
 `cp -a` 会保留源文件 UID/GID，见 [Compose cp 说明](https://docs.docker.com/reference/cli/docker/compose/cp/)。回到「管理后台 → 系统与文件」，点击「从文件重载」，确认校验通过；如果修改了模型，还需在「模型库」点击「从 YAML 导入模型」。文件有误时，正在运行的实例会保留原有效配置；修正文件后再重载，避免直接重启到错误配置。
@@ -157,7 +203,7 @@ sudo chown 65532:65532 .data/config-edit/partner.yaml &&
 
 ## 日常启动与更新
 
-| 操作 | 命令 |
+| 操作 | 命令（Bash / Zsh 和 Fish 通用） |
 | --- | --- |
 | 启动已有部署 | `docker compose up -d` |
 | 查看状态 | `docker compose ps` |
@@ -180,6 +226,8 @@ sudo chown 65532:65532 .data/config-edit/partner.yaml &&
 
 以下操作适用于默认命名卷部署。短暂停止应用以避免备份期间继续写入，数据库保持运行。依次执行并检查结果：
 
+**Bash / Zsh**
+
 ```bash
 umask 077
 partner_backup_dir=".backups/$(date +%Y%m%d-%H%M%S)"
@@ -190,9 +238,23 @@ docker compose stop partner &&
     cp .env "$partner_backup_dir/.env"
 ```
 
+**Fish**
+
+```fish
+umask 077
+set -l partner_backup_dir .backups/(date +%Y%m%d-%H%M%S)
+mkdir -p "$partner_backup_dir"
+docker compose stop partner
+and docker compose exec -T db pg_dump -U partner -d partner -Fc > "$partner_backup_dir/partner.dump"
+and docker compose cp partner:/app/config/partner.yaml "$partner_backup_dir/partner.yaml"
+and cp .env "$partner_backup_dir/.env"
+```
+
 无论备份成功与否，都应恢复应用运行；失败的备份先排查，不能视为完整备份：
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 docker compose start partner
 ```
 
@@ -206,6 +268,8 @@ docker compose start partner
 
 需要 Go 1.26+、Node.js 24 与 npm，以及 PostgreSQL 17 / pgvector。数据库可以复用 Compose，前后端在宿主机运行：
 
+**Bash / Zsh**
+
 ```bash
 if [ ! -f .env ]; then
     cp .env.example .env
@@ -216,9 +280,23 @@ fi
 chmod 600 .env config/partner.yaml
 ```
 
+**Fish**
+
+```fish
+if not test -f .env
+    cp .env.example .env
+end
+if not test -f config/partner.yaml
+    cp config/partner.example.yaml config/partner.yaml
+end
+chmod 600 .env config/partner.yaml
+```
+
 在 `.env` 设置数据库密码和访问令牌，再启动：
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 docker compose up -d db
 go -C backend mod download
 npm --prefix frontend ci
@@ -242,7 +320,9 @@ PARTNER_DATABASE_URL=postgresql://partner@127.0.0.1:5433/partner?sslmode=disable
 
 在上述开发依赖已安装、数据库已启动的基础上执行，需要 Make：
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 make build
 .bin/partner
 ```
@@ -259,7 +339,9 @@ PARTNER_HTTP_BIND_ADDRESS=<服务器局域网地址>
 
 保留现有 `PARTNER_ACCESS_TOKEN`，然后在项目根目录更新应用容器：
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 docker compose up -d partner
 ```
 
@@ -277,7 +359,9 @@ docker compose up -d partner
 
 在服务器部署时，`127.0.0.1` 指服务器自身。单人远程使用可保留现有端口映射，通过 SSH 转发：
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 ssh -N -L 18000:127.0.0.1:8000 user@server
 ```
 
@@ -291,10 +375,20 @@ ssh -N -L 18000:127.0.0.1:8000 user@server
 
 已有部署的数据库正在运行，且 Docker Hub 无法访问时，可在项目根目录使用以下命令。升级前请先[备份数据与配置](#数据与配置备份)。首次部署仍需准备数据库镜像，HTTPS 网关也需要自己的镜像。
 
+**Bash / Zsh**
+
 ```bash
 python3 scripts/prepare_offline.py &&
     docker compose -f compose.yaml -f deploy/compose.offline.yaml up -d --build --no-deps partner &&
     curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/api/health
+```
+
+**Fish**
+
+```fish
+python3 scripts/prepare_offline.py
+and docker compose -f compose.yaml -f deploy/compose.offline.yaml up -d --build --no-deps partner
+and curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/api/health
 ```
 
 第一步使用与服务器架构相同的 Linux、Python 3、Go 1.26+、Node.js 24 和 npm。需已有 Go 模块缓存和两个前端的依赖。缺少依赖时可在联网环境先执行 `go -C backend mod download`、`npm --prefix frontend ci` 和 `npm --prefix admin ci`。构建目录 `.build/partner-offline/` 包含静态程序、两份网页、系统 CA 证书包、示例配置与独立 Dockerfile，不含项目 `.env` 或 `config/partner.yaml`。请使用可信构建机，源码变更后重新生成此目录。
@@ -318,7 +412,9 @@ python3 scripts/prepare_offline.py &&
 
 先检查状态和日志：
 
-```bash
+**Bash / Zsh · Fish**
+
+```sh
 docker compose ps -a
 docker compose logs --tail=150 partner db
 ```
@@ -359,10 +455,20 @@ Go 后端使用 `CGO_ENABLED=0` 静态编译。默认 `scratch` 运行层复制�
 
 可先构建应用，再检查实际容器中的用户、CA、时区和临时目录：
 
+**Bash / Zsh**
+
 ```bash
 docker compose build partner &&
     docker compose run --rm --no-deps partner /app/partner --check-runtime &&
     docker compose up -d
+```
+
+**Fish**
+
+```fish
+docker compose build partner
+and docker compose run --rm --no-deps partner /app/partner --check-runtime
+and docker compose up -d
 ```
 
 检查成功返回 `status: ok`。它不会读取 `.env`、连接数据库或调用模型。运行层仍支持 `PARTNER_RUNTIME_IMAGE` 覆盖；替换构建镜像时需要保留兼容工具链及 `/etc/ssl/certs/ca-certificates.crt`。

@@ -6,6 +6,8 @@
 
 在项目根目录执行：
 
+**Bash / Zsh · Fish**
+
 ```sh
 sudo docker compose --profile gateway up -d --build partner gateway
 ```

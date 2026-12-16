@@ -22,7 +22,16 @@
 
 当前后台默认自适应召回，要复现本页基线，请在「模型与评测方式」选择「基础检索」。需要比较参数时，在「自定义实验」调整后返回勾选沿用参数。每次只保留最近一次标准报告，重跑或刷新前导出 JSON。真实模式会逐次确认费用。
 
-命令行需要 Go、支持竞态检测的 C 编译环境、Python 3.8+ 和可建测试 schema 的独立 PostgreSQL + pgvector。在 fish 中可用如下方式设置专用测试库。请替换示例连接，勿指向正式库。
+命令行需要 Go、支持竞态检测的 C 编译环境、Python 3.8+ 和可建测试 schema 的独立 PostgreSQL + pgvector。在当前终端设置专用测试库。请替换示例连接，勿指向正式库。
+
+**Bash / Zsh**
+
+```bash
+export PARTNER_TEST_DATABASE_URL='postgres://test_user@127.0.0.1:5432/partner_test?sslmode=disable'
+make memory-benchmark
+```
+
+**Fish**
 
 ```fish
 set -gx PARTNER_TEST_DATABASE_URL 'postgres://test_user@127.0.0.1:5432/partner_test?sslmode=disable'
@@ -30,6 +39,16 @@ make memory-benchmark
 ```
 
 该命令没有外部模型调用。测试会尝试在专用测试库启用 vector 扩展，创建独立 schema 并清理。缺少连接时直接报错。输出在 `.build/memory-benchmark.json`、`.build/memory-benchmark.top1.json` 和 `.build/memory-comparison.json`。也可只用 Python 复核随项目提供的结果，无需数据库。
+
+**Bash / Zsh**
+
+```bash
+reports=docs/testing/evidence/memory-benchmark-20261214
+python3 scripts/memory_benchmark.py $reports/memory-benchmark.json --baseline $reports/memory-benchmark.top1.json
+python3 -B -m unittest discover -s scripts -p test_memory_benchmark.py
+```
+
+**Fish**
 
 ```fish
 set reports docs/testing/evidence/memory-benchmark-20261214

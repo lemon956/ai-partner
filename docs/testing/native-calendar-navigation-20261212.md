@@ -31,7 +31,9 @@ Go 本轮改动为当前手机优先的规划提示与新导航名称相关的�
 
 后台名称和手机日历优先提示需按原 Compose 流程更新 Go／后台：
 
-```fish
+**Bash / Zsh · Fish**
+
+```sh
 sudo docker compose up -d --build
 ```
 

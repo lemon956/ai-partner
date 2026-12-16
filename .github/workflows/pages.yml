@@ -5,6 +5,8 @@ on:
     paths:
       - 'website/**'
       - 'docs/**'
+      - '**/*.md'
+      - 'scripts/check_doc_shells.py'
       - 'scripts/build_site.sh'
       - 'scripts/image_compose.py'
       - 'backend/internal/companion/server.go'
@@ -29,6 +31,13 @@ jobs:
         with:
           go-version-file: website/go.mod
           cache-dependency-path: website/go.sum
+      - name: Check documentation examples in Bash, Zsh and Fish
+        run: |
+          if ! command -v zsh >/dev/null || ! command -v fish >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends zsh fish
+          fi
+          python3 scripts/check_doc_shells.py
       - run: bash scripts/build_site.sh
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
