@@ -4,7 +4,7 @@
 
 [项目官网](https://lemon956.github.io/ai-partner/) · [首次安装](https://lemon956.github.io/ai-partner/quickstart.html) · [后台图解](https://lemon956.github.io/ai-partner/admin-configuration.html) · [工作原理](https://lemon956.github.io/ai-partner/principles.html)
 
-[公开镜像](https://github.com/users/lemon956/packages/container/ai-partner)支持 Linux AMD64 和 ARM64，包含聊天网页、管理后台和 Go 服务。可匿名拉取，无需本地编译。
+[公开镜像](https://github.com/lemon956/ai-partner/pkgs/container/ai-partner)支持 Linux AMD64 和 ARM64，包含聊天网页、管理后台和 Go 服务。可匿名拉取，无需本地编译。
 
 ```sh
 docker pull ghcr.io/lemon956/ai-partner:0.8.17

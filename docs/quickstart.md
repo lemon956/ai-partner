@@ -10,7 +10,7 @@
 curl -fL https://lemon956.github.io/ai-partner/compose.yaml -o compose.yaml
 ```
 
-这份文件会自动拉取 [GHCR 公开镜像](https://github.com/users/lemon956/packages/container/ai-partner)和 PostgreSQL。仓库根目录的同名文件用于[从源码构建](deployment.md)。已有部署请先[备份](deployment.md#数据与配置备份)，保留原目录、项目名和 `.env`。
+这份文件会自动拉取 [GHCR 公开镜像](https://github.com/lemon956/ai-partner/pkgs/container/ai-partner)和 PostgreSQL。仓库根目录的同名文件用于[从源码构建](deployment.md)。已有部署请先[备份](deployment.md#数据与配置备份)，保留原目录、项目名和 `.env`。
 
 ## 2. 生成登录令牌
 
