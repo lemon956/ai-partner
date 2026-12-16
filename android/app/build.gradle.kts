@@ -2,13 +2,15 @@ import java.util.Properties
 
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 val signingFile = rootProject.file("../.signing/signing.properties")
-val signingValues = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use { load(it) } }
+val unsignedRelease = providers.gradleProperty("partnerUnsignedRelease").orNull == "true"
+val useLocalKey = !unsignedRelease && signingFile.exists()
+val signingValues = Properties().apply { if (useLocalKey) signingFile.inputStream().use { load(it) } }
 android {
     namespace = "io.partner.companion"
     compileSdk = 35
-    defaultConfig { applicationId = "io.partner.companion"; minSdk = 34; targetSdk = 35; versionCode = 870; versionName = "0.8.7"; testInstrumentationRunner = "android.test.InstrumentationTestRunner" }
+    defaultConfig { applicationId = "io.partner.companion"; minSdk = 34; targetSdk = 35; versionCode = 880; versionName = "0.8.8"; testInstrumentationRunner = "android.test.InstrumentationTestRunner" }
     signingConfigs {
-        if (signingFile.exists()) create("localRelease") {
+        if (useLocalKey) create("localRelease") {
             storeFile = signingFile.parentFile.resolve(signingValues.getProperty("storeFile"))
             storeType = "PKCS12"
             storePassword = signingValues.getProperty("storePassword")
@@ -48,7 +50,7 @@ android {
     lint { abortOnError = true }
 }
 tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
-    doFirst { check(signingFile.exists()) { "缺少签名文件，请先运行 python3 scripts/generate-android-signing.py" } }
+    doFirst { check(unsignedRelease || useLocalKey) { "缺少签名文件，请先运行 python3 scripts/generate-android-signing.py" } }
 }
 dependencies {
     implementation(files(rootProject.file("../.build/native-deps/sherpa-onnx-2.0.4.aar")))

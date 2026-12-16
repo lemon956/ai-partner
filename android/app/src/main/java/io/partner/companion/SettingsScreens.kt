@@ -23,7 +23,7 @@ fun MainActivity.showConnection() {
         modes.forEachIndexed { index,title -> tabs.addView(chip(title,index==mode) { capture();mode=index;render() },LinearLayout.LayoutParams(0,dp(48),1f).apply { rightMargin=dp(8) }) }
         if(mode==2) { full=field(panel,"HTTPS服务地址",httpsText);panel.addView(caption("使用与服务器证书匹配的域名或IP。")) }
         else {
-            host=field(panel,if(mode==0)"电脑的局域网IP或主机名" else "后端IP地址",hostText).apply { hint="例如 192.168.1.15";inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
+            host=field(panel,if(mode==0)"电脑的局域网IP或主机名" else "后端IP地址",hostText).apply { hint="请输入服务所在主机的地址";inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
             port=field(panel,"端口",portText).apply { inputType=InputType.TYPE_CLASS_NUMBER }
             val advanced=column();prefix=field(advanced,"反向代理路径",pathText).apply { hint="通常留空，例如 /partner" };advanced.visibility=if(pathText.isEmpty())View.GONE else View.VISIBLE
             panel.addView(button("更多连接选项") { advanced.visibility=if(advanced.visibility==View.VISIBLE)View.GONE else View.VISIBLE });panel.addView(advanced)

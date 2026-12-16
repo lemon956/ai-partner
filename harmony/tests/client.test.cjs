@@ -9,7 +9,7 @@ const { resolve } = require('node:path')
 const file = name => JSON.parse(readFileSync(resolve(__dirname, '../entry/src/main', name),'utf8'))
 
 test('LAN, TLS, IPv6 and gateway prefixes survive normalization', () => {
-  assert.equal(cleanBase(' 192.168.1.15:8000 '), 'http://192.168.1.15:8000')
+  assert.equal(cleanBase(' 192.168.0.100:8000 '), 'http://192.168.0.100:8000')
   assert.equal(cleanBase('https://example.org/prefix/api/'), 'https://example.org/prefix')
   assert.equal(cleanBase('https://[::1]:443'), 'https://[::1]:443')
 })
@@ -220,8 +220,8 @@ test('only fresh, matching permission and single location tools may start a nati
 })
 test('native voice tickets stay out of URLs and legacy gateways preserve base paths',()=>{
   const {VoiceEndpoint}=require('../../.build/hmos/test-js/core/Wire.js')
-  const lan=new VoiceEndpoint('http://192.168.1.15:8000','pv_mock',true)
-  assert.equal(lan.url,'ws://192.168.1.15:8000/api/voice/realtime')
+  const lan=new VoiceEndpoint('http://192.168.0.100:8000','pv_mock',true)
+  assert.equal(lan.url,'ws://192.168.0.100:8000/api/voice/realtime')
   assert.equal(lan.headers['X-Partner-Voice-Ticket'],'pv_mock')
   const origin=new VoiceEndpoint('https://[::1]:8443/gateway/api','pv+test',false)
   assert.equal(origin.url,'wss://[::1]:8443/gateway/api/voice/realtime?ticket=pv%2Btest')

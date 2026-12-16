@@ -17,7 +17,7 @@ class ProtocolTest {
         assertArrayEquals(pcm,value.copyOfRange(44,value.size))
     }
     @Test fun addressesKeepProxyRootAndRejectEmbeddedCredentialsOrRelativePaths() {
-        assertEquals("http://192.168.1.15:8000",ServerAddress.fromHost("192.168.1.15","8000"))
+        assertEquals("http://192.168.0.100:8000",ServerAddress.fromHost("192.168.0.100","8000"))
         assertEquals("https://example.org:8443/partner",ServerAddress.normalize(" https://example.org:8443/partner/api/ "))
         for(value in listOf("ftp://host","https://user:secret@host","https://host?key=value","http://999.1.1.1:8000","http://host:65536","https://host/a/%2e%2e/private","https://host/%0dheader")) {
             assertTrue("accepted $value",runCatching { ServerAddress.normalize(value) }.isFailure)

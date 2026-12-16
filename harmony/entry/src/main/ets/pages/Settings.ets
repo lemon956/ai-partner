@@ -232,7 +232,7 @@ export struct Settings {
       SymbolGlyph($r('sys.symbol.leaf')).fontSize(46).fontColor([accent])
       Text('栖伴').fontSize(26).fontColor(ink).fontWeight(FontWeight.Bold)
       Segments({labels:['局域网 / IP 与端口','HTTPS'],selected:this.mode,pick:i=>{this.mode=i;this.info=''}})
-      TextInput({placeholder:this.mode?'https://example.com':'192.168.1.15:8000',text:this.address})
+      TextInput({placeholder:this.mode?'https://example.com':'局域网地址:端口',text:this.address})
         .height(54).backgroundColor(paper).onChange(t=>{this.address=t;this.token=''})
       TextInput({placeholder:'个人访问令牌',text:this.token}).type(InputType.Password).height(54).backgroundColor(paper)
         .onChange(t=>this.token=t)
