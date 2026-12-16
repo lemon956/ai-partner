@@ -1,6 +1,6 @@
 const find = selector => document.querySelector(selector)
 const menu = find('.menu')
-const panel = find('dialog')
+const panel = find('#search-dialog')
 const field = find('input')
 const results = find('#results')
 const sidebar = find('#sidebar')
@@ -51,7 +51,7 @@ find('#open-search').onclick = openSearch
 panel.onclick = event => { if (event.target === panel) panel.close() }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') showMenu(false)
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+  if (!preview.open && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     openSearch()
   }
@@ -88,4 +88,35 @@ for (const pre of document.querySelectorAll('pre')) {
     setTimeout(() => button.textContent = '复制',2000)
   }
   pre.append(button)
+}
+
+// An enlarged screenshot can be scrolled at its original resolution on phones.
+const preview = find('#preview')
+const previewImage = find('.preview-window img')
+const resize = find('#resize-preview')
+function setZoom(zoomed) {
+  preview.classList.toggle('zoomed', zoomed)
+  resize.textContent = zoomed ? '适应窗口' : '放大'
+  preview.querySelector('.preview-window').scrollTo(0, 0)
+}
+resize.onclick = previewImage.onclick = () => setZoom(!preview.classList.contains('zoomed'))
+find('#close-preview').onclick = () => preview.close()
+preview.onclick = event => { if (event.target === preview) preview.close() }
+for (const img of document.querySelectorAll('article img')) {
+  const trigger = document.createElement('button')
+  trigger.type = 'button'
+  trigger.className = 'guide-image'
+  trigger.setAttribute('aria-haspopup', 'dialog')
+  trigger.setAttribute('aria-label', '放大查看' + img.alt)
+  const label = document.createElement('span')
+  label.textContent = '放大查看 ↗'
+  img.replaceWith(trigger)
+  trigger.append(img,label)
+  trigger.onclick = () => {
+    find('#preview-title').textContent = previewImage.alt = img.alt
+    previewImage.src = img.src
+    preview.showModal()
+    setZoom(window.innerWidth <= 650)
+    find('#close-preview').focus()
+  }
 }

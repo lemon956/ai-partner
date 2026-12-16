@@ -1,6 +1,6 @@
 # 本地与外部 MCP 工具
 
-进入「管理后台 → 工具与通知 → MCP 工具」。本地工具默认关闭，按需勾选，打开「允许助手在聊天中使用工具」后保存。确保「功能模型 → 工具规划 → 工具调用规划」有可用模型。聊天规划和回答仍可能消耗模型额度。
+进入「管理后台 → 工具与通知 → MCP 工具」。本地工具默认关闭，按需勾选，打开「允许助手在聊天中使用工具」后保存。确保「功能模型 → 辅助任务 → 工具调用规划」有可用模型。聊天规划和回答仍可能消耗模型额度。
 
 | 本地工具 | 可授权的操作 | 运行条件 |
 | --- | --- | --- |
@@ -14,10 +14,10 @@
 
 ## 启动 Playwright
 
-在有 `compose.yaml` 的项目目录执行以下命令，构建新版后端和管理后台，并同时启动本地浏览器。
+在有 `compose.yaml` 的项目目录执行以下命令，启动服务及独立浏览器容器。
 
 ```sh
-sudo docker compose --profile playwright up -d --build
+docker compose --profile playwright up -d
 ```
 
 默认部署不会下载或启动浏览器。已经升级到新版服务时，可单独执行 `sudo docker compose --profile playwright up -d playwright`。浏览器运行在单独容器，未发布端口，不挂载用户目录，后端通过 `http://playwright:8931/mcp` 访问。首次启动需能拉取 Microsoft 镜像，可用 `PARTNER_PLAYWRIGHT_IMAGE` 指定预先准备好的兼容镜像。

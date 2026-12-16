@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"image/png"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -14,5 +18,43 @@ func TestGenerate(t *testing.T) {
 	}
 	if len(items) != 3 || items[2].URL != "quickstart.html#快速开始-1" || strings.Contains(string(body), "<script>") {
 		t.Error("wrong index or unsafe HTML")
+	}
+}
+
+func TestGuidesAndScreenshots(t *testing.T) {
+	expected := make(map[string]bool)
+	for _, name := range screenshots {
+		expected["images/setup/"+name+".png"] = false
+	}
+	for _, p := range pages {
+		src, err := os.ReadFile("../docs/" + p.ID + ".md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := document(p, "owner/project", src)
+		images := regexp.MustCompile(`<img src="([^"]+)"`).FindAllStringSubmatch(string(body), -1)
+		if (p.ID == "admin-configuration" || p.ID == "quickstart") && len(images) < 2 {
+			t.Errorf("missing setup instructions in %s", p.ID)
+		}
+		for _, match := range images {
+			file := match[1]
+			if _, ok := expected[file]; !ok {
+				t.Errorf("unreviewed image %s on %s", file, p.ID)
+				continue
+			}
+			expected[file] = true
+			data, err := os.ReadFile("../docs/" + file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := png.DecodeConfig(bytes.NewReader(data)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for file, found := range expected {
+		if !found {
+			t.Errorf("unused screenshot %s", file)
+		}
 	}
 }

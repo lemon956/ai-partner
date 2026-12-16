@@ -137,3 +137,29 @@ input{min-width:0;flex:1;border:1px solid var(--line);border-radius:10px;backgro
  #content{padding-top:24px}article h1{font-size:27px}article h2{font-size:21px}article{font-size:15px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Keep the step labels in the image visible at narrow widths. */
+.guide-image{display:block;margin:20px auto 32px;max-width:100%;background:#f6f3ef;border:1px solid #dce5de;overflow:hidden;border-radius:14px;cursor:zoom-in}
+.guide-image img{display:block;max-height:680px;margin:auto;object-fit:contain}
+.guide-image span{display:block;text-align:right;color:var(--green);background:#f7faf6;font-size:13px;padding:7px 15px;border-top:1px solid var(--line)}
+.guide-image:hover{border-color:#77a68b}
+#preview{width:min(94vw,1250px);max-width:96vw;max-height:94dvh;padding:0;margin:auto}
+body:has(dialog[open]){overflow:hidden}
+#preview::backdrop{background:#10251fcc}
+.preview-toolbar{display:flex;align-items:center;gap:12px;padding:12px 20px;min-height:60px;font-size:14px}
+.preview-toolbar span{flex:1;line-height:1.5}
+.preview-toolbar button{background:var(--pale);padding:6px 14px;border-radius:20px;flex-shrink:0}
+.preview-window{overflow:auto;overscroll-behavior:contain;max-height:78dvh;background:#f6f4ef}
+.preview-window img{cursor:zoom-in;display:block;margin:auto;max-width:100%;max-height:76dvh}
+.zoomed .preview-window img{cursor:zoom-out;max-width:none;max-height:none;min-width:100%}
+@media(max-width:650px){
+  .preview-toolbar{font-size:13px;gap:7px;padding:8px 10px}
+  .preview-toolbar button{padding:7px 12px}
+  .preview-toolbar span{overflow:auto;max-height:9dvh}
+  .guide-image span{padding-block:5px}
+}
+.topics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:22px 0 32px}
+.topics a{background:var(--pale);border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:15px;font-weight:550;padding:14px 17px}
+.topics span{color:var(--green)}
+.topics a:hover{background:#deecdf}
+@media(max-width:600px){.topics a{font-size:13px;padding:12px 10px}.topics{gap:7px}}

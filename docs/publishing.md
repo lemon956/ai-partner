@@ -37,7 +37,9 @@ docker pull ghcr.io/lemon956/ai-partner:0.8.17
 
 ## 维护介绍网站
 
-日常更新直接编辑 `docs/` 下的 Markdown。新增页面时在 `website/main.go` 的 `pages` 中填入栏目、文件名（去掉扩展名）和导航标题。首页位于 `website/home.html`，公共模板位于 `website/layout.html`，样式和交互放在 `website/assets/`。新插图须加入构建脚本的资源清单，截图仅使用演示数据。
+日常更新直接编辑 `docs/` 下的 Markdown。新增页面时在 `website/main.go` 的 `pages` 中填入栏目、文件名（去掉扩展名）和导航标题。首页位于 `website/home.html`，公共模板位于 `website/layout.html`，样式和交互放在 `website/assets/`。操作截图使用独立测试环境和虚构数据，在截图上标出与步骤一致的编号。将确认可公开的 PNG 放入 `docs/images/setup/`，在 `website/main.go` 的 `screenshots` 列表中登记文件名（不含扩展名），然后在对应的文档中用 `![操作说明](images/setup/文件名.png)` 引用。构建测试会检查引用和文件格式，点击放大由网站统一提供。
+
+后台操作步骤写在「管理后台」，只保留入口、字段和验证结果。调度规则、数据流与实现细节放入「工作原理」，在相关操作页末尾添加链接。
 
 本地需要 Go 1.24 或更高版本、Python 3 和 Bash。在仓库根目录执行以下命令后访问 `http://127.0.0.1:4173/`。
 

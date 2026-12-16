@@ -24,27 +24,40 @@ import (
 type page struct{ Group, ID, Title string }
 
 var pages = []page{
-	{"开始使用", "quickstart", "快速开始"},
-	{"开始使用", "principles", "工作原理"},
-	{"开始使用", "deployment", "部署与备份"},
-	{"开始使用", "android-client", "Android 客户端"},
-	{"开始使用", "harmony-client", "鸿蒙客户端"},
-	{"管理后台", "admin-configuration", "配置指南"},
-	{"管理后台", "services", "服务接入"},
-	{"管理后台", "model-routers", "模型路由"},
-	{"管理后台", "companion-biographies", "人物档案"},
-	{"管理后台", "agent-tracing", "链路追踪"},
-	{"陪伴与记忆", "memory", "记忆系统"},
-	{"陪伴与记忆", "memory-lab", "记忆实验室"},
-	{"陪伴与记忆", "privacy-and-companions", "隐私与机器人"},
-	{"陪伴与记忆", "chat-media", "多媒体消息"},
-	{"陪伴与记忆", "realtime-voice", "实时通话"},
-	{"工具与访问", "web-search", "联网与浏览器"},
-	{"工具与访问", "mcp-presets", "MCP 工具"},
-	{"工具与访问", "tools-and-reminders", "系统日历"},
-	{"工具与访问", "lan-https", "局域网与 HTTPS"},
-	{"工具与访问", "gateway", "访问与网关"},
-	{"项目维护", "publishing", "镜像与网站发布"},
+	{"开始使用", "quickstart", "安装与登录"},
+	{"管理后台", "admin-configuration", "接通第一个模型"},
+	{"管理后台", "companion-biographies", "机器人与人物档案"},
+	{"管理后台", "memory-settings", "配置记忆"},
+	{"管理后台", "realtime-voice", "配置通话"},
+	{"管理后台", "model-routers", "配置模型路由"},
+	{"管理后台", "web-search", "配置联网搜索"},
+	{"管理后台", "mcp-presets", "MCP 工具"},
+	{"管理后台", "agent-tracing", "查看链路追踪"},
+	{"工作原理", "principles", "一次回答的流程"},
+	{"工作原理", "routing-principles", "模型选择与降级"},
+	{"工作原理", "memory", "记忆更新与召回"},
+	{"工作原理", "memory-lab", "记忆评测方法"},
+	{"工作原理", "voice-principles", "实时通话与打断"},
+	{"工作原理", "search-principles", "搜索与来源追溯"},
+	{"工作原理", "tools-and-reminders", "工具与系统日历"},
+	{"工作原理", "trace-principles", "链路追踪与隐私"},
+	{"客户端", "android-client", "Android 客户端"},
+	{"客户端", "harmony-client", "鸿蒙客户端"},
+	{"客户端", "privacy-and-companions", "隐私与机器人"},
+	{"客户端", "chat-media", "多媒体消息"},
+	{"部署与访问", "deployment", "源码部署与备份"},
+	{"部署与访问", "lan-https", "局域网与 HTTPS"},
+	{"部署与访问", "gateway", "访问与网关"},
+	{"开发与参考", "admin-reference", "后台字段参考"},
+	{"开发与参考", "services", "外部服务与协议"},
+	{"开发与参考", "development", "开发与测试"},
+	{"开发与参考", "publishing", "镜像与网站发布"},
+}
+
+// Only reviewed, synthetic screenshots referenced by the guides may ship.
+var screenshots = []string{
+	"login", "navigation", "connection", "protocol", "model", "binding", "verify",
+	"routing", "robot", "memory", "lab", "voice", "search", "trace-demo",
 }
 
 type entry struct{ Page, Title, URL, Text string }
@@ -144,10 +157,17 @@ func main() {
 	layouts := template.Must(template.ParseFiles("layout.html", "home.html"))
 	check(os.RemoveAll("dist"))
 	check(os.MkdirAll("dist/assets", 0755))
-	for _, asset := range []string{"style.css", "site.js", "leaf.svg", "valley.svg", "trace-demo.png"} {
+	for _, asset := range []string{"style.css", "site.js", "leaf.svg", "valley.svg"} {
 		data, err := os.ReadFile("assets/" + asset)
 		check(err)
 		check(os.WriteFile("dist/assets/"+asset, data, 0644))
+	}
+	check(os.MkdirAll("dist/images/setup", 0755))
+	for _, name := range screenshots {
+		file := "images/setup/" + name + ".png"
+		data, err := os.ReadFile("../docs/" + file)
+		check(err)
+		check(os.WriteFile("dist/"+file, data, 0644))
 	}
 	var search []entry
 	for i, p := range append(pages, page{ID: "index", Title: "个人 AI 陪伴助手"}) {

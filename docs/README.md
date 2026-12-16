@@ -2,14 +2,24 @@
 
 [网站](https://lemon956.github.io/ai-partner/) · [快速开始](quickstart.md) · [工作原理](principles.md) · [发布与维护](publishing.md)
 
-文档以当前框架和任务为入口。先理解能力、用途和执行边界，再配置具体服务；运营商方案是示例，不是全局默认要求。历史测试与设计报告保留当时的事实，不作为当前功能清单。
+## 配置指南
 
-## 推荐阅读路径
+[安装与登录](quickstart.md) → [接通第一个模型](admin-configuration.md) → [设置机器人](companion-biographies.md)。按需开启[记忆](memory-settings.md)、[通话](realtime-voice.md)、[联网](web-search.md)和[模型路由](model-routers.md)。
+
+## 工作原理
+
+[一次回答的流程](principles.md) · [模型选择](routing-principles.md) · [记忆召回](memory.md) · [语音链路](voice-principles.md) · [搜索来源](search-principles.md)
+
+## 开发与参考
+
+[开发与测试](development.md) · [后台字段参考](admin-reference.md)
+
+### 更多专题
 
 | 目标 | 阅读顺序 |
 | --- | --- |
 | 理解整体框架 | [框架概念](framework.md) → [系统架构](architecture.md) → [后台配置](admin-configuration.md) |
-| 部署并开始使用 | [部署启动](deployment.md) → [服务访问](server-access.md) → [后台配置](admin-configuration.md) |
+| 部署并开始使用 | [镜像安装](quickstart.md)或[源码构建](deployment.md) → [服务访问](server-access.md) → [后台配置](admin-configuration.md) |
 | 接入模型或自托管服务 | [能力与用途](framework.md#模型能力按输入和输出区分) → [协议接入](model-protocols.md) → [兼容配置 YAML](../config/protocol-compatibilities.example.yaml) |
 | 批量导入模型或建立角色背景 | [火山模型探测](ark-model-discovery.md) / [人物生平库](companion-biographies.md) |
 | 按请求选择模型 | [模型路由使用说明](model-routers.md) · [全局策略样例](design/global-routing.example.yaml) · [独立路由样例](design/router-models.example.yaml) · [设计与后续规划](design/router-models.md) |

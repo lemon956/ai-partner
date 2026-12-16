@@ -1,25 +1,32 @@
 # 快速开始
 
-栖伴是一套可以自己部署的个人 AI 助手。服务端镜像包含 Go 服务、聊天网页和管理后台。另一个容器运行带 pgvector 的 PostgreSQL。首次部署先接通文字聊天，再按需启用记忆、通话或搜索。
+先用公开镜像在本机启动栖伴，再到管理后台接通第一个文字模型。准备好 Docker、支持 `configs.content` 的 Docker Compose v2、curl 和 OpenSSL。以下命令适用于 fish 和 Bash。
 
-## 准备部署文件
+## 1. 下载镜像版 Compose
 
-准备 Docker、带 `configs.content` 支持的新版 Docker Compose v2，以及 OpenSSL。在一个**新的空目录**中下载 [Compose 文件](../deploy/compose.ghcr.yaml)，保存为 `compose.yaml`。在线安装需要当前版本的应用镜像已发布且你有拉取权限。尚未发布时可用下文的本地镜像，或按[源码部署指南](deployment.md)构建。
+在**新的空目录**中执行。也可以[直接下载部署文件](../deploy/compose.ghcr.yaml)，命名为 `compose.yaml`。
 
-已有部署请先[备份数据与配置](deployment.md#数据与配置备份)。继续使用原项目目录、Compose 项目名和原有 `.env`。更换项目名会使用另一组数据卷。
+```sh
+curl -fL https://lemon956.github.io/ai-partner/compose.yaml -o compose.yaml
+```
 
-## 创建访问令牌
+这份文件会自动拉取 [GHCR 公开镜像](https://github.com/users/lemon956/packages/container/ai-partner)和 PostgreSQL。仓库根目录的同名文件用于[从源码构建](deployment.md)。已有部署请先[备份](deployment.md#数据与配置备份)，保留原目录、项目名和 `.env`。
 
-在存放 `compose.yaml` 的目录运行以下命令。适用于 fish 和 Bash，仅首次创建，已有 `.env` 会保留。
+## 2. 生成登录令牌
 
 ```sh
 umask 077
 test -e .env || printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
 ```
 
-在本地编辑器中查看 `.env`，保存好 `PARTNER_ACCESS_TOKEN`。这是你的登录凭据。请勿把文件放到仓库或发给他人。
+命令会保留已有的 `.env`。用本地编辑器打开它，确认下列两项都已填写。请勿上传或分享这个文件。
 
-## 启动服务
+| 变量 | 用在哪里 |
+| --- | --- |
+| `POSTGRES_PASSWORD` | 数据库密码，应用会自动读取 |
+| `PARTNER_ACCESS_TOKEN` | 登录管理后台和聊天网页，复制等号右侧的值 |
+
+## 3. 启动并检查
 
 ```sh
 docker compose up -d
@@ -27,30 +34,46 @@ docker compose ps
 curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/api/health
 ```
 
-健康接口返回 `status` 为 `ok` 后，在部署主机的浏览器打开对应入口。
+看到 `"status":"ok"` 后，在部署主机上打开 [管理后台](http://127.0.0.1:8000/admin/)。首次启动需要等待数据库就绪。
 
-| 入口 | 地址 | 用途 |
-| --- | --- | --- |
-| 管理后台 | `http://127.0.0.1:8000/admin/` | 接入模型、设置机器人和检查用量 |
-| 聊天网页 | `http://127.0.0.1:8000/` | 和已开启的机器人交流 |
+## 4. 登录管理后台
 
-两个入口分别登录，使用同一枚个人访问令牌。只在本机访问时保持默认监听地址。手机连接请查看[局域网接入](lan-https.md)，对外部署请查看[访问与网关](gateway.md)。
+1. 在「个人管理访问令牌」粘贴 `PARTNER_ACCESS_TOKEN` 的值。
+2. 点「登录管理后台」。模型供应商的 API Key 稍后再填。
 
-## 完成第一次对话
+![后台登录，① 填入个人访问令牌，② 点击登录管理后台](images/setup/login.png)
 
-1. 打开管理后台的「服务与密钥」，添加供应商的服务地址与密钥。如果服务使用内置兼容格式，可以直接选择对应预设。
-2. 在「模型库」中核对模型标识、支持的能力和连接。测试单个模型，确认账号有调用权限。
-3. 在「功能模型」中把「日常对话」绑定到对应的聊天操作并保存。通过「功能概览」验证这一项。模型验证可能计费。
-4. 在「机器人管理」中确认已开启的机器人，进入聊天网页发一条问候。想让它记住偏好，可以继续配置[长期记忆](memory.md)。
+## 5. 找到首次配置入口
 
-更多示例见[管理后台配置指南](admin-configuration.md)。真实对话可能会发送到你选定的外部服务，请先了解[工作原理和数据边界](principles.md)。
+首次打开「功能概览」时，显示「未分配」是正常的。先依次完成左侧三个入口，其他功能以后按需开启。
 
-## 使用本地镜像
+![新安装的功能概览，① 服务与密钥，② 模型库，③ 功能模型](images/setup/navigation.png)
 
-有导出的镜像包时，按实际文件名执行 `docker load -i partner-linux-amd64-0.8.17.tar.gz`，把导入结果中的镜像名写到 `.env` 的 `PARTNER_IMAGE`，例如 `PARTNER_IMAGE=localhost/partner:0.8.17`。再运行上面的启动命令。数据库和可选浏览器仍需各自的镜像。
+| 顺序 | 需要准备 |
+| --- | --- |
+| ① 服务与密钥 | 供应商的服务地址和 API Key |
+| ② 模型库 | 账号已开通的模型 ID |
+| ③ 功能模型 | 为「日常对话」选模型 |
 
-## 更新与排错
+**[继续看图配置第一个模型 →](admin-configuration.md)**
 
-- 查看启动日志可运行 `docker compose logs --tail 80 partner db`。出现 `denied` 或 `manifest unknown` 时，先核对镜像地址、标签、发布状态与访问权限。
-- 更新前备份数据，下载新版本的 Compose，核对 `PARTNER_IMAGE` 覆盖项，执行 `docker compose pull partner` 和 `docker compose up -d`。服务启动时自动执行数据库迁移。
-- 暂停服务用 `docker compose stop`。请保留数据卷，避免用 `down -v` 清除数据。
+验证通过后，打开 [聊天网页](http://127.0.0.1:8000/) 用同一令牌单独登录，发送第一条消息。手机接入见 [Android](android-client.md) 或 [原生鸿蒙](harmony-client.md)。
+
+## 已有源码部署如何换成镜像
+
+如果当前使用仓库根目录的默认 Compose 项目和数据卷，先[备份](deployment.md#数据与配置备份)。在**原项目根目录**保留 `.env`，执行以下命令。若曾使用 `-p` 指定项目名，请继续传入原来的项目名。
+
+```sh
+docker compose --project-directory . -f deploy/compose.ghcr.yaml pull partner
+docker compose --project-directory . -f deploy/compose.ghcr.yaml up -d
+```
+
+以后仍用这份镜像版文件管理容器。自定义过端口、挂载、网关或可选服务的部署，切换前应对比两份配置。
+
+## 常见问题
+
+- **能单独拉取吗？** 可以。`docker pull ghcr.io/lemon956/ai-partner:0.8.17` 支持 Linux AMD64 和 ARM64，无需登录 GitHub。仅拉取应用镜像不会启动数据库。
+- **怎么判断正在用哪个版本？** 执行 `docker compose config --images`。应用一行应显示 `ghcr.io/lemon956/ai-partner:0.8.17` 或你指定的镜像。
+- **无法启动？** 查看 `docker compose logs --tail 80 partner db`。如果日志里出现 `npm ci` 或 `go mod download`，请核对是否使用了源码版 Compose。
+- **已有离线包？** 执行 `docker load -i partner-linux-amd64-0.8.17.tar.gz`，将输出中的镜像名填到 `.env` 的 `PARTNER_IMAGE`。数据库和可选浏览器仍需各自的镜像。
+- **怎么更新？** 先备份，保留原项目目录和 `.env`，下载新版镜像部署文件。检查 `PARTNER_IMAGE` 覆盖项，执行 `docker compose pull partner` 和 `docker compose up -d`。暂停用 `docker compose stop`，保留数据卷。

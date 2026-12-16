@@ -1,6 +1,6 @@
-# Partner 部署与启动
+# 源码部署与备份
 
-推荐使用 Docker Compose，一条命令构建并启动网页、Go 后端和 PostgreSQL。网页由 Go 服务提供，不需要另外启动前端服务；Node.js 仅在镜像构建阶段使用，宿主机无需安装 Go、Node.js 或 npm。
+只想运行栖伴时，请用[公开镜像部署](quickstart.md)，无需编译。本文介绍如何用仓库根目录的 Compose 文件构建源码，以及如何备份和维护部署。网页由 Go 服务提供，不需要另外启动前端服务；Node.js 仅在镜像构建阶段使用，宿主机无需安装 Go、Node.js 或 npm。
 
 Compose 分别编译 PC Web（React）、独立管理后台（React）与 Go 后端，最终镜像包含两份网页产物。移动客户端单独构建，见 [Android 文档](android-client.md)和[鸿蒙文档](harmony-client.md)。
 
