@@ -1,0 +1,11 @@
+# Run from the repository root; relative paths resolve against compose.yaml.
+# docker compose -f compose.yaml -f deploy/https/compose.custom.example.yaml --profile https up -d --build
+services:
+  https:
+    volumes:
+      - type: bind
+        source: ${PARTNER_CADDYFILE:-./deploy/https/Caddyfile}
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false

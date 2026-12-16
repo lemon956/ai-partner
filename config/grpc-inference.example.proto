@@ -1,0 +1,24 @@
+syntax = "proto3";
+package partner.inference;
+
+// 示范契约；不是某家云服务的私有接口。
+service Inference {
+  rpc Chat(Request) returns (Response);
+  rpc ChatStream(Request) returns (stream Response);
+  rpc Recognize(stream Request) returns (stream Response);
+  rpc Speak(stream Request) returns (stream Response);
+}
+message Message { string role = 1; string content = 2; }
+message Request {
+  string kind = 1;
+  string model = 2;
+  string text = 3;
+  bytes audio = 4;
+  repeated Message messages = 5;
+}
+message Response {
+  string kind = 1;
+  string text = 2;
+  string item_id = 3;
+  bytes audio = 4;
+}

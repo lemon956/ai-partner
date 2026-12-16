@@ -1,0 +1,179 @@
+# 合并到 partner.yaml 的 settings 中；不含密钥值，也不改变现有用途绑定。
+# 所有 your-* 值、服务地址和模型能力需按账号替换；不承诺免费额度。
+settings:
+  protocol_compatibilities:
+    - id: operator.callback_job
+      name: 多模态任务与验签回调示例
+      driver: generic.http_job
+      version: 1
+      capabilities: [chat, vision, image, stt, tts, embedding, rerank]
+      invocations: [async_poll, async_callback]
+      paths: {chat: /jobs, vision: /jobs, image: /jobs, stt: /jobs, tts: /jobs, embedding: /jobs, rerank: /jobs, query: /jobs/query, cancel: /jobs/cancel}
+      fields: []
+      task:
+        id_source: server
+        submit:
+          # 标准输入含 task_id/input/callback_url/model_id/parameters。
+          # 假设服务方接受相同输入；有差异时增加 request 映射。
+          response:
+            only_mapped: true
+            copy: {/task_id: /id, /state: /status}
+            values: {/state: {QUEUED: pending, RUNNING: running}}
+        query:
+          method: GET
+          path: /jobs/{{request_id}}
+          response:
+            only_mapped: true
+            copy: {/task_id: /id, /state: /status, /output: /result}
+            values: {/state: {QUEUED: pending, RUNNING: running, DONE: succeeded, ERROR: failed, CANCELLED: canceled}}
+        cancel:
+          method: DELETE
+          path: /jobs/{{request_id}}
+        callback:
+          public_base_url: https://your-public-partner-host
+          secret_ref: PARTNER_MODEL_CALLBACK_KEY
+          # Standard Webhooks 风格：按运营商实际文档修改。
+          signature_header: webhook-signature
+          timestamp_header: webhook-timestamp
+          event_header: webhook-id
+          algorithm: sha256
+          encoding: base64
+          signature_prefix: v1,
+          secret_encoding: base64
+          secret_prefix: whsec_
+          canonical: '{{id}}.{{timestamp}}.{{body}}'
+          tolerance_seconds: 300
+          incoming:
+            only_mapped: true
+            copy: {/task_id: /id, /state: /status, /output: /result}
+            values: {/state: {DONE: succeeded, ERROR: failed, CANCELLED: canceled}}
+
+  endpoints:
+    - id: gemini-native
+      name: Gemini 原生连接
+      adapter: explicit
+      enabled: true
+      base_url: https://generativelanguage.googleapis.com
+      auth: {type: header_api_key, header: x-goog-api-key, secret_ref: PARTNER_MODEL_GEMINI_KEY}
+    - id: openai-rtc
+      name: Realtime WebRTC
+      adapter: explicit
+      enabled: true
+      base_url: https://api.openai.com
+      auth: {type: bearer, secret_ref: PARTNER_MODEL_OPENAI_KEY}
+    - id: async-operator
+      name: 异步模型服务示例
+      adapter: explicit
+      enabled: true
+      base_url: https://your-model-operator.example
+      auth: {type: bearer, secret_ref: PARTNER_MODEL_ASYNC_KEY}
+
+  profiles:
+    - id: native-tools
+      name: 原生工具规划示例
+      kind: generation
+      enabled: true
+      endpoint_id: gemini-native
+      operations:
+        tools:
+          capability: chat
+          protocol_adapter: gemini.generate_content
+          adapter_version: 1
+          invocation: server_stream
+          parameters:
+            model_id: your-function-capable-model
+            generation: {native_tools: true, max_output_tokens: 4096, context_window: 32768}
+    - id: live-model
+      name: Live 实时模型示例
+      kind: composite
+      enabled: true
+      endpoint_id: gemini-native
+      operations:
+        conversation:
+          capability: chat
+          protocol_adapter: gemini.live
+          adapter_version: 1
+          invocation: duplex_stream
+          parameters:
+            model_id: your-live-model
+            extra:
+              # 必须与实际模型的输出能力匹配；不是所有 Live 模型支持 TEXT。
+              setup:
+                generationConfig: {responseModalities: [TEXT]}
+                sessionResumption: {}
+          execution: {timeout_seconds: 1800}
+        recognition:
+          capability: stt_stream
+          protocol_adapter: gemini.live
+          adapter_version: 1
+          invocation: duplex_stream
+          parameters:
+            model_id: your-live-audio-model
+            extra:
+              setup:
+                generationConfig: {responseModalities: [AUDIO]}
+                inputAudioTranscription: {}
+          execution: {timeout_seconds: 1800}
+        speech:
+          capability: tts_stream
+          protocol_adapter: gemini.live
+          adapter_version: 1
+          invocation: duplex_stream
+          parameters:
+            model_id: your-live-audio-model
+            extra:
+              setup:
+                generationConfig:
+                  responseModalities: [AUDIO]
+                  speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: your-voice}}}
+          execution: {timeout_seconds: 1800}
+    - id: rtc-asr
+      name: WebRTC 实时转写示例
+      kind: transcription
+      enabled: true
+      endpoint_id: openai-rtc
+      operations:
+        recognition:
+          capability: stt_stream
+          protocol_adapter: openai.realtime.webrtc
+          adapter_version: 1
+          invocation: duplex_stream
+          parameters:
+            model_id: your-transcription-model
+            extra:
+              # 支持服务端 VAD 的模型可移除此项和下面的 null，使用服务端断句。
+              local_commit: true
+              session: {audio: {input: {turn_detection: null}}}
+              # 默认为直连，不内置公共 STUN/TURN。需要中继时填写：
+              # ice_servers: [{urls: [turn:your-turn-host:3478], username: your-user, credential: your-short-lived-credential}]
+              # ice_transport_policy: relay
+          execution: {timeout_seconds: 1800}
+    - id: interactions-model
+      name: Interactions 操作示例
+      kind: generation
+      enabled: true
+      endpoint_id: gemini-native
+      operations:
+        chat:
+          capability: chat
+          protocol_adapter: gemini.interactions
+          adapter_version: 1
+          invocation: server_stream
+          parameters:
+            model_id: your-interactions-model
+            generation: {native_tools: true}
+            extra: {interaction: {store: false}}
+    - id: callback-image
+      name: 图片任务回调示例
+      kind: image
+      enabled: true
+      endpoint_id: async-operator
+      operations:
+        generate:
+          capability: image
+          protocol_adapter: operator.callback_job
+          adapter_version: 1
+          invocation: async_callback
+          parameters: {model_id: your-image-model}
+          execution: {timeout_seconds: 600}
+# 密钥通过后台写入或环境变量提供。不要把真实值提交到代码库。

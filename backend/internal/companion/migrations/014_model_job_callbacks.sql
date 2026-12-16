@@ -1,0 +1,12 @@
+ALTER TABLE model_tasks ADD COLUMN IF NOT EXISTS is_job BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE model_tasks ADD COLUMN IF NOT EXISTS job_input JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE model_tasks ADD COLUMN IF NOT EXISTS job_output JSONB NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS model_callback_events (
+ task_id TEXT NOT NULL REFERENCES model_tasks(id) ON DELETE CASCADE,
+ event_id TEXT NOT NULL,
+ body_digest TEXT NOT NULL,
+ payload JSONB NOT NULL,
+ applied BOOLEAN NOT NULL DEFAULT false,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(task_id,event_id)
+);

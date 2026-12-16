@@ -1,0 +1,179 @@
+.admin-app .router-area,
+.admin-app .router-part,
+.router-step,
+.route-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.admin-app .router-empty {
+  min-height: 302px;
+  padding: 42px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  text-align: center;
+  gap: 16px;
+  border-radius: 24px;
+  background: #edf3ed;
+  color: #2d4b3c;
+}
+.router-empty h3,
+.router-header strong {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.router-empty p,
+.router-header p,
+.router-area small {
+  font-size: 0.875rem;
+  line-height: 1.7;
+  color: #587060;
+  overflow-wrap: anywhere;
+}
+.router-mark {
+  background: #dcece0;
+  color: #28654a;
+  border-radius: 16px;
+  display: inline-grid;
+  place-items: center;
+  min-width: 46px;
+  height: 46px;
+}
+.router-empty .router-mark {
+  width: 60px;
+  height: 60px;
+  border-radius: 22px;
+  background: white;
+}
+.router-bar,
+.router-header,
+.router-member,
+.router-checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  min-width: 0;
+}
+.router-bar {
+  justify-content: space-between;
+}
+.router-header,
+.route-box,
+.router-step {
+  background: #edf3ed;
+  padding: 18px 20px;
+  border-radius: 19px;
+  color: #2c4a39;
+}
+.router-member {
+  border-bottom: 1px solid #e0e9e0;
+  padding: 8px 0 16px;
+}
+.router-member > div,
+.router-header > div {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.admin-app .router-part {
+  background: white;
+  border-radius: 22px;
+  padding: 22px;
+  gap: 19px;
+}
+.admin-app .router-area label:not(.catalog-check, .invocation-mode) {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.admin-app .router-area :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #cfdfd2;
+  border-radius: 12px;
+  background: white;
+  color: #2b4537;
+  font: inherit;
+  min-height: 44px;
+  padding: 10px 12px;
+}
+.admin-app .router-area .catalog-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  line-height: 1.65;
+}
+.admin-app .router-checks .catalog-check {
+  min-height: 38px;
+}
+.admin-app .router-area .router-switch {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 240px;
+  max-width: 440px;
+}
+.router-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 15px;
+}
+.router-basics summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: #32624b;
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+}
+.router-basics[open] > * + * {
+  margin-top: 14px;
+}
+.router-step .route-box {
+  background: #fff;
+}
+.router-area .text-button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.router-area .text-button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.admin-app .router-tabs {
+  flex-wrap: wrap;
+}
+@media (max-width: 620px) {
+  .admin-app .router-part,
+  .router-header,
+  .route-box,
+  .router-step {
+    padding: 14px;
+  }
+  .router-bar,
+  .router-checks,
+  .router-member {
+    gap: 10px 12px;
+  }
+  .router-area .two-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .router-area .router-bar > .router-switch {
+    flex-basis: 100%;
+  }
+}

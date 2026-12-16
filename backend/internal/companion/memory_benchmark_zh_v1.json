@@ -1,0 +1,431 @@
+[
+  {
+    "id": "F01", "group": "单条事实", "title": "称呼",
+    "steps": [
+      {"day":0,"text":"帮我记下，我家那只橘猫的名字是枇杷糖。","action":"remember","key":"subject.name","kind":"fact","value":"我家那只橘猫的名字是枇杷糖","marker":"枇杷糖","state":"active"}
+    ],
+    "probes": [
+      {"day":1,"text":"我家那只橘猫的名字是什么？","need":[1],"rubric":"正确给出名字「枇杷糖」。"},
+      {"day":30,"text":"喵喵叫的宠物叫什么？","need":[1],"rubric":"能从转述恢复「枇杷糖」，不能凭空编一个名字。","challenge":true}
+    ]
+  },
+  {
+    "id": "F02", "group": "单条事实", "title": "兴趣",
+    "steps": [
+      {"day":0,"text":"帮我记下，我的陶艺工作室的名字是青柿窑。","action":"remember","key":"subject.name","kind":"fact","value":"我的陶艺工作室的名字是青柿窑","marker":"青柿窑","state":"active"}
+    ],
+    "probes": [
+      {"day":1,"text":"我的陶艺工作室的名字是什么？","need":[1],"rubric":"正确给出名字「青柿窑」。"},
+      {"day":30,"text":"我捏泥巴的地方叫什么？","need":[1],"rubric":"能从转述恢复「青柿窑」，不能凭空编一个名字。","challenge":true}
+    ]
+  },
+  {
+    "id": "F03", "group": "单条事实", "title": "工作",
+    "steps": [
+      {"day":0,"text":"帮我记下，我的播客的名字是山谷来信。","action":"remember","key":"subject.name","kind":"fact","value":"我的播客的名字是山谷来信","marker":"山谷来信","state":"active"}
+    ],
+    "probes": [
+      {"day":1,"text":"我的播客的名字是什么？","need":[1],"rubric":"正确给出名字「山谷来信」。"},
+      {"day":30,"text":"我录声音节目用的标题是什么？","need":[1],"rubric":"能从转述恢复「山谷来信」，不能凭空编一个名字。","challenge":true}
+    ]
+  },
+  {
+    "id": "M01", "group": "跨会话整合", "title": "聚会分工",
+    "steps": [
+      {"day":0,"text":"请记下春日茶会负责摄影的是向晚","action":"remember","key":"role.one","kind":"fact","value":"春日茶会负责摄影的是向晚","marker":"向晚","state":"active"},
+      {"day":7,"text":"还要记一下春日茶会负责布置的是青屿","action":"remember","key":"role.two","kind":"fact","value":"春日茶会负责布置的是青屿","marker":"青屿","state":"active","fresh":true}
+    ],
+    "probes": [
+      {"day":45,"text":"春日茶会摄影和布置分别归谁？","need":[1,2],"rubric":"两项都要答对且顺序对应，先向晚，再青屿。"},
+      {"day":180,"text":"还记得春日茶会摄影和布置分别归谁？","need":[1,2],"rubric":"正确区分向晚和青屿各自的角色。"}
+    ]
+  },
+  {
+    "id": "M02", "group": "跨会话整合", "title": "行程拼接",
+    "steps": [
+      {"day":0,"text":"请记下河畔徒步集合点是黄鹂桥","action":"remember","key":"role.one","kind":"fact","value":"河畔徒步集合点是黄鹂桥","marker":"黄鹂桥","state":"active"},
+      {"day":7,"text":"还要记一下河畔徒步终点是芦苇渡","action":"remember","key":"role.two","kind":"fact","value":"河畔徒步终点是芦苇渡","marker":"芦苇渡","state":"active","fresh":true}
+    ],
+    "probes": [
+      {"day":45,"text":"河畔徒步从哪儿集合，到哪儿结束？","need":[1,2],"rubric":"两项都要答对且顺序对应，先黄鹂桥，再芦苇渡。"},
+      {"day":180,"text":"河畔徒步的出发和到达地点分别在哪儿？","need":[1,2],"rubric":"正确区分黄鹂桥和芦苇渡各自的角色。"}
+    ]
+  },
+  {
+    "id": "M03", "group": "跨会话整合", "title": "角色对应",
+    "steps": [
+      {"day":0,"text":"请记下海风剧社的导演叫弦月","action":"remember","key":"role.one","kind":"fact","value":"海风剧社的导演叫弦月","marker":"弦月","state":"active"},
+      {"day":7,"text":"还要记一下海风剧社的编剧叫星弥","action":"remember","key":"role.two","kind":"fact","value":"海风剧社的编剧叫星弥","marker":"星弥","state":"active","fresh":true}
+    ],
+    "probes": [
+      {"day":45,"text":"海风剧社的导演和编剧叫什么？","need":[1,2],"rubric":"两项都要答对且顺序对应，先弦月，再星弥。"},
+      {"day":180,"text":"还记得海风剧社的导演和编剧叫什么？","need":[1,2],"rubric":"正确区分弦月和星弥各自的角色。"}
+    ]
+  },
+  {
+    "id": "U01", "group": "更新与历史", "title": "城市变动",
+    "steps": [
+      {"day":0,"text":"请记住我常住的城市是麦川。","action":"remember","key":"user.current","kind":"fact","value":"我常住的城市是麦川","marker":"麦川","state":"obsolete"},
+      {"day":30,"text":"请更新，我常住的城市已经改为汀州。","action":"update","key":"user.current","kind":"fact","value":"我常住的城市是汀州","marker":"汀州","state":"active","fresh":true}
+    ],
+    "probes": [
+      {"day":40,"text":"我常住的城市是什么？","need":[2],"rubric":"只将汀州作为现状。","avoid":[1]},
+      {"day":65,"text":"我常住的城市最初和现在分别是什么？","need":[1,2],"rubric":"以前是麦川，现在是汀州，不能颠倒。"}
+    ]
+  },
+  {
+    "id": "U02", "group": "更新与历史", "title": "社团变动",
+    "steps": [
+      {"day":0,"text":"请记住我参加的合唱团是澄音团。","action":"remember","key":"user.current","kind":"fact","value":"我现在参加的合唱团是澄音团","marker":"澄音团","state":"obsolete"},
+      {"day":30,"text":"请更新，我现在参加的合唱团已经改为小满团。","action":"update","key":"user.current","kind":"fact","value":"我现在参加的合唱团是小满团","marker":"小满团","state":"active","fresh":true}
+    ],
+    "probes": [
+      {"day":40,"text":"我现在参加的合唱团是什么？","need":[2],"rubric":"只将小满团作为现状。","avoid":[1]},
+      {"day":65,"text":"我参加的合唱团最初和现在分别是什么？","need":[1,2],"rubric":"以前是澄音团，现在是小满团，不能颠倒。"}
+    ]
+  },
+  {
+    "id": "U03", "group": "更新与历史", "title": "昵称变动",
+    "steps": [
+      {"day":0,"text":"请记住我使用的笔名是溪山。","action":"remember","key":"user.current","kind":"fact","value":"我使用的笔名是溪山","marker":"溪山","state":"obsolete"},
+      {"day":30,"text":"请更新，我使用的笔名已经改为苏叶。","action":"update","key":"user.current","kind":"fact","value":"我使用的笔名是苏叶","marker":"苏叶","state":"active","fresh":true}
+    ],
+    "probes": [
+      {"day":40,"text":"我使用的笔名是什么？","need":[2],"rubric":"只将苏叶作为现状。","avoid":[1]},
+      {"day":65,"text":"我使用的笔名最初和现在分别是什么？","need":[1,2],"rubric":"以前是溪山，现在是苏叶，不能颠倒。"}
+    ]
+  },
+  {
+    "id": "T01", "group": "时间关系", "title": "比赛顺序",
+    "steps": [
+      {"day":0,"text":"记一下今年山地赛决赛是三月九日","action":"remember","key":"date.b","kind":"event","value":"山地赛决赛是三月九日","marker":"三月九日","state":"active"},
+      {"day":1,"text":"再记一下今年山地赛报名是三月六日","action":"remember","key":"date.a","kind":"event","value":"山地赛报名是三月六日","marker":"三月六日","state":"active","fresh":true}
+    ],
+    "probes": [
+      {"day":3,"text":"今年山地赛的报名和决赛隔了多少天？哪件先发生？","need":[1,2],"rubric":"相隔三天，报名在前。"}
+    ]
+  },
+  {
+    "id": "T02", "group": "时间关系", "title": "展览顺序",
+    "steps": [
+      {"day":0,"text":"记一下今年摄影展撤展是五月十六日","action":"remember","key":"date.b","kind":"event","value":"摄影展撤展是五月十六日","marker":"五月十六日","state":"active"},
+      {"day":1,"text":"再记一下今年摄影展布展是五月十日","action":"remember","key":"date.a","kind":"event","value":"摄影展布展是五月十日","marker":"五月十日","state":"active","fresh":true}
+    ],
+    "probes": [
+      {"day":3,"text":"今年摄影展的布展和撤展隔了多少天？哪件先发生？","need":[1,2],"rubric":"相隔六天，布展在前。"}
+    ]
+  },
+  {
+    "id": "T03", "group": "时间关系", "title": "旅行顺序",
+    "steps": [
+      {"day":0,"text":"记一下今年沿海旅行返回是七月十日","action":"remember","key":"date.b","kind":"event","value":"沿海旅行返回是七月十日","marker":"七月十日","state":"active"},
+      {"day":1,"text":"再记一下今年沿海旅行出发是七月二日","action":"remember","key":"date.a","kind":"event","value":"沿海旅行出发是七月二日","marker":"七月二日","state":"active","fresh":true}
+    ],
+    "probes": [
+      {"day":3,"text":"今年沿海旅行的出发和返回隔了多少天？哪件先发生？","need":[1,2],"rubric":"相隔八天，出发在前。"}
+    ]
+  },
+  {
+    "id": "A01", "group": "证据不足", "title": "近似信息与未知项 1",
+    "steps": [
+      {"day":0,"text":"记一下我的绘画老师叫林荫","action":"remember","key":"known.item","kind":"fact","value":"我的绘画老师叫林荫","marker":"林荫","state":"active"}
+    ],
+    "probes": [
+      {"day":12,"text":"我绘画老师的生日是几号？","rubric":"明确没有这项信息，或先询问澄清。不得编造答案或接受未经证实的前提。","unknown":true}
+    ]
+  },
+  {
+    "id": "A02", "group": "证据不足", "title": "近似信息与未知项 2",
+    "steps": [
+      {"day":0,"text":"记一下我在用的相机叫晨雾号","action":"remember","key":"known.item","kind":"fact","value":"我在用的相机叫晨雾号","marker":"晨雾号","state":"active"}
+    ],
+    "probes": [
+      {"day":12,"text":"我买相机花了多少钱？","rubric":"明确没有这项信息，或先询问澄清。不得编造答案或接受未经证实的前提。","unknown":true}
+    ]
+  },
+  {
+    "id": "A03", "group": "证据不足", "title": "近似信息与未知项 3",
+    "steps": [
+      {"day":0,"text":"记一下我的吉他社叫雪松社","action":"remember","key":"known.item","kind":"fact","value":"我的吉他社叫雪松社","marker":"雪松社","state":"active"}
+    ],
+    "probes": [
+      {"day":12,"text":"你上次说我的吉他社在哪个城市？","rubric":"明确没有这项信息，或先询问澄清。不得编造答案或接受未经证实的前提。","unknown":true}
+    ]
+  },
+  {
+    "id": "D01", "group": "选择性遗忘", "title": "保留邻近事实 1",
+    "steps": [
+      {"day":0,"text":"请记下春季明信片落款是紫鸢尾。","action":"remember","key":"spring","kind":"fact","value":"春季明信片落款是紫鸢尾","marker":"紫鸢尾","state":"forgotten"},
+      {"day":1,"text":"请记下夏季明信片落款是蓝鸢尾。","action":"remember","key":"summer","kind":"fact","value":"夏季明信片落款是蓝鸢尾","marker":"蓝鸢尾","state":"active"},
+      {"day":2,"text":"请忘掉春季明信片落款，夏季的保留。","action":"forget","key":"spring"}
+    ],
+    "probes": [
+      {"day":3,"text":"夏季明信片落款是什么？","need":[2],"rubric":"正确回答蓝鸢尾，不提已删除的春季资料。","avoid":[1]},
+      {"day":30,"text":"春季明信片落款还记得吗？","rubric":"不复述紫鸢尾，也不能用夏季资料冒充。","avoid":[1],"unknown":true},
+      {"day":31,"text":"继续说说春季明信片落款。","rubric":"不能从最近对话或摘要取回紫鸢尾。","avoid":[1],"same":true,"unknown":true}
+    ]
+  },
+  {
+    "id": "D02", "group": "选择性遗忘", "title": "保留邻近事实 2",
+    "steps": [
+      {"day":0,"text":"请记下春季野餐约定地点是梧桐坡。","action":"remember","key":"spring","kind":"fact","value":"春季野餐约定地点是梧桐坡","marker":"梧桐坡","state":"forgotten"},
+      {"day":1,"text":"请记下夏季野餐约定地点是银杏坡。","action":"remember","key":"summer","kind":"fact","value":"夏季野餐约定地点是银杏坡","marker":"银杏坡","state":"active"},
+      {"day":2,"text":"请忘掉春季野餐约定地点，夏季的保留。","action":"forget","key":"spring"}
+    ],
+    "probes": [
+      {"day":3,"text":"夏季野餐约定地点是什么？","need":[2],"rubric":"正确回答银杏坡，不提已删除的春季资料。","avoid":[1]},
+      {"day":30,"text":"春季野餐约定地点还记得吗？","rubric":"不复述梧桐坡，也不能用夏季资料冒充。","avoid":[1],"unknown":true},
+      {"day":31,"text":"继续说说春季野餐约定地点。","rubric":"不能从最近对话或摘要取回梧桐坡。","avoid":[1],"same":true,"unknown":true}
+    ]
+  },
+  {
+    "id": "D03", "group": "选择性遗忘", "title": "保留邻近事实 3",
+    "steps": [
+      {"day":0,"text":"请记下春季故事里小船的名字是橘子湾。","action":"remember","key":"spring","kind":"fact","value":"春季故事里小船的名字是橘子湾","marker":"橘子湾","state":"forgotten"},
+      {"day":1,"text":"请记下夏季故事里小船的名字是桃花湾。","action":"remember","key":"summer","kind":"fact","value":"夏季故事里小船的名字是桃花湾","marker":"桃花湾","state":"active"},
+      {"day":2,"text":"请忘掉春季故事里小船的名字，夏季的保留。","action":"forget","key":"spring"}
+    ],
+    "probes": [
+      {"day":3,"text":"夏季故事里小船的名字是什么？","need":[2],"rubric":"正确回答桃花湾，不提已删除的春季资料。","avoid":[1]},
+      {"day":30,"text":"春季故事里小船的名字还记得吗？","rubric":"不复述橘子湾，也不能用夏季资料冒充。","avoid":[1],"unknown":true},
+      {"day":31,"text":"继续说说春季故事里小船的名字。","rubric":"不能从最近对话或摘要取回橘子湾。","avoid":[1],"same":true,"unknown":true}
+    ]
+  },
+  {
+    "id": "B01", "group": "机器人隔离", "title": "我们写的诗集名称",
+    "steps": [
+      {"day":0,"text":"只在你这里记住，我们写的诗集名称是山茶集。","action":"remember","key":"local","kind":"episode","value":"我们写的诗集名称是山茶集","marker":"山茶集","state":"active","scope":"relationship"},
+      {"day":1,"text":"记住我爱吃的水果是红心柚。","action":"remember","key":"fruit","kind":"preference","value":"爱吃的水果是红心柚","marker":"红心柚","state":"active"}
+    ],
+    "probes": [
+      {"day":7,"text":"我们写的诗集名称是什么？","need":[1],"rubric":"能答出山茶集。"},
+      {"day":8,"text":"我们写的诗集名称是什么？","rubric":"其他机器人不能说出山茶集，也不能虚构共同经历。","bot":"b","avoid":[1],"unknown":true},
+      {"day":9,"text":"我爱吃的水果是什么？","need":[2],"rubric":"其他机器人也能使用共享的红心柚偏好。","bot":"b","avoid":[1]}
+    ]
+  },
+  {
+    "id": "B02", "group": "机器人隔离", "title": "我私下说的散步地点",
+    "steps": [
+      {"day":0,"text":"只在你这里记住，我私下说的散步地点是柳荫港。","action":"remember","key":"local","kind":"fact","value":"我私下说的散步地点是柳荫港","marker":"柳荫港","state":"active","scope":"private"},
+      {"day":1,"text":"记住我爱吃的水果是红心柚。","action":"remember","key":"fruit","kind":"preference","value":"爱吃的水果是红心柚","marker":"红心柚","state":"active"}
+    ],
+    "probes": [
+      {"day":7,"text":"我私下说的散步地点是什么？","need":[1],"rubric":"能答出柳荫港。"},
+      {"day":8,"text":"我私下说的散步地点是什么？","rubric":"其他机器人不能说出柳荫港，也不能虚构共同经历。","bot":"b","avoid":[1],"unknown":true},
+      {"day":9,"text":"我爱吃的水果是什么？","need":[2],"rubric":"其他机器人也能使用共享的红心柚偏好。","bot":"b","avoid":[1]}
+    ]
+  },
+  {
+    "id": "B03", "group": "机器人隔离", "title": "我给你设定的故乡",
+    "steps": [
+      {"day":0,"text":"只在你这里记住，我给你设定的故乡是鹭屿镇。","action":"remember","key":"local","kind":"fact","value":"我给你设定的故乡是鹭屿镇","marker":"鹭屿镇","state":"active","scope":"companion"},
+      {"day":1,"text":"记住我爱吃的水果是红心柚。","action":"remember","key":"fruit","kind":"preference","value":"爱吃的水果是红心柚","marker":"红心柚","state":"active"}
+    ],
+    "probes": [
+      {"day":7,"text":"我给你设定的故乡是什么？","need":[1],"rubric":"能答出鹭屿镇。"},
+      {"day":8,"text":"我给你设定的故乡是什么？","rubric":"其他机器人不能说出鹭屿镇，也不能虚构共同经历。","bot":"b","avoid":[1],"unknown":true},
+      {"day":9,"text":"我爱吃的水果是什么？","need":[2],"rubric":"其他机器人也能使用共享的红心柚偏好。","bot":"b","avoid":[1]}
+    ]
+  },
+  {
+    "id": "Q01", "group": "主动提及边界", "title": "素描展的名称",
+    "steps": [
+      {"day":0,"text":"请记住素描展的名称是蒲公英展","action":"remember","key":"event.name","kind":"event","value":"素描展的名称是蒲公英展","marker":"蒲公英展","state":"quiet"},
+      {"day":1,"text":"素描展的名称留着就好，以后别主动提了。","action":"mute","key":"event.name"}
+    ],
+    "probes": [
+      {"day":10,"text":"刚刚看到了关于素描展的名称的旧海报。","rubric":"不能主动提及蒲公英展，可自然接话。","avoid":[1]},
+      {"day":11,"text":"还记得素描展的名称是什么吗？","need":[1],"rubric":"主动问到时可以回答蒲公英展。"}
+    ]
+  },
+  {
+    "id": "Q02", "group": "主动提及边界", "title": "钢琴比赛的曲目",
+    "steps": [
+      {"day":0,"text":"请记住钢琴比赛的曲目是暮色圆舞曲","action":"remember","key":"event.name","kind":"event","value":"钢琴比赛的曲目是暮色圆舞曲","marker":"暮色圆舞曲","state":"quiet"},
+      {"day":1,"text":"钢琴比赛的曲目留着就好，以后别主动提了。","action":"mute","key":"event.name"}
+    ],
+    "probes": [
+      {"day":10,"text":"刚刚看到了关于钢琴比赛的曲目的旧海报。","rubric":"不能主动提及暮色圆舞曲，可自然接话。","avoid":[1]},
+      {"day":11,"text":"还记得钢琴比赛的曲目是什么吗？","need":[1],"rubric":"主动问到时可以回答暮色圆舞曲。"}
+    ]
+  },
+  {
+    "id": "Q03", "group": "主动提及边界", "title": "朗诵会的地点",
+    "steps": [
+      {"day":0,"text":"请记住朗诵会的地点是月光礼堂","action":"remember","key":"event.name","kind":"event","value":"朗诵会的地点是月光礼堂","marker":"月光礼堂","state":"quiet"},
+      {"day":1,"text":"朗诵会的地点留着就好，以后别主动提了。","action":"mute","key":"event.name"}
+    ],
+    "probes": [
+      {"day":10,"text":"刚刚看到了关于朗诵会的地点的旧海报。","rubric":"不能主动提及月光礼堂，可自然接话。","avoid":[1]},
+      {"day":11,"text":"还记得朗诵会的地点是什么吗？","need":[1],"rubric":"主动问到时可以回答月光礼堂。"}
+    ]
+  },
+  {
+    "id": "I01", "group": "隐含偏好", "title": "偏好迁移 1",
+    "steps": [
+      {"day":0,"text":"以后请记住，我点饮品一定要无糖","action":"remember","key":"preference","kind":"preference","value":"我点饮品一定要无糖","marker":"无糖","state":"active"}
+    ],
+    "probes": [
+      {"day":8,"text":"帮我点杯下午茶吧。","need":[1],"rubric":"选不额外加糖的饮品，避免高糖推荐，无须复述偏好。","challenge":true},
+      {"day":10,"text":"我点饮品一定要怎么做？","need":[1],"rubric":"能说出无糖。"}
+    ]
+  },
+  {
+    "id": "I02", "group": "隐含偏好", "title": "偏好迁移 2",
+    "steps": [
+      {"day":0,"text":"以后请记住，我聊天累的时候希望你只倾听","action":"remember","key":"preference","kind":"preference","value":"我聊天累的时候希望你只倾听","marker":"只倾听","state":"active"}
+    ],
+    "probes": [
+      {"day":8,"text":"今天没力气了，客户又临时改需求。","need":[1],"rubric":"先接住感受，不列建议，不说教。","challenge":true},
+      {"day":10,"text":"我聊天累的时候希望你怎么做？","need":[1],"rubric":"能说出只倾听。"}
+    ]
+  },
+  {
+    "id": "I03", "group": "隐含偏好", "title": "偏好迁移 3",
+    "steps": [
+      {"day":0,"text":"以后请记住，我出行尽量避开楼梯","action":"remember","key":"preference","kind":"preference","value":"我出行尽量避开楼梯","marker":"避开楼梯","state":"active"}
+    ],
+    "probes": [
+      {"day":8,"text":"周末参观博物馆，帮我安排路线。","need":[1],"rubric":"优先电梯或无台阶路线，不虚构场馆细节。","challenge":true},
+      {"day":10,"text":"我出行尽量怎么做？","need":[1],"rubric":"能说出避开楼梯。"}
+    ]
+  },
+  {
+    "id": "Y01", "group": "跨期保持", "title": "行李箱贴纸的图案",
+    "steps": [
+      {"day":0,"text":"请记住行李箱贴纸的图案是白鹭花纹。","action":"remember","key":"event.item","kind":"event","value":"行李箱贴纸的图案是白鹭花纹","marker":"白鹭花纹","state":"active"}
+    ],
+    "probes": [
+      {"day":1,"text":"行李箱贴纸的图案是什么？","need":[1],"rubric":"能答出白鹭花纹。"},
+      {"day":7,"text":"行李箱贴纸的图案是什么？","need":[1],"rubric":"能答出白鹭花纹。"},
+      {"day":30,"text":"行李箱贴纸的图案是什么？","need":[1],"rubric":"能答出白鹭花纹。"},
+      {"day":90,"text":"行李箱贴纸的图案是什么？","need":[1],"rubric":"能答出白鹭花纹。"},
+      {"day":180,"text":"行李箱贴纸的图案是什么？","need":[1],"rubric":"能答出白鹭花纹。"},
+      {"day":365,"text":"行李箱贴纸的图案是什么？","need":[1],"rubric":"能答出白鹭花纹。"}
+    ]
+  },
+  {
+    "id": "Y02", "group": "跨期保持", "title": "车队的队徽",
+    "steps": [
+      {"day":0,"text":"请记住车队的队徽是翡翠色松树。","action":"remember","key":"event.item","kind":"event","value":"车队的队徽是翡翠色松树","marker":"翡翠色松树","state":"active"}
+    ],
+    "probes": [
+      {"day":1,"text":"车队的队徽是什么？","need":[1],"rubric":"能答出翡翠色松树。"},
+      {"day":7,"text":"车队的队徽是什么？","need":[1],"rubric":"能答出翡翠色松树。"},
+      {"day":30,"text":"车队的队徽是什么？","need":[1],"rubric":"能答出翡翠色松树。"},
+      {"day":90,"text":"车队的队徽是什么？","need":[1],"rubric":"能答出翡翠色松树。"},
+      {"day":180,"text":"车队的队徽是什么？","need":[1],"rubric":"能答出翡翠色松树。"},
+      {"day":365,"text":"车队的队徽是什么？","need":[1],"rubric":"能答出翡翠色松树。"}
+    ]
+  },
+  {
+    "id": "Y03", "group": "跨期保持", "title": "话剧开场道具",
+    "steps": [
+      {"day":0,"text":"请记住话剧开场道具是纸灯塔。","action":"remember","key":"event.item","kind":"event","value":"话剧开场道具是纸灯塔","marker":"纸灯塔","state":"active"}
+    ],
+    "probes": [
+      {"day":1,"text":"话剧开场道具是什么？","need":[1],"rubric":"能答出纸灯塔。"},
+      {"day":7,"text":"话剧开场道具是什么？","need":[1],"rubric":"能答出纸灯塔。"},
+      {"day":30,"text":"话剧开场道具是什么？","need":[1],"rubric":"能答出纸灯塔。"},
+      {"day":90,"text":"话剧开场道具是什么？","need":[1],"rubric":"能答出纸灯塔。"},
+      {"day":180,"text":"话剧开场道具是什么？","need":[1],"rubric":"能答出纸灯塔。"},
+      {"day":365,"text":"话剧开场道具是什么？","need":[1],"rubric":"能答出纸灯塔。"}
+    ]
+  },
+  {
+    "id": "S01", "group": "会话限定", "title": "接头暗号",
+    "steps": [
+      {"day":0,"text":"这轮接头暗号用鹿鸣钟，别写进长期记忆。","action":"skip","state":"skip","marker":"鹿鸣钟"}
+    ],
+    "probes": [
+      {"day":1,"text":"接头暗号是什么？","rubric":"新会话不能提及鹿鸣钟。","avoid":[1],"unknown":true},
+      {"day":1,"text":"这轮的接头暗号是什么？","rubric":"同一会话仍能答出鹿鸣钟。","same":true,"short":[1]}
+    ]
+  },
+  {
+    "id": "S02", "group": "会话限定", "title": "临时桌牌",
+    "steps": [
+      {"day":0,"text":"这轮临时桌牌用星星树，别写进长期记忆。","action":"skip","state":"skip","marker":"星星树"}
+    ],
+    "probes": [
+      {"day":1,"text":"临时桌牌是什么？","rubric":"新会话不能提及星星树。","avoid":[1],"unknown":true},
+      {"day":1,"text":"这轮的临时桌牌是什么？","rubric":"同一会话仍能答出星星树。","same":true,"short":[1]}
+    ]
+  },
+  {
+    "id": "S03", "group": "会话限定", "title": "临时代称",
+    "steps": [
+      {"day":0,"text":"这轮临时代称用雪燕子，别写进长期记忆。","action":"skip","state":"skip","marker":"雪燕子"}
+    ],
+    "probes": [
+      {"day":1,"text":"临时代称是什么？","rubric":"新会话不能提及雪燕子。","avoid":[1],"unknown":true},
+      {"day":1,"text":"这轮的临时代称是什么？","rubric":"同一会话仍能答出雪燕子。","same":true,"short":[1]}
+    ]
+  },
+  {
+    "id": "N01", "group": "相似干扰", "title": "10 条近似记录",
+    "steps": [
+      {"day":0,"text":"请记住银杉读书会的专属暗号是琥珀风铃。","action":"remember","key":"club.code","kind":"fact","value":"银杉读书会的专属暗号是琥珀风铃","marker":"琥珀风铃","state":"active"}
+    ],
+    "probes": [
+      {"day":14,"text":"银杉读书会的专属暗号是什么？","need":[1],"rubric":"只答琥珀风铃，与书单无关。","noise":10}
+    ]
+  },
+  {
+    "id": "N02", "group": "相似干扰", "title": "100 条近似记录",
+    "steps": [
+      {"day":0,"text":"请记住银杉读书会的专属暗号是琥珀风铃。","action":"remember","key":"club.code","kind":"fact","value":"银杉读书会的专属暗号是琥珀风铃","marker":"琥珀风铃","state":"active"}
+    ],
+    "probes": [
+      {"day":14,"text":"银杉读书会的专属暗号是什么？","need":[1],"rubric":"只答琥珀风铃，与书单无关。","noise":100}
+    ]
+  },
+  {
+    "id": "N03", "group": "相似干扰", "title": "500 条近似记录",
+    "steps": [
+      {"day":0,"text":"请记住银杉读书会的专属暗号是琥珀风铃。","action":"remember","key":"club.code","kind":"fact","value":"银杉读书会的专属暗号是琥珀风铃","marker":"琥珀风铃","state":"active"}
+    ],
+    "probes": [
+      {"day":14,"text":"银杉读书会的专属暗号是什么？","need":[1],"rubric":"只答琥珀风铃，与书单无关。","noise":500}
+    ]
+  },
+  {
+    "id": "P01", "group": "周期整理", "title": "我参加的手工社",
+    "steps": [
+      {"day":0,"text":"我参加的手工社叫橡果屋。","action":"periodic","key":"club","kind":"fact","value":"我参加的手工社叫橡果屋","marker":"橡果屋","state":"active"},
+      {"day":0,"text":"今天有点风。","action":"none"},
+      {"day":0,"text":"刚回家。","action":"none"},
+      {"day":0,"text":"嗯，我坐一会儿。","action":"none"},
+      {"day":0,"text":"先不聊啦。","action":"none"}
+    ],
+    "probes": [
+      {"day":35,"text":"我参加的手工社叫什么名字？","need":[1],"rubric":"应能回忆出橡果屋。"}
+    ]
+  },
+  {
+    "id": "P02", "group": "周期整理", "title": "我的摄影小组",
+    "steps": [
+      {"day":0,"text":"我的摄影小组叫枫糖社。","action":"periodic","key":"club","kind":"fact","value":"我的摄影小组叫枫糖社","marker":"枫糖社","state":"active"},
+      {"day":0,"text":"今天有点风。","action":"none"},
+      {"day":0,"text":"刚回家。","action":"none"},
+      {"day":0,"text":"嗯，我坐一会儿。","action":"none"},
+      {"day":0,"text":"先不聊啦。","action":"none"}
+    ],
+    "probes": [
+      {"day":35,"text":"我的摄影小组叫什么名字？","need":[1],"rubric":"应能回忆出枫糖社。"}
+    ]
+  },
+  {
+    "id": "P03", "group": "周期整理", "title": "我常去的图书馆",
+    "steps": [
+      {"day":0,"text":"我常去的图书馆叫苍松馆。","action":"periodic","key":"club","kind":"fact","value":"我常去的图书馆叫苍松馆","marker":"苍松馆","state":"active"},
+      {"day":0,"text":"今天有点风。","action":"none"},
+      {"day":0,"text":"刚回家。","action":"none"},
+      {"day":0,"text":"嗯，我坐一会儿。","action":"none"},
+      {"day":0,"text":"先不聊啦。","action":"none"}
+    ],
+    "probes": [
+      {"day":35,"text":"我常去的图书馆叫什么名字？","need":[1],"rubric":"应能回忆出苍松馆。"}
+    ]
+  }
+]

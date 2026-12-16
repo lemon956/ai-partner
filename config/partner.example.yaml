@@ -1,0 +1,208 @@
+# Admin saves persona, voice, tools, policy and secrets to this file.
+# Models are imported into PostgreSQL only on first startup or explicit catalog import.
+version: 1
+server:
+  address: 127.0.0.1:8000
+  frontend_dir: frontend/dist
+  admin_dir: admin/dist # 独立服务管理后台 /admin/
+  allowed_origins:
+    - http://127.0.0.1:5173
+    - http://localhost:5173
+database:
+  url: postgresql://partner@127.0.0.1:5432/partner?sslmode=disable
+  password_env: POSTGRES_PASSWORD
+security:
+  access_token_env: PARTNER_ACCESS_TOKEN
+settings:
+  companion_name: 栖伴
+  user_name: ""
+  # AI 生成与审核入口：管理后台 → 人物档案。多份保存，供 robots 绑定；审核不等于启用。
+  robots:
+    - id: default
+      name: 栖伴
+      enabled: true
+      biography_id: "" # 绑定已审核人物档案的 id；可暂不绑定。
+      persona: "" # 留空使用通用交流原则。可继续添加其他机器人并分别启用。
+  biographies:
+    profiles: []
+    active_id: "" # 旧版单一生效字段；显式 robots 配置后不再使用。
+  persona: >-
+    你是一个温和、真诚、有自己判断的个人陪伴助手。先理解对方此刻需要倾听还是建议。
+    自然地交流，避免夸张奉承和机械总结。不编造共同经历；记忆不足时坦诚询问。
+    尊重对方的自主选择与现实生活，保持合适的互动边界。
+  endpoints:
+    - id: primary-api
+      name: 主要 API
+      adapter: compatible
+      # Optional per-capability paths. Leave empty to use the protocol defaults.
+      # See docs/services.md for optional SiliconFlow, Groq, Azure, ElevenLabs and Gemini presets.
+      paths: {}
+      base_url: ""
+      api_key_env: PARTNER_MODEL_API_KEY
+      enabled: true
+  profiles:
+    - id: default
+      endpoint_id: primary-api
+      name: 文字模型
+      model: ""
+      stream_usage: true # Disable only if a compatible gateway rejects stream_options.include_usage.
+      capabilities: [chat]
+      enabled: true
+      context_window: 32768
+      temperature: 0.7
+      max_output_tokens: 2048
+    - id: vision
+      endpoint_id: primary-api
+      name: 图片理解模型
+      model: ""
+      capabilities: [vision]
+      enabled: true
+      context_window: 32768
+    - id: image
+      endpoint_id: primary-api
+      name: 图片生成模型
+      model: ""
+      capabilities: [image]
+      enabled: true
+      image_api: images # images: generations/edits; chat: multimodal chat completions
+      image_size: 1024x1024
+    - id: stt
+      endpoint_id: primary-api
+      name: 语音识别模型
+      model: ""
+      capabilities: [stt]
+      enabled: true
+      language: zh
+    - id: tts
+      endpoint_id: primary-api
+      name: 语音合成模型
+      model: ""
+      capabilities: [tts]
+      enabled: true
+      voice: ""
+      response_format: mp3
+    - id: embedding
+      endpoint_id: primary-api
+      name: 嵌入模型
+      model: ""
+      capabilities: [embedding]
+      enabled: true
+      embedding_version: "1"
+    - id: rerank
+      endpoint_id: primary-api
+      name: 重排模型
+      model: ""
+      capabilities: [rerank]
+      enabled: true
+  model_bindings:
+    chat:
+      model_id: default
+    memory:
+      model_id: default
+      temperature: 0.1
+      max_output_tokens: 4096
+    summary:
+      model_id: default
+      temperature: 0.1
+      max_output_tokens: 2048
+    tools:
+      model_id: default
+      temperature: 0.1
+      max_output_tokens: 4096
+    vision:
+      model_id: ""
+    image:
+      model_id: ""
+    stt:
+      model_id: ""
+    tts:
+      model_id: ""
+    embedding:
+      model_id: ""
+    rerank:
+      model_id: ""
+  voice:
+    silence_ms: 750
+    threshold: 0.015
+    minimum_ms: 250
+    maximum_ms: 30000
+    max_playback_characters: 8000
+    barge_in: true
+    barge_in_mode: confirmed
+    barge_in_minimum_ms: 480
+  tools:
+    enabled: true
+    timezone: Asia/Shanghai
+    max_calls: 4
+    timeout_seconds: 30
+    catch_up_seconds: 86400
+    # 手机在地图来源中选择。天地图服务端密钥用 PARTNER_TOOL_TIANDITU_KEY 设置。
+    maps:
+      tianditu_enabled: false
+      tianditu_attribution: ""
+      # 自建 Web Mercator 256px PNG 服务前缀，手机直连，自动追加 /{z}/{x}/{y}.png
+      xyz_base_url: ""
+      xyz_attribution: ""
+      xyz_max_zoom: 18
+    search:
+      enabled: true
+      strategy: auto  # auto | free_first | performance | browser_only | api_only
+      engine: bing  # bing | baidu | duckduckgo
+      read_mode: auto  # auto | http | browser
+      browser: auto  # auto | local | docker | remote
+      cdp_url: ""
+      interactions: false
+      disable_fallback: false
+      mcp_tool: ""  # optional explicitly authorized mcp.<connection>.web_search
+      skip_api: false
+      provider: searxng
+      # compatible: normalized JSON Search API; tavily/searxng: provider adapters.
+      path: /search
+      base_url: ""
+      api_key_env: ""
+      max_results: 5
+    notifications:
+      webhook_url: ""
+      webhook_key_env: ""
+      push_public_key: ""
+      push_private_key_env: ""
+      push_subject: ""
+      quiet_start: ""
+      quiet_end: ""
+    # 无需密钥的本地连接见 docs/mcp-presets.md，按需合并条目并启用 tools.enabled。
+    # Playwright 需要启动 Compose 的 playwright 服务，或本机安装 playwright-mcp 和 Chrome。
+    mcp: []
+    event_sources: []
+  # Natural dialogue is the default; this controls optional out-of-conversation check-ins.
+  followup:
+    enabled: false
+    after_hours: 24
+    expiry_days: 7
+    max_per_day: 1
+    cooldown_hours: 24
+  usage:
+    prices: [] # No configured price means unknown cost, never an assumed free quota.
+    # Example price: {model_id: default, currency: CNY, input_per_million: 1, output_per_million: 2, cached_per_million: 0.2, unit_price: 0}
+    # Optional non-token unit: characters / audio_seconds / images / requests, with unit_price.
+    limits: []
+    # Example: {id: monthly-total, period: month, scope: all, target: "", tokens: 1000000, cost: 0, currency: CNY}
+    # scope: all / model / provider. provider target is the configured endpoint ID.
+  memory:
+    enabled: true
+    extraction_interval: 4
+    summary_enabled: true
+    minimum_confidence: 0.75
+    max_recalled: 6
+    recall_threshold: 0.12
+    # classic / expanded / contextual / adaptive
+    retrieval_strategy: adaptive
+    # Enabling this may bill a second embedding for eligible memories, including existing records.
+    extra_vectors: false
+    semantic_facets: false # 为符合条件的偏好、约定与事件额外生成一个专用向量
+    query_rewrite: false # 自适应召回较弱或遇到复合条件时请求记忆模型和向量模型
+    event_stability_days: 90
+    decay_beta: 0.6
+    history_messages: 24
+    context_characters: 18000
+    context_tokens: 20000
+secrets: {}

@@ -1,0 +1,71 @@
+package companion
+
+import (
+	"fmt"
+	"strings"
+)
+
+// RobotProfile is a stable chat identity. Biography drafts are a separate library.
+type RobotProfile struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Enabled     bool   `json:"enabled"`
+	BiographyID string `json:"biography_id"`
+	Persona     string `json:"persona"`
+}
+
+func (s Settings) robotProfiles() []RobotProfile {
+	if s.Robots != nil {
+		return s.Robots
+	}
+	// Preserve legacy conversation IDs when upgrading an existing installation.
+	name := s.CompanionName
+	for _, b := range s.Biographies.Profiles {
+		if b.ID == s.Biographies.ActiveID && b.Reviewed {
+			name = b.Content.Name
+		}
+	}
+	result := []RobotProfile{{ID: "default", Name: name, Enabled: true, BiographyID: s.Biographies.ActiveID}}
+	for _, b := range s.Biographies.Profiles {
+		if b.Reviewed && b.ID != s.Biographies.ActiveID {
+			result = append(result, RobotProfile{ID: "bio_" + b.ID, Name: b.Content.Name, Enabled: true, BiographyID: b.ID})
+		}
+	}
+	return result
+}
+func (s *Settings) validateRobots() error {
+	if s.Robots == nil {
+		return nil
+	} // Legacy files are migrated in the admin view, then persisted on save.
+	if len(s.Robots) < 1 || len(s.Robots) > 24 {
+		return fmt.Errorf("请保留 1–24 个机器人，并至少启用一个")
+	}
+	seen := map[string]bool{}
+	enabled := 0
+	for i := range s.Robots {
+		r := &s.Robots[i]
+		r.Name = strings.TrimSpace(r.Name)
+		if len(r.ID) > 72 || !profileIDPattern.MatchString(strings.TrimPrefix(r.ID, "bio_")) || seen[r.ID] || !validLength(r.Name, 1, 48) || !validLength(r.Persona, 0, 10000) {
+			return fmt.Errorf("机器人编号须唯一，名称为 1–48 字，交流习惯最多 10000 字")
+		}
+		seen[r.ID] = true
+		if r.Enabled {
+			enabled++
+		}
+		if r.BiographyID != "" {
+			found := false
+			for _, b := range s.Biographies.Profiles {
+				if b.ID == r.BiographyID && b.Reviewed {
+					found = true
+				}
+			}
+			if !found {
+				return fmt.Errorf("机器人 %s 绑定的档案不存在或尚未审核", r.Name)
+			}
+		}
+	}
+	if enabled == 0 {
+		return fmt.Errorf("请至少启用一个机器人")
+	}
+	return nil
+}

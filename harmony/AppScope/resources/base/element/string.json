@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "app_name",
+      "value": "栖伴"
+    },
+    {
+      "name": "mic",
+      "value": "发送语音、通话和在本机校准声音"
+    },
+    {
+      "name": "calendar",
+      "value": "查看安排，将日程和提醒写入本机系统日历"
+    },
+    {
+      "name": "location",
+      "value": "确认后获取位置，显示地点地图"
+    },
+    {
+      "name": "camera",
+      "value": "使用系统相机拍摄聊天照片"
+    },
+    {
+      "name": "nearby",
+      "value": "连接你指定的局域网服务"
+    }
+  ]
+}

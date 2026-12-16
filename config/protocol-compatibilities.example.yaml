@@ -1,0 +1,134 @@
+# 合并到 partner.yaml；示例地址和模型仅用于描述线格式，不表示真实服务或免费额度。
+# 兼容配置与模型目录可在后台修改、导入及导出；密钥只填写引用名称。
+settings:
+  protocol_compatibilities:
+    - id: operator.chat
+      name: 自建网关 Chat 变体
+      driver: openai.chat_completions
+      version: 1
+      capabilities: [chat, vision]
+      invocations: [request_response, server_stream]
+      paths: {chat: /inference/chat}
+      # 不继承提供商参数范围；可改为自己的字段声明。
+      fields: []
+      defaults:
+        parameters:
+          generation: {max_output_tokens: 4096}
+          extra: {tenant: demo}
+      wire:
+        headers: {X-Tenant: '{{parameters.extra.tenant}}'}
+        request:
+          move: {/max_tokens: /generation/max_new_tokens}
+          remove: [/stream_options]
+        # 假设该服务保持 Chat Completions 响应；有差异时配置 response 映射。
+    - id: operator.local_asr
+      name: 内网自托管 JSON 识别
+      driver: generic.http_json
+      version: 1
+      model_field: ''
+      capabilities: [stt]
+      invocations: [request_response]
+      paths: {stt: /recognize}
+      fields:
+        - {path: parameters.extra.language, label: 识别语言, type: text}
+      wire:
+        request:
+          only_mapped: true
+          copy: {/sample: /audio/data}
+          set: {/language: '{{parameters.extra.language}}'}
+        response:
+          only_mapped: true
+          copy: {/text: /data/transcript}
+    - id: operator.async_asr
+      name: 服务端分配 ID 的异步识别
+      driver: generic.http_task
+      version: 1
+      model_field: ''
+      capabilities: [stt]
+      invocations: [async_poll]
+      fields: []
+      paths: {stt: /jobs, query: /jobs/status}
+      task:
+        id_source: server
+        submit:
+          request:
+            only_mapped: true
+            copy: {/input/url: /audio_url}
+          response:
+            only_mapped: true
+            copy: {/task_id: /job/id}
+        query:
+          # {{request_id}} 在查询阶段为保存的远端任务 ID，插入 URL 时会编码。
+          method: GET
+          path: /jobs/{{request_id}}
+          response:
+            only_mapped: true
+            copy: {/state: /job/status, /text: /job/output/transcript}
+            values:
+              /state: {WAITING: pending, PROCESSING: running, COMPLETE: succeeded, ERROR: failed}
+
+  endpoints:
+    - id: custom-gateway
+      name: 自建网关
+      adapter: explicit
+      base_url: https://gateway.example/v1
+      enabled: true
+      auth: {type: bearer, secret_ref: PARTNER_MODEL_GATEWAY_KEY}
+    - id: local-recognizer
+      name: 内网识别服务
+      adapter: explicit
+      base_url: http://speech.internal:9000
+      enabled: true
+      auth: {type: none}
+    - id: async-recognizer
+      name: 异步识别服务
+      adapter: explicit
+      base_url: https://async.example
+      enabled: true
+      auth: {type: header_api_key, header: X-Api-Key, secret_ref: PARTNER_MODEL_ASYNC_KEY}
+  profiles:
+    - id: configurable-chat
+      name: 自定义聊天
+      kind: generation
+      endpoint_id: custom-gateway
+      enabled: true
+      operations:
+        chat:
+          capability: chat
+          protocol_adapter: operator.chat
+          adapter_version: 1
+          invocation: server_stream
+          parameters: {model_id: your-model, extra: {tenant: personal}, generation: {temperature: 0.7}}
+    - id: configurable-file-asr
+      name: 自定义文件识别
+      kind: transcription
+      endpoint_id: local-recognizer
+      enabled: true
+      operations:
+        recognize:
+          capability: stt
+          protocol_adapter: operator.local_asr
+          adapter_version: 1
+          invocation: request_response
+          parameters: {extra: {language: zh}}
+    - id: configurable-task-asr
+      name: 自定义异步识别
+      kind: transcription
+      endpoint_id: async-recognizer
+      enabled: true
+      operations:
+        recognize:
+          capability: stt
+          protocol_adapter: operator.async_asr
+          adapter_version: 1
+          invocation: async_poll
+          parameters: {}
+          # 音频 URL 与暂存入口的可达性由实际服务决定，框架不强制公网/HTTPS。
+          media: {input_source: accessible_url, container: m4a}
+          execution: {timeout_seconds: 18000, poll_interval_ms: 1500, max_poll_interval_ms: 5000}
+  model_bindings:
+    chat: {model_id: configurable-chat, operation: chat}
+    memory: {model_id: configurable-chat, operation: chat}
+    summary: {model_id: configurable-chat, operation: chat}
+    tools: {model_id: configurable-chat, operation: chat}
+    stt: {model_id: configurable-file-asr, operation: recognize}

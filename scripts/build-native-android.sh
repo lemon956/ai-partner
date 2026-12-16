@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+partner_root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+if [[ -z "${JAVA_HOME:-}" && -x "$partner_root/.build/android-toolchain/jdk17/bin/java" ]]; then
+    export JAVA_HOME="$partner_root/.build/android-toolchain/jdk17"
+fi
+if [[ -n "${JAVA_HOME:-}" ]]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
+if [[ -z "${ANDROID_HOME:-}" && -f "$partner_root/.build/android-sdk/platforms/android-35/android.jar" ]]; then
+    export ANDROID_HOME="$partner_root/.build/android-sdk"
+fi
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$partner_root/.build/gradle-cache}"
+partner_voiceprint_args=()
+for partner_build_arg in "$@"; do if [[ "$partner_build_arg" == "--offline" ]]; then partner_voiceprint_args+=(--offline); fi; done
+python3 "$partner_root/scripts/prepare-voiceprint.py" "${partner_voiceprint_args[@]}"
+python3 "$partner_root/scripts/generate-android-signing.py"
+"$partner_root/android/gradlew" -p "$partner_root/android" assembleRelease testDebugUnitTest lintRelease --no-daemon --console=plain "$@"
+mkdir -p "$partner_root/.build/android-native"
+cp "$partner_root/android/app/build/outputs/apk/release/app-release.apk" "$partner_root/.build/android-native/partner-release.apk"
+python3 - "$partner_root" <<'PY'
+from pathlib import Path
+import hashlib,sys
+root=Path(sys.argv[1]);apk=root/'.build/android-native/partner-release.apk'
+digest=hashlib.sha256(apk.read_bytes()).hexdigest()
+apk.with_suffix('.apk.sha256').write_text(digest+'  '+apk.name+'\n')
+print('已生成签名原生APK：'+str(apk))
+print('SHA256：'+digest)
+PY

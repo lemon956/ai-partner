@@ -1,0 +1,24 @@
+# Allowlist only the inputs used by the application Dockerfile.
+**
+!Dockerfile
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+!admin/
+!admin/**
+!shared/
+!shared/**
+!config/
+!config/partner.example.yaml
+**/node_modules
+**/dist
+**/.env*
+**/.cache
+**/*.log
+**/*.tsbuildinfo
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
+**/.git

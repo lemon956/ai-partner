@@ -1,0 +1,201 @@
+<div id="partner-test-mindmap">
+  <style>
+    #partner-test-mindmap { color: var(--foreground); display: grid; gap: calc(var(--font-size-base) * 1); }
+    #partner-test-mindmap .map-header { display: grid; gap: calc(var(--font-size-base) * .5); padding-inline-end: 96px; }
+    #partner-test-mindmap .map-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--font-size-base) * .5); }
+    #partner-test-mindmap .map-layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: calc(var(--font-size-base) * 2); align-items: center; }
+    #partner-test-mindmap .map-origin, #partner-test-mindmap .map-leaves { position: relative; z-index: 1; min-width: 0; }
+    #partner-test-mindmap .map-leaves { display: grid; gap: calc(var(--font-size-base) * .5); }
+    #partner-test-mindmap .map-item { display: grid; min-width: 0; }
+    #partner-test-mindmap .map-connections { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #partner-test-mindmap .map-connections path { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    #partner-test-mindmap .case-detail { display: grid; gap: calc(var(--font-size-base) * 1); overflow-wrap: anywhere; }
+    #partner-test-mindmap .case-detail dl { margin: 0; display: grid; gap: calc(var(--font-size-base) * .5); }
+    #partner-test-mindmap .case-detail dt { font-weight: 500; }
+    #partner-test-mindmap .case-detail dd { margin: 0; }
+    #partner-test-mindmap .case-detail ol, #partner-test-mindmap .case-detail ul { margin-block: 0; padding-inline-start: calc(var(--font-size-base) * 1.5); }
+    #partner-test-mindmap .case-detail[hidden] { display: none; }
+    @media(max-width: 540px) {
+      #partner-test-mindmap .map-header { padding-inline-end: 0; }
+      #partner-test-mindmap .map-layout { grid-template-columns: minmax(0, 1fr); gap: calc(var(--font-size-base) * 1); }
+      #partner-test-mindmap .map-leaves { padding-inline-start: calc(var(--font-size-base) * 1.5); }
+    }
+  </style>
+  <div class="map-header">
+    <h2>个人陪伴助手 · 测试思维导图</h2>
+    <p class="text-small" data-summary></p>
+  </div>
+  <div class="viz-controls">
+    <label class="form-label">查找用例
+      <input class="form-control" type="search" placeholder="编号、功能或边界条件" data-query aria-label="查找测试用例">
+    </label>
+  </div>
+  <nav class="map-crumbs" aria-label="导图路径" data-crumbs></nav>
+  <div class="map-layout" data-layout role="group" aria-label="模块、场景和测试用例的层级思维导图">
+    <svg class="map-connections" aria-hidden="true" data-edges></svg>
+    <div class="map-origin"><button type="button" class="btn btn-primary btn-block" data-origin></button></div>
+    <div class="map-leaves" data-leaves></div>
+  </div>
+  <p class="text-small" aria-live="polite" data-feedback></p>
+  <section class="case-detail" data-detail aria-label="选中的测试用例详情" hidden></section>
+  <script type="application/json" data-case-data><!--__CASE_DATA__--></script>
+  <script>
+  (() => {
+    const root = document.getElementById('partner-test-mindmap');
+    const data = JSON.parse(root.querySelector('[data-case-data]').textContent);
+    const q = (s) => root.querySelector(s);
+    const labels = { passed: '通过', failed: '失败', partial: '部分完成', blocked: '受阻', deferred: '按用户要求延期', not_run: '待执行', not_applicable: '不适用', waived: '用户豁免（验收接受）' };
+    const nodes = new Map();
+    const allCases = [];
+    const tree = { id: 'root', title: '个人陪伴助手', kind: 'root', children: [] };
+    nodes.set(tree.id, tree);
+    for (const m of data.modules) {
+      const branch = { id: m.id, title: m.title, kind: 'module', parent: 'root', children: [] };
+      nodes.set(branch.id, branch); tree.children.push(branch);
+      m.groups.forEach((g, i) => {
+        const group = { id: m.id + '-g-' + i, title: g.title, kind: 'group', parent: m.id, children: [] };
+        nodes.set(group.id, group); branch.children.push(group);
+        for (const c of g.cases) {
+          const leaf = { id: c.id, title: c.title, kind: 'case', parent: group.id, record: c, children: [] };
+          nodes.set(leaf.id, leaf); group.children.push(leaf); allCases.push(c);
+        }
+      });
+    }
+    const summary = allCases.reduce((a, c) => (a[c.execution.status]++, a), Object.fromEntries(Object.keys(labels).map(k => [k, 0])));
+    q('[data-summary]').textContent = data.modules.length + ' 个模块 · ' + allCases.length + ' 例 · ' + Object.keys(labels).filter(k => summary[k]).map(k => summary[k] + ' ' + labels[k]).join(' / ') + ' · 通过范围见详情';
+    let current = 'root', selected = null, query = '';
+
+    function restore(saved) {
+      const v = saved && saved.privateContent;
+      if (!v) return;
+      current = nodes.has(v.current) && nodes.get(v.current).kind !== 'case' ? v.current : 'root';
+      selected = nodes.has(v.selected) && nodes.get(v.selected).kind === 'case' ? v.selected : null;
+      query = typeof v.query === 'string' ? v.query.slice(0, 200) : '';
+    }
+    restore(window.openai && window.openai.widgetState);
+    q('[data-query]').value = query;
+    function save() {
+      if (window.openai && window.openai.setWidgetState) {
+        window.openai.setWidgetState({ modelContent: { selected_case: selected }, privateContent: { current, selected, query } }).catch(() => {});
+      }
+    }
+    function matches(node) {
+      if (!query) return true;
+      if (node.kind !== 'case') return node.children.some(matches);
+      const c = node.record;
+      return [c.id, c.title, c.data, c.environment, ...c.steps, ...c.expected].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase());
+    }
+    function count(node) { return node.kind === 'case' ? (matches(node) ? 1 : 0) : node.children.reduce((n, c) => n + count(c), 0); }
+    function element(tag, text, cls) {
+      const value = document.createElement(tag);
+      if (text !== undefined) value.textContent = text;
+      if (cls) value.className = cls;
+      return value;
+    }
+    function button(text, action, active) {
+      const b = element('button', text, 'btn' + (active ? ' btn-primary' : ''));
+      b.dataset.fullLabel = text; b.setAttribute('aria-label', text);
+      b.type = 'button'; b.addEventListener('click', action); return b;
+    }
+    function navigate(id) { current = id; selected = null; render(); save(); }
+    function details() {
+      const panel = q('[data-detail]'); panel.replaceChildren(); panel.hidden = !selected;
+      if (!selected) return;
+      const c = nodes.get(selected).record;
+      panel.append(element('hr'), element('h3', c.id + ' · ' + c.title));
+      const list = element('dl');
+      function field(label, value, ordered) {
+        list.append(element('dt', label)); const dd = element('dd');
+        if (Array.isArray(value)) {
+          const ul = element(ordered ? 'ol' : 'ul'); value.forEach(v => ul.append(element('li', v))); dd.append(ul);
+        } else dd.textContent = value;
+        list.append(dd);
+      }
+      field('优先级 / 状态', c.priority + ' · ' + labels[c.execution.status]);
+      field('测试环境', c.environment);
+      field('前置条件', c.preconditions, true);
+      field('测试数据', c.data);
+      field('操作步骤', c.steps, true);
+      field('预期结果', c.expected, true);
+      field('实际结果', c.execution.actual);
+      field('结果范围', c.execution.scope);
+      if (c.execution.at) field('历史执行时间', c.execution.at);
+      field('证据要求', c.evidence_required);
+      if (c.execution.evidence.length) field('历史证据', c.execution.evidence);
+      if (c.historical_references.length) field('历史参考（非本例完整通过）', c.historical_references);
+      field('清理与恢复', c.cleanup);
+      panel.append(list);
+    }
+    const measure = document.createElement('canvas').getContext('2d');
+    function fitLabels() {
+      if (!measure) return;
+      root.querySelectorAll('button[data-full-label]').forEach(b => {
+        const style = getComputedStyle(b);
+        const available = Math.min(b.parentElement.clientWidth, root.clientWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 8;
+        measure.font = style.font;
+        const full = b.dataset.fullLabel;
+        const letters = [...full];
+        while (letters.length > 1 && measure.measureText(letters.join('') + (letters.length < [...full].length ? '…' : '')).width > available) letters.pop();
+        const text = letters.join('') + (letters.length < [...full].length ? '…' : '');
+        if (b.textContent !== text) b.textContent = text;
+        if (text !== full) b.setAttribute('data-tooltip', full); else b.removeAttribute('data-tooltip');
+      });
+    }
+    function edges() {
+      fitLabels();
+      const svg = q('[data-edges]'); svg.replaceChildren();
+      const canvas = q('[data-layout]').getBoundingClientRect();
+      const origin = q('[data-origin]').getBoundingClientRect();
+      const narrow = window.matchMedia('(max-width: 540px)').matches;
+      svg.setAttribute('viewBox', '0 0 ' + canvas.width + ' ' + canvas.height);
+      const sx = narrow ? 8 : origin.right - canvas.left;
+      const sy = narrow ? origin.bottom - canvas.top : origin.top - canvas.top + origin.height / 2;
+      q('[data-leaves]').querySelectorAll('button').forEach(b => {
+        const r = b.getBoundingClientRect(); const x = r.left - canvas.left, y = r.top - canvas.top + r.height / 2;
+        const mid = narrow ? sx : (sx + x) / 2;
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', narrow ? `M ${sx} ${sy} L ${sx} ${y} L ${x} ${y}` : `M ${sx} ${sy} C ${mid} ${sy}, ${mid} ${y}, ${x} ${y}`);
+        svg.append(path);
+      });
+    }
+    function render() {
+      let node = nodes.get(current);
+      if (!matches(node) && query) { current = 'root'; selected = null; node = tree; }
+      const crumbs = q('[data-crumbs]'); crumbs.replaceChildren();
+      const path = []; let ancestor = node;
+      while (ancestor) { path.unshift(ancestor); ancestor = nodes.get(ancestor.parent); }
+      path.forEach((p, i) => {
+        if (i) crumbs.append(element('span', '›'));
+        crumbs.append(button(p.kind === 'root' ? '总览' : p.title, () => navigate(p.id), p.id === current));
+      });
+      const origin = q('[data-origin]'); origin.textContent = node.title + ' · ' + count(node) + ' 例';
+      origin.dataset.fullLabel = origin.textContent; origin.setAttribute('aria-label', origin.textContent);
+      origin.disabled = !node.parent;
+      origin.onclick = () => { if (node.parent) navigate(node.parent); };
+      const leaves = q('[data-leaves]'); leaves.replaceChildren();
+      const children = node.children.filter(matches);
+      children.forEach(child => {
+        const label = child.kind === 'case' ? child.id + ' ' + child.title + ' · ' + labels[child.record.execution.status] : child.title + ' · ' + count(child) + ' 例';
+        const b = button(label, () => {
+          if (child.kind === 'case') { selected = child.id; render(); save(); }
+          else navigate(child.id);
+        }, child.id === selected);
+        b.classList.add('btn-block');
+        if (child.kind === 'case') b.setAttribute('aria-pressed', String(child.id === selected));
+        else b.setAttribute('aria-label', '展开 ' + label);
+        const item = element('div', undefined, 'map-item'); item.append(b); leaves.append(item);
+      });
+      q('[data-feedback]').textContent = children.length ? (selected ? '已选择 ' + selected : '展开分支查看用例；选择用例查看步骤与预期。') : '没有匹配的用例。';
+      details(); requestAnimationFrame(edges);
+    }
+    q('[data-query]').addEventListener('input', e => { query = e.target.value.slice(0, 200); selected = null; render(); save(); });
+    window.addEventListener('openai:set_globals', e => {
+      if (e.detail && e.detail.globals && e.detail.globals.widgetState) {
+        restore(e.detail.globals.widgetState); q('[data-query]').value = query; render();
+      }
+    });
+    new ResizeObserver(edges).observe(q('[data-layout]'));
+    render();
+  })();
+  </script>
+</div>

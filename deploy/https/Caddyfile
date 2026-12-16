@@ -1,0 +1,19 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	# IP clients may omit SNI; select the certificate for the configured entry.
+	default_sni {$PARTNER_HTTPS_HOST:localhost}
+	servers {
+		protocols h1 h2
+	}
+}
+
+import /etc/caddy/bootstrap.caddy
+
+https://{$PARTNER_HTTPS_HOST} {
+	tls internal
+	reverse_proxy {$PARTNER_GATEWAY_UPSTREAM:partner:8000} {
+		flush_interval -1
+	}
+}

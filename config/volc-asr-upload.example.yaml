@@ -1,0 +1,33 @@
+# 合并到自己的配置，不要覆盖其他已配置模型。后台也可从服务预设添加。
+# 音频直接由后端发送到服务方，无需 public_base_url；须有流式识别资源授权。
+settings:
+  endpoints:
+    - id: speech-upload
+      name: 语音识别服务
+      adapter: explicit
+      base_url: https://openspeech.bytedance.com
+      enabled: true
+      auth:
+        type: header_api_key
+        header: X-Api-Key
+        secret_ref: PARTNER_MODEL_VOLCENGINE_SPEECH_KEY
+  profiles:
+    - id: recording-upload
+      name: 录音转文字 · 音频分片直传
+      kind: transcription
+      endpoint_id: speech-upload
+      enabled: true
+      operations:
+        stt:
+          capability: stt
+          protocol_adapter: volc.asr.upload
+          adapter_version: 1
+          invocation: request_response
+          parameters:
+            resource_id: volc.seedasr.sauc.duration
+            transcription: {}
+            extra: {chunk_bytes: 6400, packet_interval_ms: 200}
+          media: {input_source: upload, container: wav, sample_rate: 16000, channels: 1}
+          execution: {timeout_seconds: 180}
+  model_bindings:
+    stt: {model_id: recording-upload, operation: stt}

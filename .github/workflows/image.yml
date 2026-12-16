@@ -1,0 +1,50 @@
+name: Publish Partner to GHCR
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify version tag and Compose
+        run: |
+          set -euo pipefail
+          version=$(python3 scripts/image_compose.py --version)
+          [[ "$GITHUB_REF" == "refs/tags/v$version" ]] || { echo "Select tag v$version"; exit 1; }
+          python3 scripts/image_compose.py --check
+          POSTGRES_PASSWORD=example PARTNER_ACCESS_TOKEN=test docker compose -f deploy/compose.ghcr.yaml --profile '*' config --quiet
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Build and smoke-test the Linux amd64 image
+        run: |
+          docker buildx create --driver docker-container --use
+          docker buildx build --platform linux/amd64 --load -t local/partner:check .
+          bash scripts/smoke_image.sh local/partner:check
+      - name: Publish version and commit tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --tag "$IMAGE:$VERSION" --tag "$IMAGE:sha-${GITHUB_SHA::12}" --push .
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          echo "Pull with \`docker pull $IMAGE:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"

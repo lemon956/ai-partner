@@ -1,0 +1,23 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {runFunctionChecks,type FunctionCheck,type FunctionCheckRow} from '../src/functionChecks.ts';
+const item=(role:string,extra:Partial<FunctionCheck>={}):FunctionCheck=>({role,name:role,state:'pending',detail:'test',...extra});
+test('batch verifies overview purposes only and continues after a failed purpose',async()=>{
+ const calls:string[]=[],rows:FunctionCheckRow[]=[];
+ const request=async<T>(path:string)=>{calls.push(path);if(path.includes('chat'))throw new Error('HTTP 400');return {ok:true,detail:'passed'} as T;};
+ await runFunctionChecks([item('chat'),item('video',{state:'unconfigured'}),item('stt',{sample:'audio'}),item('memory')],request,{},new AbortController().signal,r=>rows.push(r));
+ assert.deepEqual(calls,['/admin/purposes/chat/verify','/admin/purposes/memory/verify']);
+ assert.deepEqual(rows.filter(r=>r.state!=='running').map(r=>r.state),['failed','unconfigured','needs_sample','passed']);
+});
+test('samples follow matching purpose and stale result cannot pass',async()=>{
+ const audio={name:'sample.wav',content_type:'audio/wav',data:'fake'},video={name:'clip.mp4',content_type:'video/mp4',data:'fake'};const bodies:unknown[]=[],rows:FunctionCheckRow[]=[];
+ const request=async<T>(path:string,method?:string,body?:unknown)=>{bodies.push(body);return {ok:true,stale:true,detail:'changed'} as T;};
+ await runFunctionChecks([item('stt',{sample:'audio',verification_key:'old'}),item('video_understanding',{sample:'video'})],request,{audio,video},new AbortController().signal,r=>rows.push(r));
+ assert.deepEqual(bodies,[{verification_key:'old',audio},{verification_key:undefined,videos:[video]}]);assert.equal(rows.at(-1)?.state,'stale');
+});
+test('stop prevents all later purpose calls',async()=>{
+ const abort=new AbortController(),rows:FunctionCheckRow[]=[];let count=0;
+ const request=async<T>()=>{count++;abort.abort();throw new Error('aborted');};
+ await runFunctionChecks([item('chat'),item('video')],request,{},abort.signal,r=>rows.push(r));
+ assert.equal(count,1);assert.equal(rows.at(-1)?.state,'cancelled');
+});

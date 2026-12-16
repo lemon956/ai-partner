@@ -1,0 +1,231 @@
+# 这是合并片段，不是替换整个配置的独立文件；保留已有用途绑定。
+# 仅演示自托管 RPC 契约；接真实服务时替换其 .proto 描述符、方法、映射及鉴权。
+# http 使用 h2c；https 使用系统受信任 CA。容器内回环地址指向容器自身。
+settings:
+  protocol_compatibilities:
+  - id: demo.grpc.chat
+    name: gRPC 示范 · chat
+    driver: generic.grpc
+    version: 1
+    capabilities:
+    - chat
+    invocations:
+    - request_response
+    - server_stream
+    paths:
+      chat: /partner.inference.Inference/Chat
+    wire:
+      grpc:
+        descriptor_set: &id001
+          file:
+          - name: grpc-inference.example.proto
+            package: partner.inference
+            syntax: proto3
+            messageType:
+            - name: Request
+              field:
+              - name: kind
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              - name: model
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              - name: text
+                number: 3
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              - name: audio
+                number: 4
+                label: LABEL_OPTIONAL
+                type: TYPE_BYTES
+              - name: messages
+                number: 5
+                label: LABEL_REPEATED
+                type: TYPE_MESSAGE
+                typeName: .partner.inference.Message
+            - name: Response
+              field:
+              - name: kind
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              - name: text
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              - name: item_id
+                number: 3
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              - name: audio
+                number: 4
+                label: LABEL_OPTIONAL
+                type: TYPE_BYTES
+            - name: Message
+              field:
+              - name: role
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              - name: content
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+            service:
+            - name: Inference
+              method:
+              - name: Chat
+                inputType: .partner.inference.Request
+                outputType: .partner.inference.Response
+                clientStreaming: false
+                serverStreaming: false
+              - name: ChatStream
+                inputType: .partner.inference.Request
+                outputType: .partner.inference.Response
+                clientStreaming: false
+                serverStreaming: true
+              - name: Recognize
+                inputType: .partner.inference.Request
+                outputType: .partner.inference.Response
+                clientStreaming: true
+                serverStreaming: true
+              - name: Speak
+                inputType: .partner.inference.Request
+                outputType: .partner.inference.Response
+                clientStreaming: true
+                serverStreaming: true
+      request:
+        only_mapped: true
+        copy:
+          /model: /model_id
+          /messages: /messages
+      response:
+        only_mapped: true
+        copy:
+          /text: /text
+  - id: demo.grpc.asr
+    name: gRPC 示范 · asr
+    driver: generic.grpc
+    version: 1
+    capabilities:
+    - stt_stream
+    invocations:
+    - duplex_stream
+    paths:
+      stt_stream: /partner.inference.Inference/Recognize
+    wire: &id002
+      grpc:
+        descriptor_set: *id001
+        wait_ready: true
+        outgoing_by_type:
+          session.create:
+            only_mapped: true
+            set:
+              /kind: session.create
+              /model: '{{model_id}}'
+          audio:
+            only_mapped: true
+            copy:
+              /audio: /audio/data
+            set:
+              /kind: audio
+          text:
+            only_mapped: true
+            copy:
+              /text: /text
+            set:
+              /kind: text
+      incoming_events:
+        only_mapped: true
+        copy:
+          /type: /kind
+          /text: /text
+          /item_id: /itemId
+          /audio/data: /audio
+  - id: demo.grpc.tts
+    name: gRPC 示范 · tts
+    driver: generic.grpc
+    version: 1
+    capabilities:
+    - tts_stream
+    invocations:
+    - duplex_stream
+    paths:
+      tts_stream: /partner.inference.Inference/Speak
+    wire: *id002
+  endpoints:
+  - id: grpc-demo
+    name: 自托管原生 gRPC 示例
+    adapter: explicit
+    base_url: http://127.0.0.1:50051
+    enabled: true
+    auth:
+      type: none
+  profiles:
+  - id: grpc-demo-chat
+    name: gRPC 文字对话
+    kind: generation
+    endpoint_id: grpc-demo
+    enabled: true
+    operations:
+      complete:
+        capability: chat
+        protocol_adapter: demo.grpc.chat
+        adapter_version: 1
+        invocation: request_response
+        parameters:
+          model_id: your-model
+        execution:
+          timeout_seconds: 90
+      stream:
+        capability: chat
+        protocol_adapter: demo.grpc.chat
+        adapter_version: 1
+        invocation: server_stream
+        parameters:
+          model_id: your-model
+        execution:
+          timeout_seconds: 90
+        paths:
+          chat: /partner.inference.Inference/ChatStream
+  - id: grpc-demo-asr
+    name: gRPC 实时转写
+    kind: transcription
+    endpoint_id: grpc-demo
+    enabled: true
+    operations:
+      live:
+        capability: stt_stream
+        protocol_adapter: demo.grpc.asr
+        adapter_version: 1
+        invocation: duplex_stream
+        parameters:
+          model_id: your-model
+        execution:
+          timeout_seconds: 1800
+        media:
+          encoding: pcm_s16le
+          sample_rate: 16000
+          channels: 1
+          input_source: stream
+  - id: grpc-demo-tts
+    name: gRPC 实时合成
+    kind: speech
+    endpoint_id: grpc-demo
+    enabled: true
+    operations:
+      live:
+        capability: tts_stream
+        protocol_adapter: demo.grpc.tts
+        adapter_version: 1
+        invocation: duplex_stream
+        parameters:
+          model_id: your-model
+        execution:
+          timeout_seconds: 1800
+        media:
+          encoding: pcm_s16le
+          sample_rate: 24000
+          channels: 1

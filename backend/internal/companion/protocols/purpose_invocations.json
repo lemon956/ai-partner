@@ -1,0 +1,82 @@
+{
+  "chat": [
+    "request_response",
+    "server_stream",
+    "duplex_stream",
+    "async_poll",
+    "async_callback"
+  ],
+  "memory": [
+    "request_response",
+    "server_stream",
+    "duplex_stream",
+    "async_poll",
+    "async_callback"
+  ],
+  "summary": [
+    "request_response",
+    "server_stream",
+    "duplex_stream",
+    "async_poll",
+    "async_callback"
+  ],
+  "tools": [
+    "request_response",
+    "server_stream",
+    "duplex_stream",
+    "async_poll",
+    "async_callback"
+  ],
+  "vision": [
+    "request_response",
+    "server_stream",
+    "duplex_stream",
+    "async_poll",
+    "async_callback"
+  ],
+  "image": [
+    "request_response",
+    "server_stream",
+    "async_poll",
+    "async_callback"
+  ],
+  "stt": [
+    "request_response",
+    "async_poll",
+    "async_callback"
+  ],
+  "audio_generation": [
+    "request_response"
+  ],
+  "tts": [
+    "request_response",
+    "server_stream",
+    "async_poll",
+    "async_callback"
+  ],
+  "embedding": [
+    "request_response",
+    "async_poll",
+    "async_callback"
+  ],
+  "rerank": [
+    "request_response",
+    "server_stream",
+    "async_poll",
+    "async_callback"
+  ],
+  "realtime_stt": [
+    "duplex_stream"
+  ],
+  "realtime_tts": [
+    "duplex_stream"
+  ],
+  "video_understanding": [
+    "request_response",
+    "server_stream"
+  ],
+  "video": [
+    "async_poll",
+    "async_callback"
+  ]
+}

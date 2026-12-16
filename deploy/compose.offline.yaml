@@ -1,0 +1,6 @@
+# Merge after compose.yaml. Keep the project, image name, networks and volumes.
+services:
+  partner:
+    build:
+      context: ./.build/partner-offline
+      network: none

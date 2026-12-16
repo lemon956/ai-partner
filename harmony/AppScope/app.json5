@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "io.partner.companion",
+    "vendor": "Partner",
+    "versionCode": 81201,
+    "versionName": "0.8.12",
+    "icon": "$media:leaf",
+    "label": "$string:app_name"
+  }
+}

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <queries>
+        <intent><action android:name="android.intent.action.SET_ALARM"/></intent>
+        <intent><action android:name="android.intent.action.SET_TIMER"/></intent>
+        <intent><action android:name="android.settings.SETTINGS"/></intent>
+        <intent><action android:name="android.settings.WIRELESS_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.WIFI_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.BLUETOOTH_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.SOUND_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.DISPLAY_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.ALL_APPS_NOTIFICATION_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.APP_NOTIFICATION_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.APPLICATION_DETAILS_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.APPLICATION_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.MANAGE_DEFAULT_APPS_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.BATTERY_SAVER_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.LOCATION_SOURCE_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.DATE_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.LOCALE_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.INPUT_METHOD_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.INTERNAL_STORAGE_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.NFC_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.SECURITY_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.PRIVACY_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.SYNC_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.DEVICE_INFO_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.panel.action.INTERNET_CONNECTIVITY"/></intent>
+        <intent><action android:name="android.settings.panel.action.VOLUME"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="geo"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="androidamap"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="baidumap"/></intent>
+        <intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>
+        <intent><action android:name="android.intent.action.PICK"/><data android:mimeType="vnd.android.cursor.dir/phone_v2"/></intent>
+    </queries>
+    <application android:label="栖伴" android:icon="@drawable/ic_partner" android:theme="@style/AppTheme"
+        android:enableOnBackInvokedCallback="true" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:supportsRtl="true" android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="*/*"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="*/*"/></intent-filter>
+        </activity>
+        <provider android:name=".MediaShareProvider" android:authorities="${applicationId}.media" android:exported="false" android:grantUriPermissions="true" />
+        <service android:name=".CompanionSyncJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+</manifest>

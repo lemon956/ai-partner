@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>设置安全访问 · Partner</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#302e2b;background:#f7f5f0;font-synthesis:none}*{box-sizing:border-box}body{margin:0}main{max-width:940px;margin:auto;padding:40px 24px 60px}h1{font-size:30px;letter-spacing:-.04em;margin:10px 0}h2{font-size:19px;margin:0 0 12px}p{line-height:1.75;margin:8px 0;color:#625e57}a{color:#76532e}button,.button{font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;border:1px solid #dcd5c9;background:white;color:#3c342b;text-decoration:none;padding:10px 16px}button:disabled{opacity:.5;cursor:wait}.primary{background:#765b3b;color:white;border-color:#765b3b}.eyebrow{font-size:12px;letter-spacing:.12em;color:#8b7355}.intro{margin-bottom:24px}.grid{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:20px}.card{border:1px solid #e5dfd4;background:#fffefa;border-radius:16px;padding:24px;margin:16px 0}.status{border-left:4px solid #b7905b}.status.ok{border-color:#708d70}.tag{font-size:12px;color:#75664e}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.steps{counter-reset:step;padding:0;list-style:none}.steps>li{counter-increment:step;position:relative;padding:4px 0 22px 36px}.steps>li:before{content:counter(step);position:absolute;left:0;top:5px;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#f0e9dd;font-size:12px}.steps strong{font-size:16px}.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.tabs button[aria-selected=true]{background:#efe8db;border-color:#bda98a}.qr{text-align:center;align-self:start}.qr img{display:block;width:184px;height:184px;margin:12px auto;image-rendering:pixelated}.qr p{font-size:13px}.muted{font-size:13px;color:#80776b}.address{overflow-wrap:anywhere;font-size:14px}.fingerprint{font-family:ui-monospace,monospace;font-size:11px;word-break:break-all;line-height:1.8}.error{color:#a64736}.divider{border-top:1px solid #ebe5db;padding-top:16px;margin-top:18px}[hidden]{display:none!important}details{margin-top:16px}summary{cursor:pointer;color:#76654b}noscript{display:block;color:#a64736}
+@media(max-width:640px){main{padding:24px 18px 40px}h1{font-size:25px}.card{padding:20px}.grid{grid-template-columns:1fr}.qr{display:none}.actions .button,.actions button{flex:1}.steps>li{padding-left:32px}}
+</style>
+</head>
+<body><main>
+<a href="/" class="muted">← 返回 Partner</a>
+<header class="intro"><p class="eyebrow">安全访问</p><h1>为这台设备设置 HTTPS</h1><p>这里提供当前部署的 HTTPS 入口与证书安装指引。消息录音等浏览器能力需要安全连接，具体功能由客户端决定。</p></header>
+<noscript>请启用 JavaScript 以检测连接。证书下载入口：<a href="/api/access/certificate">下载本地根证书</a>。</noscript>
+<section class="card status" id="status" aria-live="polite"><span class="tag" id="badge">正在检查</span><h2 id="status-title">读取访问设置…</h2><p id="message">正在连接当前部署。</p><p id="environment" class="muted"></p></section>
+<section class="card" id="client-policy"><h2>客户端能力说明</h2><p>移动端使用 Android 原生应用，由系统申请麦克风权限。PC 浏览器录音需要可信 HTTPS 或安全本机回环地址，实际能力以聊天页面检查为准。</p></section>
+<div class="grid">
+<section class="card">
+<div id="install" hidden>
+<h2>在手机上完成三步设置</h2>
+<div class="tabs" role="tablist" aria-label="设备系统"><button type="button" role="tab" data-platform="android">Android</button><button type="button" role="tab" data-platform="ios">iPhone / iPad</button><button type="button" role="tab" data-platform="other">鸿蒙 / 其他</button></div>
+<ol class="steps">
+<li><strong>下载此部署的证书</strong><p id="download-help"></p><div class="actions"><a id="download" class="button primary">下载证书</a></div></li>
+<li><strong>在系统设置中安装并信任</strong><p id="platform-help"></p><p class="muted">系统需要你本人确认。此证书会让设备信任本部署签发的 HTTPS 证书，请只为你自己的服务安装；以后可在系统证书管理中移除。</p></li>
+<li><strong>打开 HTTPS 聊天入口</strong><p>完成安装和系统信任后打开安全入口；首次访问此 HTTPS 地址时可能需要重新登录。使用消息录音时再按需授权麦克风。</p><div class="actions"><a id="https-link" class="button primary">打开 HTTPS 移动端</a><button type="button" id="probe">检查 HTTPS 连接</button></div><p id="probe-result" class="muted" aria-live="polite"></p></li>
+</ol>
+<details><summary>核对证书身份</summary><p class="muted">可以在你信任的电脑上打开同一设置页，核对下载证书的 SHA-256 指纹。</p><p id="subject" class="muted"></p><p id="fingerprint" class="fingerprint"></p><p id="expiry" class="muted"></p></details>
+</div>
+<div id="public" hidden><h2>直接使用 HTTPS 入口</h2><p>此部署配置了受信任的域名 HTTPS，不需要安装本地根证书。打开安全聊天入口即可；是否支持通话取决于客户端。</p><div class="actions"><a id="public-link" class="button primary">打开 HTTPS 移动端</a></div></div>
+<div id="pending" hidden><h2 id="pending-title">证书正在准备，或 HTTPS 服务尚未启动</h2><p id="pending-help">稍后点击重新检查。部署管理员可以在管理后台的“安全访问”设置中查看入口配置与部署说明。</p><div class="actions"><button type="button" id="refresh">重新检查</button><a class="button" href="/admin">管理后台</a></div></div>
+<div id="secure" hidden><h2>PC 浏览器音频检查</h2><p>录音支持受信任的 HTTPS，以及浏览器判定安全的本机 localhost / 127.0.0.1 / [::1]；局域网 HTTP 禁止录音。PC 网页可检查麦克风与 AudioWorklet；此检查不调用语音模型，Android 原生端通过系统权限收音。</p><div class="actions"><button type="button" id="microphone">检查麦克风</button><a class="button" href="/">进入 PC 聊天</a></div><p id="microphone-result" class="muted" aria-live="polite"></p></div>
+<div class="divider"><details><summary>还有哪些接入方式？</summary><p><strong>域名 HTTPS：</strong>使用受信任证书和局域网 DNS 解析，可以省去每台手机安装证书。证书申请可用 DNS 验证，聊天服务可以继续只在局域网提供。</p><p><strong>原生应用：</strong>使用系统录音权限采集音频，不依赖网页的 AudioWorklet；应用与后端仍需要配置正确的安全连接。</p><p><strong>本机调试：</strong>服务器本机可使用 localhost。手机上的 localhost 指手机自身，不能代替服务器地址。</p></details></div>
+</section>
+<aside class="card qr" id="qr-card" hidden><h2>手机扫码设置</h2><img id="setup-qr" alt="本部署安全访问设置二维码"><p id="qr-help">扫码打开当前设置页，选择手机系统并下载证书。</p><p id="qr-address" class="muted address"></p><div id="https-qr-wrap" class="divider" hidden><span class="tag">完成信任后</span><img id="https-qr" alt="HTTPS 网页入口二维码"><p>扫码进入安全聊天页</p></div></aside>
+</div>
+<footer><p class="muted">证书与二维码由当前部署自动提供，不包含个人访问令牌或模型密钥。</p></footer>
+</main>
+<script>
+(function(){
+var state=null,platform=(/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'ios':'android';
+var $=function(id){return document.getElementById(id);};
+function show(id,value){$(id).hidden=!value;}
+function text(id,value){$(id).textContent=value||'';}
+function recordingAllowed(){return !!window.isSecureContext&&(location.protocol==='https:'||(location.protocol==='http:'&&['localhost','127.0.0.1','[::1]','::1'].indexOf(location.hostname.toLowerCase())!==-1));}
+function renderPlatform(){
+ document.querySelectorAll('[data-platform]').forEach(function(button){button.setAttribute('aria-selected',String(button.dataset.platform===platform));});
+ if(!state)return;
+ var ios=platform==='ios';$('download').href=ios?state.ios_profile_url:state.certificate_url;
+ text('download',ios?'下载 iPhone / iPad 证书描述文件':'下载 CA 根证书');
+ text('download-help',ios?'使用 Safari 下载描述文件，随后前往系统设置安装。':'证书已由本部署自动生成，直接下载即可。');
+ text('platform-help',ios?'安装下载的描述文件后，进入“设置 → 通用 → 关于本机 → 证书信任设置”，为该根证书开启完全信任。':platform==='android'?'在系统设置中搜索“安装证书”或“CA 证书”，选择 CA 信任入口安装刚下载的文件。各厂商菜单位置不同，完成后重新打开系统浏览器。':'在设备的证书管理中安装并信任刚下载的 CA 根证书。若系统浏览器不接受用户 CA，请改用受信任的域名 HTTPS 方案。');
+}
+async function load(){
+ try{
+  var response=await fetch('/api/access/setup',{credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('无法读取安全访问配置，请稍后重试。');state=await response.json();
+  var secure=window.isSecureContext,https=location.protocol==='https:',ready=state.status==='ready',local=state.mode==='local_ca',mobile=/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  text('badge',secure?(https?'当前 HTTPS 连接安全':'本机安全上下文'):ready?(local?'公开证书已就绪':'HTTPS 入口已配置'):'等待部署就绪');
+  text('status-title',secure?(https?'当前页面已使用 HTTPS':'localhost 可用于本机调试'):local?'设置局域网 HTTPS 访问':'配置 HTTPS 入口');
+  text('message',state.message);text('qr-help',state.mode==='public_https'?'扫码打开安全聊天入口，无需安装本地证书。':'扫码打开当前设置页，选择手机系统并下载证书。');text('environment',secure?(https?'HTTPS 已可用，各客户端功能以聊天页面实际支持为准。':recordingAllowed()?'本机回环地址可免证书检查麦克风；实际使用仍需授权和浏览器音频支持。':'当前地址不在本机录音例外范围，请使用 localhost / 127.0.0.1 或受信任的 HTTPS。'):'当前为 HTTP；证书可下载不代表 HTTPS 连接已验证。请完成系统信任，并单独检查 HTTPS 连接。');
+  $('status').classList.toggle('ok',secure);show('secure',recordingAllowed()&&!mobile);$('microphone').disabled=!recordingAllowed();show('install',local&&ready&&!secure);show('public',state.mode==='public_https'&&!secure);
+  show('pending',!secure&&!ready);show('qr-card',!!state.qr.setup);
+  var titles={certificate_source_unconfigured:'管理员尚未配置证书来源',gateway_dns:'无法找到 HTTPS 网关',gateway_not_listening:'HTTPS 网关尚未启用证书分发',gateway_timeout:'读取网关证书超时',gateway_unreachable:'无法连接 HTTPS 证书接口',certificate_missing:'网关尚未提供公开根证书',certificate_http_error:'证书接口返回异常',certificate_invalid:'网关返回的证书无效',certificate_expired:'证书时间无效'};
+  var statusTitles={unconfigured:'管理员尚未配置 HTTPS 入口',local_only:'HTTPS 入口仍指向服务器本机',disabled:'当前部署关闭了安全访问引导'};
+  text('pending-title',titles[state.reason]||statusTitles[state.status]||'证书正在准备，或 HTTPS 服务尚未启动');
+  text('pending-help',state.reason||statusTitles[state.status]?state.message:'稍后点击重新检查。部署管理员可以在管理后台的“安全访问”设置中查看入口配置与部署说明。');
+  if(state.qr.setup){$('setup-qr').src=state.qr.setup;text('qr-address',state.setup_url);}
+  show('https-qr-wrap',ready&&!!state.qr.https);
+  if(ready&&state.qr.https)$('https-qr').src=state.qr.https;
+  if(state.https_url){$('https-link').href=state.https_url+'/';$('public-link').href=state.https_url+'/';}
+  if(state.certificate){text('subject',state.certificate.subject);text('fingerprint',state.certificate.sha256.match(/.{1,2}/g).join(':'));text('expiry','有效期至 '+new Date(state.certificate.expires_at).toLocaleDateString());}
+  renderPlatform();
+ }catch(error){text('badge','暂时不可用');text('status-title','读取访问设置失败');text('message',error.message);show('pending',true);}
+}
+document.querySelectorAll('[data-platform]').forEach(function(button){button.onclick=function(){platform=button.dataset.platform;renderPlatform();};});
+$('refresh').onclick=load;
+$('probe').onclick=async function(){
+ if(!state||!state.https_url)return;this.disabled=true;text('probe-result','正在检查 HTTPS 连接…');
+ var controller=new AbortController(),timer=setTimeout(function(){controller.abort();},8000);
+ try{var response=await fetch(state.https_url+'/api/access/check',{credentials:'omit',cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error();text('probe-result','HTTPS 连接通过，可以打开安全聊天入口。具体功能以对应客户端支持为准。');}
+ catch(error){text('probe-result','HTTPS 连接未通过。请核对系统信任、网关 TLS 配置和端口连通性；安装证书不能修复网关握手错误。');}
+ finally{clearTimeout(timer);this.disabled=false;}
+};
+$('microphone').onclick=async function(){
+ this.disabled=true;var stream=null,audio=null;
+ try{
+  if(!recordingAllowed())throw new Error('当前地址已禁止录音，请使用本机 localhost / 127.0.0.1，或受信任的 HTTPS。');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('此浏览器没有提供麦克风接口，请改用系统浏览器。');
+  if(typeof AudioContext==='undefined'||typeof AudioWorkletNode==='undefined'||!('audioWorklet' in AudioContext.prototype))throw new Error('此浏览器不支持 AudioWorklet，请更新系统浏览器。');
+  audio=new AudioContext();await audio.resume();stream=await navigator.mediaDevices.getUserMedia({audio:true});text('microphone-result','PC 浏览器的麦克风与实时音频能力可用。此检查未调用语音模型；实际通话仍需对应模型与客户端支持。');
+ }catch(error){text('microphone-result',error.name==='NotAllowedError'?'麦克风未获授权，请在浏览器的站点权限中允许后重试。':error.message);}
+ finally{if(stream)stream.getTracks().forEach(function(track){track.stop();});if(audio)await audio.close().catch(function(){});this.disabled=!recordingAllowed();}
+};
+load();
+})();
+</script></body></html>

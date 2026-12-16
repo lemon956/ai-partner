@@ -1,0 +1,69 @@
+name: partner-web-test
+
+services:
+  db:
+    image: ${PARTNER_TEST_DB_IMAGE:-pgvector/pgvector:pg17}
+    environment:
+      POSTGRES_DB: partner_test
+      POSTGRES_USER: partner_test
+      POSTGRES_PASSWORD: ${PARTNER_TEST_DB_PASSWORD:?Run scripts/prepare_web_test_env.py first}
+    ports:
+      - "127.0.0.1:${PARTNER_TEST_DB_PORT:-15432}:5432"
+    volumes:
+      - test-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U partner_test -d partner_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  partner:
+    build:
+      context: ../..
+      args:
+        NODE_IMAGE: ${PARTNER_TEST_NODE_IMAGE:-docker.io/library/node:24-alpine}
+        GO_IMAGE: ${PARTNER_TEST_GO_IMAGE:-docker.io/library/golang:1.26-alpine}
+        RUNTIME_IMAGE: ${PARTNER_TEST_RUNTIME_IMAGE:-scratch}
+        NPM_REGISTRY: ${PARTNER_TEST_NPM_REGISTRY:-https://registry.npmjs.org}
+        GOPROXY: ${PARTNER_TEST_GOPROXY:-https://proxy.golang.org,direct}
+    ports:
+      - "${PARTNER_TEST_BIND_ADDRESS:-127.0.0.1}:${PARTNER_TEST_HTTP_PORT:-18080}:8000"
+    environment:
+      PARTNER_ADDR: 0.0.0.0:8000
+      PARTNER_CONFIG_FILE: /app/config/partner.yaml
+      PARTNER_DATABASE_URL: postgresql://partner_test@db:5432/partner_test?sslmode=disable
+      POSTGRES_PASSWORD: ${PARTNER_TEST_DB_PASSWORD}
+      PARTNER_ACCESS_TOKEN: ${PARTNER_TEST_ACCESS_TOKEN:?Run scripts/prepare_web_test_env.py first}
+      PARTNER_ACCESS_MODE: local_ca
+      PARTNER_PUBLIC_URL: https://${PARTNER_TEST_HTTPS_HOST:-localhost}:${PARTNER_TEST_HTTPS_PORT:-18443}
+      PARTNER_CERTIFICATE_URL: http://https:8080/root.crt
+      PARTNER_BUILTIN_HTTPS_HOST: ${PARTNER_TEST_HTTPS_HOST:-localhost}
+      PARTNER_BUILTIN_HTTPS_PORT: ${PARTNER_TEST_HTTPS_PORT:-18443}
+    volumes:
+      - test-config:/app/config
+    depends_on:
+      db:
+        condition: service_healthy
+
+  https:
+    build:
+      context: ../https
+      args:
+        CADDY_IMAGE: ${PARTNER_TEST_CADDY_IMAGE:-docker.io/library/caddy:2.11.9-alpine}
+    ports:
+      - "${PARTNER_TEST_BIND_ADDRESS:-127.0.0.1}:${PARTNER_TEST_HTTPS_PORT:-18443}:443"
+    environment:
+      PARTNER_HTTPS_HOST: ${PARTNER_TEST_HTTPS_HOST:-localhost}
+      PARTNER_GATEWAY_UPSTREAM: partner:8000
+    volumes:
+      - test-caddy-data:/data
+      - test-caddy-config:/config
+    depends_on:
+      partner:
+        condition: service_started
+
+volumes:
+  test-postgres:
+  test-config:
+  test-caddy-data:
+  test-caddy-config:

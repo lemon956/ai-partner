@@ -1,0 +1,201 @@
+<div id="partner-case-canvas">
+  <style>
+    #partner-case-canvas { display: grid; gap: calc(var(--font-size-base) * .75); color: var(--foreground); }
+    #partner-case-canvas .canvas-title { display: grid; gap: calc(var(--font-size-base) * .5); padding-inline-end: 96px; }
+    #partner-case-canvas .canvas-stage { width: 100%; height: 580px; min-width: 0; touch-action: none; user-select: none; }
+    #partner-case-canvas .canvas-svg { display: block; width: 100%; height: 100%; }
+    #partner-case-canvas .canvas-edge { stroke: var(--border); stroke-width: 1.5; fill: none; pointer-events: none; }
+    #partner-case-canvas .canvas-node { display: flex; align-items: center; gap: 4px; height: 100%; }
+    #partner-case-canvas .canvas-detail { display: grid; gap: calc(var(--font-size-base) * .75); overflow-wrap: anywhere; }
+    #partner-case-canvas .canvas-detail[hidden] { display: none; }
+    #partner-case-canvas .canvas-detail dl { display: grid; gap: calc(var(--font-size-base) * .5); margin: 0; }
+    #partner-case-canvas .canvas-detail dt { font-weight: 500; }
+    #partner-case-canvas .canvas-detail dd { margin: 0; }
+    #partner-case-canvas .canvas-detail ol, #partner-case-canvas .canvas-detail ul { margin-block: 0; padding-inline-start: calc(var(--font-size-base) * 1.5); }
+    @media(max-width: 540px) { #partner-case-canvas .canvas-title { padding-inline-end: 0; } #partner-case-canvas .canvas-stage { height: 480px; } }
+  </style>
+  <div class="canvas-title">
+    <h2>个人陪伴助手 · 测试导图</h2>
+    <p class="text-small" data-counts></p>
+  </div>
+  <div class="viz-controls">
+    <button class="btn" type="button" data-action="zoom-out" aria-label="缩小导图">−</button>
+    <output class="tabular-nums" data-zoom aria-label="缩放比例">100%</output>
+    <button class="btn" type="button" data-action="zoom-in" aria-label="放大导图">＋</button>
+    <button class="btn" type="button" data-action="fit">适应全图</button>
+    <button class="btn" type="button" data-action="expand-all">全部展开</button>
+    <button class="btn" type="button" data-action="collapse-all">全部收起</button>
+  </div>
+  <div class="viz-controls">
+    <label class="form-label">定位用例
+      <input class="form-control" type="search" data-query placeholder="用例编号或关键词" aria-label="定位测试用例">
+    </label>
+    <button class="btn" type="button" data-action="find">定位 / 下一项</button>
+  </div>
+  <p class="text-small">拖动画布移动 · 滚轮或双指缩放 · ＋/− 展开收起 · 点击用例查看详情</p>
+  <p class="text-small">✓ 通过 · × 失败 · ◐ 部分完成 · ! 受阻 · ⏸ 按用户要求延期 · ○ 待执行；◇ 用户豁免（验收接受）；豁免、延期、部分完成和受阻均不计实测通过。可搜索状态或问题编号。</p>
+  <div class="canvas-stage cursor-interaction" data-stage>
+    <svg class="canvas-svg" data-svg role="group" aria-label="可拖动缩放、展开收起的测试思维导图">
+      <g data-world><g data-edges></g><g data-nodes></g></g>
+    </svg>
+  </div>
+  <p class="text-small" data-feedback aria-live="polite"></p>
+  <section class="canvas-detail" data-detail aria-label="选中的用例详情" hidden></section>
+  <script type="application/json" data-case-data><!--__CASE_DATA__--></script>
+  <script>
+  (() => {
+    const root = document.getElementById('partner-case-canvas');
+    const q = s => root.querySelector(s);
+    const data = JSON.parse(q('[data-case-data]').textContent);
+    const labels = { passed: '通过', failed: '失败', partial: '部分完成', blocked: '受阻', deferred: '按用户要求延期', not_run: '待执行', not_applicable: '不适用', waived: '用户豁免（验收接受）' };
+    const marks = { passed: '✓', failed: '×', partial: '◐', blocked: '!', deferred: '⏸', not_run: '○', not_applicable: '—', waived: '◇' };
+    const aliases = {auth:'访问认证',chat:'文字聊天',config:'配置管理',models:'模型与服务',short:'短期记忆',memory:'长期记忆',retrieval:'RAG与衰减',media:'图片与消息语音',voice:'实时通话',tools:'搜索与MCP',reminders:'提醒与通知',calendar:'本地日历',access:'Web与网关',security:'隐私与安全',operations:'部署与恢复',runtime:'运行层检查'};
+    const nodes = new Map(), cases = [], expanded = new Set(['root']);
+    const tree = { id:'root', title:'个人陪伴助手', kind:'root', children:[] };
+    nodes.set('root', tree);
+    for (const m of data.modules) {
+      const module = {id:m.id,title:m.title,short:aliases[m.id]||m.title,kind:'module',parent:'root',children:[]};
+      tree.children.push(module); nodes.set(module.id,module);
+      m.groups.forEach((g,i) => {
+        const group={id:m.id+'-group-'+i,title:g.title,kind:'group',parent:m.id,children:[]};
+        module.children.push(group); nodes.set(group.id,group);
+        for (const c of g.cases) {
+          const leaf={id:c.id,title:c.title,kind:'case',parent:group.id,record:c,children:[]};
+          group.children.push(leaf); nodes.set(leaf.id,leaf); cases.push(c);
+        }
+      });
+    }
+    function total(n) { return n.kind==='case'?1:n.children.reduce((v,c)=>v+total(c),0); }
+    const counts=cases.reduce((a,c)=>(a[c.execution.status]++,a),Object.fromEntries(Object.keys(labels).map(k=>[k,0])));
+    q('[data-counts]').textContent=data.modules.length+' 个模块 · '+cases.length+' 例 · '+Object.keys(counts).filter(k=>counts[k]).map(k=>counts[k]+labels[k]).join(' / ')+' · 通过范围见用例记录';
+    const svg=q('[data-svg]'),world=q('[data-world]');
+    const measure=document.createElement('canvas').getContext('2d');
+    let selected=null,visible=[],links=[],width=736,height=580,query='',matchIndex=-1,lastQuery='';
+    let camera={x:0,y:0,k:1},restored=false;
+    const base=parseFloat(getComputedStyle(root).getPropertyValue('--font-size-base'))||14;
+    const H=base*3.7,GAP=base*1.35,DX=base*3.2;
+    measure.font=getComputedStyle(root).font;
+    function clipped(text,max) { const chars=[...text]; while(chars.length>1&&measure.measureText(chars.join('')).width>max) chars.pop(); return chars.join('')+(chars.length<[...text].length?'…':''); }
+    function metrics(n) {
+      const text=n.kind==='root'?'个人陪伴助手 · '+total(n)+'例':n.kind==='case'?marks[n.record.execution.status]+' '+n.id+' '+n.title:(n.short||n.title)+' · '+total(n)+'例';
+      n.label=clipped(text,base*(n.kind==='case'?20:17));
+      n.w=Math.ceil(measure.measureText(n.label).width+base*3.4+(n.children.length&&n.kind!=='root'?base*3:0));
+    }
+    nodes.forEach(metrics);
+    function restore(snapshot) {
+      const s=snapshot&&snapshot.privateContent;
+      if (!s||s.canvasVersion!==1) return false;
+      expanded.clear(); expanded.add('root'); (s.expanded||[]).forEach(id=>{if(nodes.has(id)&&nodes.get(id).children.length)expanded.add(id);});
+      selected=nodes.has(s.selected)?s.selected:null;
+      query=typeof s.query==='string'?s.query.slice(0,160):'';
+      if(s.camera&&['x','y','k'].every(k=>Number.isFinite(s.camera[k])))camera={x:s.camera.x,y:s.camera.y,k:Math.max(.03,Math.min(3,s.camera.k))};
+      return true;
+    }
+    restored=restore(window.openai&&window.openai.widgetState);
+    q('[data-query]').value=query;
+    function save() {
+      if(window.openai&&window.openai.setWidgetState)window.openai.setWidgetState({modelContent:{selected_case:selected&&nodes.get(selected).kind==='case'?selected:null},privateContent:{canvasVersion:1,expanded:[...expanded],selected,query,camera}}).catch(()=>{});
+    }
+    function children(n) { return expanded.has(n.id)?n.children:[]; }
+    function span(n) { const cs=children(n); n.span=cs.length?Math.max(H,cs.reduce((sum,c)=>sum+span(c),0)+(cs.length-1)*GAP):H; return n.span; }
+    function position(n,parent,side,cy) {
+      n.x=side>0?parent.x+parent.w+DX:parent.x-DX-n.w; n.cy=cy; n.side=side;
+      visible.push(n); links.push({parent,node:n,side});
+      const cs=children(n); let top=cy-(n.span-H)/2;
+      if(cs.length)top=cy-(cs.reduce((sum,c)=>sum+c.span,0)+(cs.length-1)*GAP)/2;
+      for(const c of cs){position(c,n,side,top+c.span/2);top+=c.span+GAP;}
+    }
+    function layout() {
+      tree.x=-tree.w/2; tree.cy=0;visible=[tree];links=[];
+      [-1,1].forEach(side=>{
+        const branches=tree.children.filter((_,i)=>side<0?i<8:i>=8);
+        branches.forEach(span);let top=-(branches.reduce((sum,n)=>sum+n.span,0)+(branches.length-1)*GAP)/2;
+        for(const n of branches){position(n,tree,side,top+n.span/2);top+=n.span+GAP;}
+      });
+    }
+    function el(tag,text,cls) {const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+    function svgEl(tag,attrs) {const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[k,v]of Object.entries(attrs||{}))n.setAttribute(k,String(v));return n;}
+    function transform() {world.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.k})`);q('[data-zoom]').textContent=Math.round(camera.k*100)+'%';}
+    function bounds(list) {return {x:Math.min(...list.map(n=>n.x)),y:Math.min(...list.map(n=>n.cy-H/2)),right:Math.max(...list.map(n=>n.x+n.w)),bottom:Math.max(...list.map(n=>n.cy+H/2))};}
+    function fit(list=visible,min=.03) {
+      const b=bounds(list),k=Math.max(min,Math.min(1.2,(width-36)/(b.right-b.x),(height-36)/(b.bottom-b.y)));
+      camera={k,x:width/2-(b.x+b.right)*k/2,y:height/2-(b.y+b.bottom)*k/2};transform();
+    }
+    function focus(id) {
+      const n=nodes.get(id); if(!n)return;
+      const list=visible.filter(v=>v.id===id||v.parent===id);
+      fit(list.length?list:[n],.8);
+    }
+    function details() {
+      const panel=q('[data-detail]');panel.replaceChildren();panel.hidden=!selected;
+      if(!selected)return;
+      const n=nodes.get(selected);panel.append(el('hr'),el('h3',n.kind==='case'?n.id+' · '+n.title:n.title));
+      if(n.kind!=='case'){panel.append(el('p',total(n)+' 条用例；点击分支的＋/−可展开或收起。'));return;}
+      const c=n.record,dl=el('dl');
+      function field(name,value,ordered) {dl.append(el('dt',name));const dd=el('dd');if(Array.isArray(value)){const ul=el(ordered?'ol':'ul');value.forEach(v=>ul.append(el('li',v)));dd.append(ul);}else dd.textContent=value;dl.append(dd);}
+      field('优先级 / 执行状态',c.priority+' · '+labels[c.execution.status]);field('测试环境',c.environment);field('前置条件',c.preconditions,true);field('测试数据',c.data);field('操作步骤',c.steps,true);field('预期结果',c.expected,true);field('实际结果',c.execution.actual);field('结果范围',c.execution.scope);
+      if(c.execution.at)field('结果登记时间',c.execution.at);
+      field('证据要求',c.evidence_required);if(c.execution.evidence.length)field('已有证据',c.execution.evidence);
+      if(c.historical_references.length)field('历史参考（不代表本例完整通过）',c.historical_references);
+      field('清理与恢复',c.cleanup);panel.append(dl);
+    }
+    function select(id,open=true) {
+      selected=id;const n=nodes.get(id);
+      if(open&&n.children.length)expanded.add(id);
+      draw();focus(id);save();
+      q('[data-feedback]').textContent=n.kind==='case'?'已选择 '+id+'，详情在导图下方。':'已定位 '+n.title+'，'+total(n)+' 条用例。';
+    }
+    function toggle(id) {
+      const n=nodes.get(id);selected=id;
+      if(expanded.has(id)){expanded.delete(id);if(selected&& !visible.some(v=>v.id===selected))selected=id;}else expanded.add(id);
+      draw();focus(id);save();q('[data-feedback]').textContent=(expanded.has(id)?'已展开 ':'已收起 ')+n.title;
+    }
+    function draw() {
+      layout();const edgeLayer=q('[data-edges]'),nodeLayer=q('[data-nodes]');edgeLayer.replaceChildren();nodeLayer.replaceChildren();
+      for(const{parent:p,node:n,side}of links){const sx=side>0?p.x+p.w:p.x,ex=side>0?n.x:n.x+n.w,m=(sx+ex)/2;edgeLayer.append(svgEl('path',{class:'canvas-edge',d:`M ${sx} ${p.cy} C ${m} ${p.cy}, ${m} ${n.cy}, ${ex} ${n.cy}`}));}
+      for(const n of visible){
+        const box=svgEl('foreignObject',{x:n.x,y:n.cy-H/2,width:n.w,height:H,'data-node-id':n.id});
+        const row=el('div',undefined,'canvas-node');
+        const b=el('button',n.label,'btn'+(n.id===selected||n.kind==='root'?' btn-primary':''));b.type='button';b.dataset.selectNode=n.id;b.setAttribute('aria-label','选择 '+(n.kind==='case'?n.id+' ':'')+n.title);b.setAttribute('data-tooltip',(n.kind==='case'?n.id+' ':'')+n.title+' · '+total(n)+'例');
+        if(n.kind==='case'){b.setAttribute('aria-pressed',String(selected===n.id));b.setAttribute('aria-label','选择 '+n.id+' '+n.title+' · '+labels[n.record.execution.status]);}
+        b.addEventListener('click',()=>select(n.id));row.append(b);
+        if(n.children.length&&n.kind!=='root'){const t=el('button',expanded.has(n.id)?'−':'＋','btn');t.type='button';t.dataset.toggleNode=n.id;t.setAttribute('aria-label',(expanded.has(n.id)?'收起 ':'展开 ')+n.title);t.setAttribute('aria-expanded',String(expanded.has(n.id)));t.onclick=()=>toggle(n.id);row.append(t);}
+        box.append(row);nodeLayer.append(box);
+      }
+      transform();details();
+    }
+    function zoom(factor,x=width/2,y=height/2) {const k=Math.min(3,Math.max(.03,camera.k*factor)),ratio=k/camera.k;camera={k,x:x-(x-camera.x)*ratio,y:y-(y-camera.y)*ratio};transform();}
+    q('[data-action="zoom-in"]').onclick=()=>{zoom(1.2);save();};
+    q('[data-action="zoom-out"]').onclick=()=>{zoom(1/1.2);save();};
+    q('[data-action="fit"]').onclick=()=>{fit();save();};
+    q('[data-action="expand-all"]').onclick=()=>{nodes.forEach(n=>{if(n.children.length)expanded.add(n.id);});draw();fit();save();q('[data-feedback]').textContent='已展开全部 '+cases.length+' 条用例，可放大或搜索定位。';};
+    q('[data-action="collapse-all"]').onclick=()=>{expanded.clear();expanded.add('root');selected=null;draw();fit(visible,.8);save();q('[data-feedback]').textContent='已收起为模块总览。';};
+    function find() {
+      query=q('[data-query]').value.trim().slice(0,160);
+      if(!query){q('[data-feedback]').textContent='输入用例编号或关键词后定位。';return;}
+      const term=query.toLocaleLowerCase(),matches=cases.filter(c=>[c.id,c.title,c.data,labels[c.execution.status],c.execution.actual,...c.steps,...c.expected].join(' ').toLocaleLowerCase().includes(term));
+      if(!matches.length){q('[data-feedback]').textContent='未找到匹配用例。';return;}
+      matchIndex=query===lastQuery?(matchIndex+1)%matches.length:0;lastQuery=query;const c=matches[matchIndex];
+      let n=nodes.get(c.id);while(n.parent){expanded.add(n.parent);n=nodes.get(n.parent);}selected=c.id;draw();focus(c.id);save();
+      q('[data-feedback]').textContent='匹配 '+(matchIndex+1)+' / '+matches.length+'：'+c.id+' '+c.title;
+    }
+    q('[data-action="find"]').onclick=find;q('[data-query]').addEventListener('keydown',e=>{if(e.key==='Enter')find();});
+    svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top);},{passive:false});
+    svg.addEventListener('wheel',()=>{clearTimeout(svg._saveTimer);svg._saveTimer=setTimeout(save,250);});
+    const pointers=new Map();
+    function point(e){const r=svg.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+    svg.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;pointers.set(e.pointerId,point(e));svg.setPointerCapture(e.pointerId);e.preventDefault();});
+    svg.addEventListener('pointermove',e=>{
+      if(!pointers.has(e.pointerId))return;
+      const before=[...pointers.values()];pointers.set(e.pointerId,point(e));const after=[...pointers.values()];
+      if(after.length===1){camera.x+=after[0].x-before[0].x;camera.y+=after[0].y-before[0].y;transform();}
+      else if(after.length===2){const mid=p=>({x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2}),dist=p=>Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);const a=mid(before),b=mid(after);if(dist(before)>1)zoom(dist(after)/dist(before),a.x,a.y);camera.x+=b.x-a.x;camera.y+=b.y-a.y;transform();}
+    });
+    ['pointerup','pointercancel','lostpointercapture'].forEach(type=>svg.addEventListener(type,e=>{if(pointers.delete(e.pointerId))save();}));
+    svg.addEventListener('keydown',e=>{const moves={ArrowLeft:[32,0],ArrowRight:[-32,0],ArrowUp:[0,32],ArrowDown:[0,-32]};if(moves[e.key]){e.preventDefault();camera.x+=moves[e.key][0];camera.y+=moves[e.key][1];transform();save();}});
+    new ResizeObserver(()=>{const oldW=width,oldH=height,r=svg.getBoundingClientRect();width=r.width;height=r.height;svg.setAttribute('viewBox',`0 0 ${width} ${height}`);if(!restored){fit(visible,.8);restored=true;}else{camera.x+=(width-oldW)/2;camera.y+=(height-oldH)/2;transform();}}).observe(svg);
+    window.addEventListener('openai:set_globals',e=>{const s=e.detail&&e.detail.globals&&e.detail.globals.widgetState;if(s&&restore(s)){q('[data-query]').value=query;draw();}});
+    draw();q('[data-feedback]').textContent='当前为模块总览，点击模块或＋展开分支。';
+  })();
+  </script>
+</div>

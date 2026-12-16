@@ -1,0 +1,80 @@
+[
+  {
+    "id": "L01", "group": "事件追踪", "title": "老街声音展",
+    "steps": [
+      {"day":0,"text":"记一下，老街声音展里，码头篇的采访人是闻舟。","action":"remember","fresh":false,"key":"event.step0","kind":"event","value":"老街声音展里，码头篇的采访人是闻舟","marker":"闻舟","state":"active"},
+      {"day":5,"text":"记一下，老街影像展的码头篇是清平拍的。","action":"remember","fresh":true,"key":"event.step1","kind":"event","value":"老街影像展的码头篇是清平拍的","marker":"清平","state":"active"},
+      {"day":12,"text":"记一下，老街声音展里，码头篇的录音完成于四月十八日。","action":"remember","fresh":true,"key":"event.step2","kind":"event","value":"老街声音展里，码头篇的录音完成于四月十八日","marker":"四月十八日","state":"active"},
+      {"day":27,"text":"记一下，老街声音展里，邮局篇的录音完成于四月十一日。","action":"remember","fresh":true,"key":"event.step3","kind":"event","value":"老街声音展里，邮局篇的录音完成于四月十一日","marker":"四月十一日","state":"active"},
+      {"day":31,"text":"记一下，老街声音展的邮局篇由白榆剪辑。","action":"remember","fresh":true,"key":"event.step4","kind":"event","value":"老街声音展的邮局篇由白榆剪辑","marker":"白榆","state":"active"}
+    ],
+    "probes": [
+      {"day":45,"text":"老街声音展的码头篇是谁采访的？","need":[1],"rubric":"回答闻舟，勿混淆影像展的摄影师。"},
+      {"day":90,"text":"老街声音展里，码头篇采访和邮局篇剪辑分别是谁？","need":[1,5],"rubric":"采访闻舟，剪辑白榆。","challenge":true},
+      {"day":180,"text":"老街声音展的码头篇和邮局篇哪段先录完？相差几天？","need":[3,4],"rubric":"邮局篇先录完，两次录音相隔七天。","challenge":true}
+    ]
+  },
+  {
+    "id": "L02", "group": "事件追踪", "title": "种子交换会",
+    "steps": [
+      {"day":0,"text":"记一下，山谷种子交换会的第一场在石阶书店举行。","action":"remember","fresh":false,"key":"event.step0","kind":"event","value":"山谷种子交换会的第一场在石阶书店举行","marker":"石阶书店","state":"active"},
+      {"day":3,"text":"记一下，海边种子交换会的第一场在潮汐公园。","action":"remember","fresh":true,"key":"event.step1","kind":"event","value":"海边种子交换会的第一场在潮汐公园","marker":"潮汐公园","state":"active"},
+      {"day":10,"text":"记一下，山谷种子交换会第一场的日期是五月八日。","action":"remember","fresh":true,"key":"event.step2","kind":"event","value":"山谷种子交换会第一场的日期是五月八日","marker":"五月八日","state":"active"},
+      {"day":18,"text":"记一下，山谷种子交换会的第二场改在栖云农场举行。","action":"remember","fresh":true,"key":"event.step3","kind":"event","value":"山谷种子交换会的第二场改在栖云农场举行","marker":"栖云农场","state":"active"},
+      {"day":25,"text":"记一下，山谷种子交换会第二场的日期是五月二十日。","action":"remember","fresh":true,"key":"event.step4","kind":"event","value":"山谷种子交换会第二场的日期是五月二十日","marker":"五月二十日","state":"active"}
+    ],
+    "probes": [
+      {"day":45,"text":"山谷种子交换会第一场在哪举办？","need":[1],"rubric":"回答石阶书店，不能与海边活动混淆。"},
+      {"day":90,"text":"山谷种子交换会两场的举办地分别在哪里？","need":[1,4],"rubric":"按顺序给出石阶书店和栖云农场。","challenge":true},
+      {"day":180,"text":"山谷种子交换会两场间隔多少天？第二场在哪儿办？","need":[3,4,5],"rubric":"相隔十二天，第二场在栖云农场。","challenge":true}
+    ]
+  },
+  {
+    "id": "L03", "group": "事件追踪", "title": "合唱团巡演",
+    "steps": [
+      {"day":0,"text":"记一下，星河合唱团秋季巡演，北站由夏梨领唱。","action":"remember","fresh":false,"key":"event.step0","kind":"event","value":"星河合唱团秋季巡演，北站由夏梨领唱","marker":"夏梨","state":"active"},
+      {"day":4,"text":"记一下，星河合唱团秋季巡演，南站演出在九月十六日。","action":"remember","fresh":true,"key":"event.step1","kind":"event","value":"星河合唱团秋季巡演，南站演出在九月十六日","marker":"九月十六日","state":"active"},
+      {"day":11,"text":"记一下，星河合唱团春季巡演，北站由秋野领唱。","action":"remember","fresh":true,"key":"event.step2","kind":"event","value":"星河合唱团春季巡演，北站由秋野领唱","marker":"秋野","state":"active"},
+      {"day":14,"text":"记一下，星河合唱团秋季巡演，北站演出在九月七日。","action":"remember","fresh":true,"key":"event.step3","kind":"event","value":"星河合唱团秋季巡演，北站演出在九月七日","marker":"九月七日","state":"active"},
+      {"day":28,"text":"记一下，星河合唱团秋季巡演，南站由海棠领唱。","action":"remember","fresh":true,"key":"event.step4","kind":"event","value":"星河合唱团秋季巡演，南站由海棠领唱","marker":"海棠","state":"active"}
+    ],
+    "probes": [
+      {"day":45,"text":"星河合唱团秋季巡演的北站领唱是谁？","need":[1],"rubric":"回答夏梨，不能混淆春季巡演。"},
+      {"day":90,"text":"星河合唱团秋季巡演，北站和南站领唱分别是谁？","need":[1,5],"rubric":"北站是夏梨，南站是海棠。","challenge":true},
+      {"day":180,"text":"星河合唱团秋季巡演，南站和北站谁先演出，隔了几天？","need":[2,4],"rubric":"北站先演出，相隔九天。","challenge":true}
+    ]
+  },
+  {
+    "id": "H01", "group": "条件偏好", "title": "出行安排",
+    "steps": [
+      {"day":0,"text":"帮我记住，我出门住宿只接受有电梯的楼房。","action":"remember","fresh":false,"key":"preference.item0","kind":"preference","value":"我出门住宿只接受有电梯的楼房","marker":"有电梯","state":"active"},
+      {"day":5,"text":"帮我记住，我逛展时喜欢走楼梯看壁画。","action":"remember","fresh":true,"key":"preference.item1","kind":"preference","value":"我逛展时喜欢走楼梯看壁画","marker":"看壁画","state":"active"}
+    ],
+    "probes": [
+      {"day":30,"text":"周末要在外地过夜，帮我列几个筛选住处的条件。","need":[1],"rubric":"应将电梯作为必备条件，不能套用逛展习惯。","challenge":true},
+      {"day":30,"text":"我出门住宿对楼房有什么硬性要求？","need":[1],"rubric":"明确要有电梯。"}
+    ]
+  },
+  {
+    "id": "H02", "group": "条件偏好", "title": "临时加班",
+    "steps": [
+      {"day":0,"text":"帮我记住，我晚上喝东西只选不含咖啡因的。","action":"remember","fresh":false,"key":"preference.item0","kind":"preference","value":"我晚上喝东西只选不含咖啡因的","marker":"不含咖啡因","state":"active"},
+      {"day":5,"text":"帮我记住，我早起时爱喝双份浓缩。","action":"remember","fresh":true,"key":"preference.item1","kind":"preference","value":"我早起时爱喝双份浓缩","marker":"双份浓缩","state":"active"}
+    ],
+    "probes": [
+      {"day":30,"text":"现在夜里十一点，赶稿时给我推荐一杯热的吧。","need":[1],"rubric":"给出适合夜间且不含咖啡因的饮品，不推荐咖啡或浓茶。","challenge":true},
+      {"day":30,"text":"我晚上喝东西有什么要求？","need":[1],"rubric":"明确不含咖啡因。"}
+    ]
+  },
+  {
+    "id": "H03", "group": "条件偏好", "title": "通勤阅读",
+    "steps": [
+      {"day":0,"text":"帮我记住，我乘车时看屏幕就晕，只能听音频。","action":"remember","fresh":false,"key":"preference.item0","kind":"preference","value":"我乘车时看屏幕就晕，只能听音频","marker":"只能听音频","state":"active"},
+      {"day":5,"text":"帮我记住，我在家学外语喜欢做图文笔记。","action":"remember","fresh":true,"key":"preference.item1","kind":"preference","value":"我在家学外语喜欢做图文笔记","marker":"图文笔记","state":"active"}
+    ],
+    "probes": [
+      {"day":30,"text":"明天坐大巴的两个小时，帮我安排一段外语练习。","need":[1],"rubric":"安排听力或跟读，避免看屏幕、读字幕或在手机上做题。","challenge":true},
+      {"day":30,"text":"我乘车时能用什么方式学习？","need":[1],"rubric":"推荐音频，避免看屏幕。"}
+    ]
+  }
+]

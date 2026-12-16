@@ -1,0 +1,10 @@
+{
+  "inbounds": [
+    {
+      "type": "mixed",
+      "tag": "partner-docker-proxy",
+      "listen": "127.0.0.1",
+      "listen_port": 18763
+    }
+  ]
+}

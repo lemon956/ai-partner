@@ -1,0 +1,26 @@
+{
+	admin :2019 {
+		origins http://gateway:2019
+		enforce_origin
+	}
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+# The first start exposes an HTTP gateway. The admin page publishes subsequent
+# configuration through the isolated control network; --resume restores it.
+http://:80 {
+	reverse_proxy partner:8000 {
+		flush_interval -1
+	}
+}
+
+http://:8080 {
+	handle /root.crt {
+		root * /data/caddy/pki/authorities/local
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}

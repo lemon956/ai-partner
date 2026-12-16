@@ -1,0 +1,8 @@
+# Standalone Caddy outside Compose. Replace this example domain with your own.
+# DNS must point to this gateway; public ACME needs the required challenge ports.
+# The application remains at 127.0.0.1:8000 on the same host.
+partner.example.com {
+	reverse_proxy 127.0.0.1:8000 {
+		flush_interval -1
+	}
+}

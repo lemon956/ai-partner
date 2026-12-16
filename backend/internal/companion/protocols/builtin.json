@@ -1,0 +1,1603 @@
+[
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.generation.temperature",
+        "label": "温度（留空继承模型默认）",
+        "type": "number",
+        "max": 2,
+        "step": 0.1,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.max_output_tokens",
+        "label": "输出上限（留空继承默认）",
+        "type": "number",
+        "min": 64,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.context_window",
+        "label": "上下文上限（留空继承默认）",
+        "type": "number",
+        "min": 1024,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      }
+    ],
+    "id": "anthropic.messages",
+    "name": "文字对话与图片理解 · Messages",
+    "version": 1,
+    "capabilities": [
+      "chat",
+      "vision"
+    ],
+    "invocations": [
+      "request_response",
+      "server_stream"
+    ],
+    "transport": "http",
+    "framing": "json / content block sse",
+    "paths": {
+      "chat": "/v1/messages"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "anthropic.messages",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.transcription.language",
+        "label": "识别语言",
+        "type": "text",
+        "capabilities": [
+          "stt",
+          "stt_stream"
+        ]
+      }
+    ],
+    "id": "azure.short_asr",
+    "name": "录音转文字 · 同步响应 · Azure",
+    "version": 1,
+    "capabilities": [
+      "stt"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "binary wav / json",
+    "paths": {
+      "stt": "/speech/recognition/conversation/cognitiveservices/v1"
+    },
+    "model_field": "model_id",
+    "input_sources": [
+      "upload"
+    ],
+    "description": "",
+    "driver": "azure.short_asr",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.speech.voice_id",
+        "label": "音色 ID",
+        "type": "text",
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ],
+        "required": true
+      },
+      {
+        "path": "parameters.speech.language",
+        "label": "合成语言",
+        "type": "text",
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ]
+      },
+      {
+        "path": "parameters.speech.format",
+        "label": "音频格式",
+        "type": "select",
+        "options": [
+          "mp3",
+          "wav"
+        ],
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ]
+      }
+    ],
+    "id": "azure.ssml",
+    "name": "文字转语音 · 完整响应 · SSML",
+    "version": 1,
+    "capabilities": [
+      "tts"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "ssml / audio",
+    "paths": {
+      "tts": "/cognitiveservices/v1"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "azure.ssml",
+    "defaults": {}
+  },
+  {
+    "id": "bedrock.converse",
+    "name": "文字对话与图片理解 · Bedrock Converse",
+    "version": 1,
+    "driver": "bedrock.converse",
+    "capabilities": [
+      "chat",
+      "vision"
+    ],
+    "invocations": [
+      "request_response",
+      "server_stream"
+    ],
+    "transport": "http",
+    "framing": "json / aws eventstream",
+    "model_field": "model_id",
+    "paths": {
+      "chat": "/model/{{model_id}}/converse",
+      "stream": "/model/{{model_id}}/converse-stream"
+    },
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "parameters.generation.temperature",
+        "label": "温度",
+        "type": "number",
+        "min": 0,
+        "max": 1,
+        "step": 0.1
+      },
+      {
+        "path": "parameters.generation.max_output_tokens",
+        "label": "最大输出 token",
+        "type": "number",
+        "min": 1
+      }
+    ],
+    "description": "原生 Converse JSON 与 ConverseStream 二进制 EventStream，支持文字/图片输入和文字输出。连接可显式选择 SigV4 或服务支持的 Bearer 方式；SDK 校验帧 CRC，结束前断流不算成功。原生工具调用需要独立的工具契约，尚未提供。",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.rerank.strategy",
+        "label": "重排策略",
+        "type": "select",
+        "capabilities": [
+          "rerank"
+        ],
+        "options": [
+          "native"
+        ]
+      }
+    ],
+    "id": "cohere.rerank",
+    "name": "相关性重排 · Cohere 兼容",
+    "version": 1,
+    "capabilities": [
+      "rerank"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "json",
+    "paths": {
+      "rerank": "/rerank"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "cohere.rerank",
+    "defaults": {}
+  },
+  {
+    "id": "dashscope.asr.task",
+    "name": "录音与实时转文字 · 语音任务 WebSocket",
+    "version": 1,
+    "driver": "dashscope.asr.task",
+    "capabilities": [
+      "stt",
+      "stt_stream"
+    ],
+    "invocations": [
+      "request_response",
+      "duplex_stream"
+    ],
+    "capability_invocations": {
+      "stt": [
+        "request_response"
+      ],
+      "stt_stream": [
+        "duplex_stream"
+      ]
+    },
+    "transport": "websocket",
+    "framing": "json task events + binary audio",
+    "model_field": "model_id",
+    "input_sources": [
+      "upload",
+      "stream"
+    ],
+    "paths": {
+      "stt": "/api-ws/v1/inference",
+      "stt_stream": "/api-ws/v1/inference"
+    },
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "media.sample_rate",
+        "label": "服务采样率",
+        "type": "number",
+        "min": 8000
+      },
+      {
+        "path": "parameters.extra.provider_parameters",
+        "label": "服务方 parameters 扩展",
+        "type": "json"
+      }
+    ],
+    "description": "run-task 确认后发送二进制音频，按分句返回临时/最终文字；完整录音另发送 finish-task 并等待 task-finished。适用于采用此任务协议的 Paraformer/Fun-ASR 服务，模型与参数按账户配置。",
+    "defaults": {
+      "media": {
+        "container": "pcm",
+        "sample_rate": 16000,
+        "channels": 1
+      },
+      "parameters": {
+        "extra": {
+          "chunk_bytes": 6400,
+          "packet_interval_ms": 200
+        }
+      }
+    }
+  },
+  {
+    "id": "dashscope.tts.task",
+    "name": "文字转语音 · 增量文本任务 WebSocket",
+    "version": 1,
+    "driver": "dashscope.tts.task",
+    "capabilities": [
+      "tts",
+      "tts_stream"
+    ],
+    "invocations": [
+      "server_stream",
+      "duplex_stream"
+    ],
+    "capability_invocations": {
+      "tts": [
+        "server_stream"
+      ],
+      "tts_stream": [
+        "duplex_stream"
+      ]
+    },
+    "transport": "websocket",
+    "framing": "json task events + binary audio",
+    "model_field": "model_id",
+    "paths": {
+      "tts": "/api-ws/v1/inference",
+      "tts_stream": "/api-ws/v1/inference"
+    },
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "parameters.speech.voice_id",
+        "label": "音色 ID",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "parameters.speech.format",
+        "label": "单条朗读格式",
+        "type": "select",
+        "options": [
+          "mp3",
+          "wav",
+          "pcm"
+        ],
+        "capabilities": [
+          "tts"
+        ]
+      },
+      {
+        "path": "media.sample_rate",
+        "label": "服务采样率",
+        "type": "number",
+        "min": 8000
+      },
+      {
+        "path": "parameters.extra.provider_parameters",
+        "label": "服务方 parameters 扩展",
+        "type": "json"
+      }
+    ],
+    "description": "run-task 确认后可增量 continue-task 输入文字，音频通过二进制帧返回；输入结束必须 finish-task 并等待 task-finished。实时输出归一化为 24kHz 单声道 PCM16，独立于文件朗读配置。",
+    "defaults": {
+      "media": {
+        "encoding": "pcm_s16le",
+        "sample_rate": 24000,
+        "channels": 1
+      },
+      "parameters": {
+        "speech": {
+          "format": "mp3"
+        }
+      }
+    }
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.speech.voice_id",
+        "label": "音色 ID",
+        "type": "text",
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ],
+        "required": true
+      },
+      {
+        "path": "parameters.speech.language",
+        "label": "合成语言",
+        "type": "text",
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ]
+      },
+      {
+        "path": "parameters.speech.format",
+        "label": "音频格式",
+        "type": "select",
+        "options": [
+          "mp3",
+          "wav"
+        ],
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ]
+      }
+    ],
+    "id": "elevenlabs.tts",
+    "name": "文字转语音 · 完整响应 · ElevenLabs",
+    "version": 1,
+    "capabilities": [
+      "tts"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "json / audio",
+    "paths": {
+      "tts": "/text-to-speech"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "elevenlabs.tts",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.generation.temperature",
+        "label": "温度（留空继承模型默认）",
+        "type": "number",
+        "max": 2,
+        "step": 0.1,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.max_output_tokens",
+        "label": "输出上限（留空继承默认）",
+        "type": "number",
+        "min": 64,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.context_window",
+        "label": "上下文上限（留空继承默认）",
+        "type": "number",
+        "min": 1024,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.structured_output",
+        "label": "结构化输出",
+        "type": "select",
+        "options": [
+          "",
+          "json_object"
+        ],
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      }
+    ],
+    "id": "gemini.generate_content",
+    "name": "文字对话与图片理解 · generateContent",
+    "version": 1,
+    "capabilities": [
+      "chat",
+      "vision"
+    ],
+    "invocations": [
+      "request_response",
+      "server_stream"
+    ],
+    "transport": "http",
+    "framing": "json / sse",
+    "paths": {
+      "chat": "/v1beta/models"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "gemini.generate_content",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.generation.temperature",
+        "label": "温度（留空继承模型默认）",
+        "type": "number",
+        "max": 2,
+        "step": 0.1,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.max_output_tokens",
+        "label": "输出上限（留空继承默认）",
+        "type": "number",
+        "min": 64,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.context_window",
+        "label": "上下文上限（留空继承默认）",
+        "type": "number",
+        "min": 1024,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.structured_output",
+        "label": "结构化输出",
+        "type": "select",
+        "options": [
+          "",
+          "json_object"
+        ],
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      }
+    ],
+    "id": "ollama.chat",
+    "name": "文字对话与图片理解 · Ollama",
+    "version": 1,
+    "capabilities": [
+      "chat",
+      "vision"
+    ],
+    "invocations": [
+      "request_response",
+      "server_stream"
+    ],
+    "transport": "http",
+    "framing": "json / ndjson",
+    "paths": {
+      "chat": "/api/chat"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "ollama.chat",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.generation.temperature",
+        "label": "温度（留空继承模型默认）",
+        "type": "number",
+        "max": 2,
+        "step": 0.1,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.max_output_tokens",
+        "label": "输出上限（留空继承默认）",
+        "type": "number",
+        "min": 64,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.context_window",
+        "label": "上下文上限（留空继承默认）",
+        "type": "number",
+        "min": 1024,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.thinking",
+        "label": "思考模式",
+        "type": "select",
+        "options": [
+          "",
+          "disabled",
+          "enabled"
+        ],
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.structured_output",
+        "label": "结构化输出",
+        "type": "select",
+        "options": [
+          "",
+          "json_object"
+        ],
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.rerank.strategy",
+        "label": "重排策略",
+        "type": "select",
+        "capabilities": [
+          "rerank"
+        ],
+        "options": [
+          "llm_scoring"
+        ]
+      }
+    ],
+    "id": "openai.chat_completions",
+    "name": "文字对话、图片理解/输出与重排 · Chat Completions",
+    "version": 1,
+    "capabilities": [
+      "chat",
+      "vision",
+      "image",
+      "rerank"
+    ],
+    "invocations": [
+      "request_response",
+      "server_stream"
+    ],
+    "capability_invocations": {
+      "image": [
+        "server_stream"
+      ]
+    },
+    "transport": "http",
+    "framing": "json / sse",
+    "paths": {
+      "chat": "/chat/completions"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "openai.chat_completions",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.embedding.dimensions",
+        "label": "向量维度（0 使用服务默认）",
+        "type": "number",
+        "max": 65536,
+        "capabilities": [
+          "embedding"
+        ]
+      },
+      {
+        "path": "parameters.embedding.index_version",
+        "label": "向量索引版本",
+        "type": "text",
+        "capabilities": [
+          "embedding"
+        ]
+      }
+    ],
+    "id": "openai.embeddings",
+    "name": "文本向量化 · OpenAI 兼容",
+    "version": 1,
+    "capabilities": [
+      "embedding"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "json",
+    "paths": {
+      "embedding": "/embeddings"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "openai.embeddings",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.image.size",
+        "label": "图片尺寸",
+        "type": "text",
+        "capabilities": [
+          "image"
+        ]
+      }
+    ],
+    "id": "openai.images",
+    "name": "图片生成与编辑 · OpenAI 兼容",
+    "version": 1,
+    "capabilities": [
+      "image"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "json / multipart",
+    "paths": {
+      "image": "/images/generations",
+      "image_edit": "/images/edits"
+    },
+    "model_field": "model_id",
+    "input_sources": [
+      "inline",
+      "upload"
+    ],
+    "description": "",
+    "driver": "openai.images",
+    "defaults": {}
+  },
+  {
+    "id": "openai.realtime.transcription",
+    "name": "实时语音转文字 · Realtime transcription",
+    "version": 1,
+    "driver": "openai.realtime.transcription",
+    "capabilities": [
+      "stt_stream"
+    ],
+    "invocations": [
+      "duplex_stream"
+    ],
+    "transport": "websocket",
+    "framing": "json events + base64 pcm",
+    "model_field": "model_id",
+    "input_sources": [
+      "stream"
+    ],
+    "paths": {
+      "stt_stream": "/v1/realtime"
+    },
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text",
+        "required": true
+      },
+      {
+        "path": "parameters.extra.local_commit",
+        "label": "本地停顿检测后提交音频",
+        "type": "boolean"
+      },
+      {
+        "path": "parameters.extra.provider_transcription",
+        "label": "服务方 transcription 扩展",
+        "type": "json"
+      },
+      {
+        "path": "media.sample_rate",
+        "label": "服务采样率",
+        "type": "number",
+        "min": 24000,
+        "max": 24000
+      }
+    ],
+    "description": "独立 Realtime 转写会话：确认 session.updated，发送音频追加事件并区分增量与定稿。默认按本地停顿提交，适配不提供服务端 VAD 的转写模型；可配置关闭本地提交并声明 turn_detection。不是原生音频对话或 WebRTC 实现。",
+    "wire": {
+      "query": {
+        "intent": "transcription"
+      }
+    },
+    "defaults": {
+      "media": {
+        "input_source": "stream",
+        "encoding": "pcm_s16le",
+        "sample_rate": 24000,
+        "channels": 1
+      },
+      "parameters": {
+        "transcription": {},
+        "extra": {
+          "local_commit": true
+        }
+      },
+      "execution": {
+        "timeout_seconds": 1800
+      }
+    }
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.generation.temperature",
+        "label": "温度（留空继承模型默认）",
+        "type": "number",
+        "max": 2,
+        "step": 0.1,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.max_output_tokens",
+        "label": "输出上限（留空继承默认）",
+        "type": "number",
+        "min": 64,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.context_window",
+        "label": "上下文上限（留空继承默认）",
+        "type": "number",
+        "min": 1024,
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      },
+      {
+        "path": "parameters.generation.structured_output",
+        "label": "结构化输出",
+        "type": "select",
+        "options": [
+          "",
+          "json_object"
+        ],
+        "capabilities": [
+          "chat",
+          "vision"
+        ]
+      }
+    ],
+    "id": "openai.responses",
+    "name": "文字对话与图片理解 · Responses",
+    "version": 1,
+    "capabilities": [
+      "chat",
+      "vision"
+    ],
+    "invocations": [
+      "request_response",
+      "server_stream"
+    ],
+    "transport": "http",
+    "framing": "json / typed sse",
+    "paths": {
+      "chat": "/responses"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "openai.responses",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.speech.voice_id",
+        "label": "音色 ID",
+        "type": "text",
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ],
+        "required": true
+      },
+      {
+        "path": "parameters.speech.format",
+        "label": "音频格式",
+        "type": "select",
+        "options": [
+          "mp3",
+          "wav"
+        ],
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ]
+      }
+    ],
+    "id": "openai.speech",
+    "name": "文字转语音 · 完整响应 · OpenAI 兼容",
+    "version": 1,
+    "capabilities": [
+      "tts"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "json / audio",
+    "paths": {
+      "tts": "/audio/speech"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "openai.speech",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.transcription.language",
+        "label": "识别语言",
+        "type": "text",
+        "capabilities": [
+          "stt",
+          "stt_stream"
+        ]
+      }
+    ],
+    "id": "openai.transcription",
+    "name": "录音转文字 · 同步响应 · OpenAI 兼容",
+    "version": 1,
+    "capabilities": [
+      "stt"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "multipart / json",
+    "paths": {
+      "stt": "/audio/transcriptions"
+    },
+    "model_field": "model_id",
+    "input_sources": [
+      "upload"
+    ],
+    "description": "",
+    "driver": "openai.transcription",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.image.size",
+        "label": "图片尺寸",
+        "type": "text",
+        "capabilities": [
+          "image"
+        ]
+      }
+    ],
+    "id": "siliconflow.images",
+    "name": "图片生成与编辑 · 硅基流动",
+    "version": 1,
+    "capabilities": [
+      "image"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "json",
+    "paths": {
+      "image": "/images/generations",
+      "image_edit": "/images/generations"
+    },
+    "model_field": "model_id",
+    "input_sources": [
+      "inline"
+    ],
+    "description": "",
+    "driver": "siliconflow.images",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      }
+    ],
+    "id": "siliconflow.transcription",
+    "name": "录音转文字 · 同步响应 · 硅基流动",
+    "version": 1,
+    "capabilities": [
+      "stt"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "multipart / json",
+    "paths": {
+      "stt": "/audio/transcriptions"
+    },
+    "model_field": "model_id",
+    "input_sources": [
+      "upload"
+    ],
+    "description": "",
+    "driver": "siliconflow.transcription",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.resource_id",
+        "label": "录音服务资源 ID",
+        "type": "text"
+      }
+    ],
+    "id": "volc.asr.flash",
+    "name": "录音转文字 · 同步响应 · 火山",
+    "version": 1,
+    "capabilities": [
+      "stt"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "json",
+    "paths": {
+      "stt": "/api/v3/auc/bigmodel/recognize/flash"
+    },
+    "model_field": "resource_id",
+    "input_sources": [
+      "upload"
+    ],
+    "description": "存量同步接口，需单独授权 volc.bigasr.auc_turbo。该接口已从控制台下线；新接入可选录音文件识别 2.0 的异步任务协议。更换时须一起调整协议、资源与输入方式。",
+    "driver": "volc.asr.flash",
+    "defaults": {
+      "parameters": {
+        "resource_id": "volc.bigasr.auc_turbo"
+      }
+    },
+    "errors": [
+      {
+        "code": "45000030",
+        "message": "请求的同步录音文件识别资源未获授权。当前资源：{resource_id}。请先核对服务连接与密钥中的凭据。此存量接口已从控制台下线；若账号开通的是录音文件识别 2.0，请改选异步任务协议及配套资源，并提供可访问的音频 URL。仅改资源 ID 或开通流式识别不能替代此接口的授权。"
+      },
+      {
+        "code": "20000003",
+        "message": "没有检测到人声，请检查录音内容。"
+      },
+      {
+        "code": "45000002",
+        "message": "录音为空或没有检测到人声。"
+      },
+      {
+        "code": "45000151",
+        "message": "供应商拒绝了音频格式，请核对当前兼容配置与文件编码。"
+      },
+      {
+        "code": "45000001",
+        "message": "供应商报告请求参数无效，请核对字段映射与输入。"
+      },
+      {
+        "code": "55000031",
+        "message": "识别服务繁忙，请稍后重试。"
+      }
+    ]
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "media.sample_rate",
+        "label": "供应商采样率",
+        "type": "number",
+        "min": 1,
+        "capabilities": [
+          "stt_stream"
+        ]
+      },
+      {
+        "path": "media.channels",
+        "label": "供应商声道数",
+        "type": "number",
+        "min": 1,
+        "capabilities": [
+          "stt_stream"
+        ]
+      },
+      {
+        "path": "media.encoding",
+        "label": "供应商音频编码",
+        "type": "text",
+        "capabilities": [
+          "stt_stream"
+        ]
+      }
+    ],
+    "id": "volc.asr.realtime",
+    "name": "实时语音转文字 · 双向流 · 火山",
+    "version": 1,
+    "capabilities": [
+      "stt_stream"
+    ],
+    "invocations": [
+      "duplex_stream"
+    ],
+    "transport": "websocket",
+    "framing": "json + base64 pcm",
+    "paths": {
+      "stt_stream": "/api/v3/speech-to-text/realtime"
+    },
+    "model_field": "model_id",
+    "input_sources": [
+      "stream"
+    ],
+    "description": "",
+    "driver": "volc.asr.realtime",
+    "defaults": {
+      "media": {
+        "encoding": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1
+      }
+    }
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.resource_id",
+        "label": "录音服务资源 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.transcription.language",
+        "label": "识别语言",
+        "type": "text",
+        "capabilities": [
+          "stt",
+          "stt_stream"
+        ]
+      },
+      {
+        "path": "media.container",
+        "label": "URL 默认音频容器（上传使用实际格式）",
+        "type": "select",
+        "options": [
+          "wav",
+          "mp3",
+          "ogg"
+        ],
+        "capabilities": [
+          "stt",
+          "stt_stream"
+        ]
+      }
+    ],
+    "id": "volc.asr.standard",
+    "name": "录音转文字 · 异步任务 · 火山",
+    "version": 1,
+    "capabilities": [
+      "stt"
+    ],
+    "invocations": [
+      "async_poll"
+    ],
+    "transport": "http",
+    "framing": "json",
+    "paths": {
+      "query": "/api/v3/auc/bigmodel/query",
+      "stt": "/api/v3/auc/bigmodel/submit"
+    },
+    "model_field": "resource_id",
+    "input_sources": [
+      "accessible_url"
+    ],
+    "description": "提交音频 URL 后轮询识别结果，录音文件识别 2.0 使用 volc.seedasr.auc。上传文件需在媒体选项配置服务方可访问的暂存根地址；localhost、局域网地址通常无法被云端读取。",
+    "driver": "volc.asr.standard",
+    "defaults": {
+      "parameters": {
+        "resource_id": "volc.seedasr.auc"
+      },
+      "media": {
+        "container": "wav"
+      }
+    },
+    "errors": [
+      {
+        "code": "45000030",
+        "message": "请求的录音文件识别资源未获访问授权。当前资源：{resource_id}。请核对服务连接与密钥中的凭据及运营商授权范围；流式识别与录音文件识别可能属于不同授权。"
+      },
+      {
+        "code": "20000003",
+        "message": "没有检测到人声，请检查录音内容。"
+      },
+      {
+        "code": "45000002",
+        "message": "录音为空或没有检测到人声。"
+      },
+      {
+        "code": "45000151",
+        "message": "供应商拒绝了音频格式，请核对当前兼容配置与文件编码。"
+      },
+      {
+        "code": "45000001",
+        "message": "供应商报告请求参数无效，请核对字段映射与输入。"
+      },
+      {
+        "code": "55000031",
+        "message": "识别服务繁忙，请稍后重试。"
+      }
+    ]
+  },
+  {
+    "id": "volc.asr.upload",
+    "name": "录音转文字 · 音频分片直传 · 火山",
+    "version": 1,
+    "driver": "volc.asr.upload",
+    "capabilities": [
+      "stt"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "websocket",
+    "framing": "binary + gzip / json",
+    "paths": {
+      "stt": "/api/v3/sauc/bigmodel_nostream"
+    },
+    "model_field": "resource_id",
+    "input_sources": [
+      "upload"
+    ],
+    "description": "输入本地录音，后端通过二进制 WebSocket 分片发送并返回最终转写，无需音频 URL。使用流式识别资源授权，和录音文件异步任务资源不同。官方输入支持 WAV、MP3、OGG、PCM；媒体容器用于客户端录音格式协商，WAV 元数据从录音头读取。",
+    "fields": [
+      {
+        "path": "parameters.resource_id",
+        "label": "语音识别资源 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.transcription.language",
+        "label": "识别语言（留空自动）",
+        "type": "text"
+      },
+      {
+        "path": "media.container",
+        "label": "客户端录音容器",
+        "type": "text"
+      },
+      {
+        "path": "parameters.extra.chunk_bytes",
+        "label": "每个音频包字节数",
+        "type": "number",
+        "min": 1,
+        "max": 1048576
+      },
+      {
+        "path": "parameters.extra.packet_interval_ms",
+        "label": "音频包间隔（毫秒，0 为连续上传）",
+        "type": "number",
+        "min": 0,
+        "max": 10000
+      }
+    ],
+    "defaults": {
+      "parameters": {
+        "resource_id": "volc.seedasr.sauc.duration",
+        "extra": {
+          "chunk_bytes": 6400,
+          "packet_interval_ms": 200
+        }
+      },
+      "media": {
+        "container": "wav",
+        "input_source": "upload",
+        "sample_rate": 16000,
+        "channels": 1
+      },
+      "execution": {
+        "timeout_seconds": 180
+      }
+    },
+    "wire": {
+      "headers": {
+        "X-Api-Resource-Id": "{{resource_id}}",
+        "X-Api-Request-Id": "{{request_id}}"
+      }
+    },
+    "errors": [
+      {
+        "code": "45000030",
+        "message": "当前凭据未获得语音识别资源 {resource_id} 的访问授权。音频直传使用流式语音识别资源，开通录音文件识别不能代替此授权；请核对服务连接的密钥及资源配置。"
+      },
+      {
+        "code": "20000003",
+        "message": "没有检测到人声，请使用有人声的录音重新测试。"
+      },
+      {
+        "code": "45000151",
+        "message": "服务方拒绝了录音格式，请核对媒体容器、编码与文件实际格式。"
+      }
+    ]
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.embedding.dimensions",
+        "label": "向量维度（0 使用服务默认）",
+        "type": "number",
+        "max": 65536,
+        "capabilities": [
+          "embedding"
+        ]
+      },
+      {
+        "path": "parameters.embedding.index_version",
+        "label": "向量索引版本",
+        "type": "text",
+        "capabilities": [
+          "embedding"
+        ]
+      }
+    ],
+    "id": "volc.multimodal_embeddings",
+    "name": "文本向量化 · 火山多模态接口",
+    "version": 1,
+    "capabilities": [
+      "embedding"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "json",
+    "paths": {
+      "embedding": "/embeddings/multimodal"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "volc.multimodal_embeddings",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.image.size",
+        "label": "图片尺寸",
+        "type": "text",
+        "capabilities": [
+          "image"
+        ]
+      }
+    ],
+    "id": "volc.seedream",
+    "name": "图片生成与编辑 · 火山",
+    "version": 1,
+    "capabilities": [
+      "image"
+    ],
+    "invocations": [
+      "request_response"
+    ],
+    "transport": "http",
+    "framing": "json",
+    "paths": {
+      "image": "/images/generations",
+      "image_edit": "/images/generations"
+    },
+    "model_field": "model_id",
+    "input_sources": [
+      "inline"
+    ],
+    "description": "",
+    "driver": "volc.seedream",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.speech.voice_id",
+        "label": "音色 ID",
+        "type": "text",
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ],
+        "required": true
+      },
+      {
+        "path": "parameters.speech.language",
+        "label": "合成语言",
+        "type": "text",
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ]
+      },
+      {
+        "path": "parameters.speech.format",
+        "label": "音频格式",
+        "type": "select",
+        "options": [
+          "mp3",
+          "wav"
+        ],
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ]
+      }
+    ],
+    "id": "volc.tts.http_stream",
+    "name": "文字转语音 · 流式响应 · 火山",
+    "version": 1,
+    "capabilities": [
+      "tts"
+    ],
+    "invocations": [
+      "server_stream"
+    ],
+    "transport": "http",
+    "framing": "jsonl + base64 audio",
+    "paths": {
+      "tts": "/api/v3/text-to-speech"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "volc.tts.http_stream",
+    "defaults": {}
+  },
+  {
+    "fields": [
+      {
+        "path": "parameters.model_id",
+        "label": "供应商模型 ID",
+        "type": "text"
+      },
+      {
+        "path": "parameters.speech.voice_id",
+        "label": "音色 ID",
+        "type": "text",
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ],
+        "required": true
+      },
+      {
+        "path": "parameters.speech.language",
+        "label": "合成语言",
+        "type": "text",
+        "capabilities": [
+          "tts",
+          "tts_stream"
+        ]
+      },
+      {
+        "path": "media.sample_rate",
+        "label": "供应商采样率",
+        "type": "number",
+        "min": 1,
+        "capabilities": [
+          "tts_stream"
+        ]
+      },
+      {
+        "path": "media.channels",
+        "label": "供应商声道数",
+        "type": "number",
+        "min": 1,
+        "capabilities": [
+          "tts_stream"
+        ]
+      },
+      {
+        "path": "media.encoding",
+        "label": "供应商音频编码",
+        "type": "text",
+        "capabilities": [
+          "tts_stream"
+        ]
+      }
+    ],
+    "id": "volc.tts.websocket",
+    "name": "实时语音合成 · 双向流 · 火山",
+    "version": 1,
+    "capabilities": [
+      "tts_stream"
+    ],
+    "invocations": [
+      "duplex_stream"
+    ],
+    "transport": "websocket",
+    "framing": "json + base64 pcm",
+    "paths": {
+      "tts_stream": "/api/v3/text-to-speech"
+    },
+    "model_field": "model_id",
+    "description": "",
+    "driver": "volc.tts.websocket",
+    "defaults": {
+      "media": {
+        "encoding": "pcm_s16le",
+        "sample_rate": 24000,
+        "channels": 1
+      }
+    }
+  }
+]

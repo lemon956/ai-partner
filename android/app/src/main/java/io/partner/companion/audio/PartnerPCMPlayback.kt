@@ -1,0 +1,76 @@
+package io.partner.companion.audio
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.util.Base64
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+object PartnerPCMPlayback {
+    private val lock=Any()
+    private var generation=0
+    private var track:AudioTrack?=null
+    private var written=0L
+    private val waiting=mutableListOf<Pair<Long,(String)->Unit>>()
+    private val writer=Executors.newSingleThreadExecutor()
+    private val clock=Executors.newSingleThreadScheduledExecutor()
+    private var tick:ScheduledFuture<*>?=null
+    private fun startClock() {
+        if(tick!=null)return
+        tick=clock.scheduleWithFixedDelay({
+            val callbacks=mutableListOf<(String)->Unit>()
+            synchronized(lock) {
+                val played=runCatching { track?.playbackHeadPosition?.toLong()?.and(0xffffffffL)?.times(2) ?: 0 }.getOrDefault(0)
+                val iterator=waiting.iterator()
+                while(iterator.hasNext()) { val item=iterator.next();if(item.first<=played) { callbacks.add(item.second);iterator.remove() } }
+            }
+            callbacks.forEach { it("") }
+        },20,20,TimeUnit.MILLISECONDS)
+    }
+    fun clear() {
+        val callbacks:List<(String)->Unit>
+        val old:AudioTrack?
+        synchronized(lock) {
+            generation++;callbacks=waiting.map { it.second };waiting.clear();written=0
+            old=track;track=null;tick?.cancel(false);tick=null
+        }
+        runCatching { old?.pause();old?.flush();old?.release() }
+        callbacks.forEach { it("") }
+    }
+    fun write(base64:String,rate:Int,played:(String)->Unit) {
+        val current=synchronized(lock) { generation }
+        val once=AtomicBoolean(false)
+        val complete:(String)->Unit={ message -> if(once.compareAndSet(false,true))played(message) }
+        writer.execute {
+            try {
+                require(rate==24000)
+                val bytes=Base64.decode(base64,Base64.DEFAULT)
+                require(bytes.isNotEmpty() && bytes.size%2==0 && bytes.size<=7680)
+                val audio=synchronized(lock) {
+                    if(current!=generation)null else {
+                        if(track==null) {
+                            val minimum=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT)
+                            track=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                                .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                                .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(maxOf(minimum,rate/5*2)).build().apply { play() }
+                            startClock()
+                        }
+                        track
+                    }
+                }
+                if(audio==null) { complete("");return@execute }
+                var offset=0
+                while(offset<bytes.size) {
+                    if(synchronized(lock) { current!=generation }) { complete("");return@execute }
+                    val count=audio.write(bytes,offset,bytes.size-offset,AudioTrack.WRITE_BLOCKING)
+                    check(count>0);offset+=count
+                }
+                val stale=synchronized(lock) { if(current!=generation)true else { written+=bytes.size;waiting.add(written to complete);false } }
+                if(stale)complete("")
+            } catch(e:Exception) { complete(if(synchronized(lock) { current!=generation }) "" else "实时音频播放失败") }
+        }
+    }
+}

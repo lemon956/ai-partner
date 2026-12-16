@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>个人陪伴助手 · 可交互测试思维导图</title>
+  <style>
+    :root { color-scheme: light dark; --font-size-base:14px; --background:light-dark(#ffffff,#17191d); --foreground:light-dark(#22252c,#e5e7eb); --primary:light-dark(#252932,#f2f3f5); --primary-foreground:light-dark(#ffffff,#22252c); --secondary:light-dark(#f0f1f3,#292d35); --muted-foreground:light-dark(#596171,#bbc2ce); --border:light-dark(#d7dbe1,#4a515e); --input:var(--border); --ring:light-dark(#3b67b0,#94b9f2); }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:24px; background:var(--background); color:var(--foreground); font:400 var(--font-size-base)/1.5 system-ui,sans-serif; }
+    main { max-width:1400px; margin:0 auto; }
+    h2,h3,p { margin:0; } h2,h3 { font-weight:500; } h2 { font-size:1.4em; } h3 { font-size:1.15em; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:6px 12px; border:1px solid var(--border); border-radius:20px; background:var(--background); color:var(--foreground); font:inherit; white-space:nowrap; cursor:pointer; }
+    .btn:hover { background:var(--secondary); } .btn-primary { background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); }
+    .btn-primary:hover { background:var(--primary); } :focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
+    .viz-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    .form-label { display:grid; gap:4px; font-size:12px; }
+    .form-control { min-width:0; max-width:100%; padding:7px 10px; border:1px solid var(--input); border-radius:8px; color:var(--foreground); background:var(--background); font:400 var(--font-size-base)/1.4 system-ui,sans-serif; }
+    .text-small { font-size:12px; } .tabular-nums { font-variant-numeric:tabular-nums; } .cursor-interaction { cursor:grab; }
+    hr { width:100%; margin:0; border:0; border-top:1px solid var(--border); }
+    @media(pointer:coarse) { .btn { min-height:44px; } .form-control { font-size:16px; } }
+    @media(max-width:540px) { body { padding:12px; } }
+  </style>
+  <script>
+    (()=>{let state=null;try{state=JSON.parse(localStorage.getItem('partner-case-canvas-v1'));}catch{}
+      window.openai={widgetState:state,setWidgetState:async value=>{window.openai.widgetState=value;try{localStorage.setItem('partner-case-canvas-v1',JSON.stringify(value));}catch{}}};
+    })();
+  </script>
+</head>
+<body><main><!--__FRAGMENT__--></main></body>
+</html>

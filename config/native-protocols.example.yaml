@@ -1,0 +1,155 @@
+# 可合并到 partner.yaml 的原生协议示例；不包含密钥值。
+# 模型、音色、区域和授权须按账号填写。不会自动修改现有用途绑定。
+# 此文件保留前一批语音/Converse 示例；实时会话、工具与回调见 live-tools-callbacks.example.yaml。
+settings:
+  endpoints:
+    - id: dash-native
+      name: 原生语音任务
+      adapter: explicit
+      enabled: true
+      base_url: https://dashscope.aliyuncs.com
+      auth: {type: bearer, secret_ref: PARTNER_MODEL_DASHSCOPE_KEY}
+    - id: realtime-native
+      name: 实时转写
+      adapter: explicit
+      enabled: true
+      base_url: https://api.openai.com
+      auth: {type: bearer, secret_ref: PARTNER_MODEL_OPENAI_KEY}
+    - id: converse-native
+      name: 原生文字和图片理解
+      adapter: explicit
+      enabled: true
+      base_url: https://bedrock-runtime.us-west-2.amazonaws.com
+      auth:
+        type: aws_sigv4
+        access_key_ref: PARTNER_MODEL_AWS_ACCESS_ID
+        secret_ref: PARTNER_MODEL_AWS_SECRET
+        # 临时凭据才需要配置；配置引用后必须填写对应值。
+        # session_token_ref: PARTNER_MODEL_AWS_SESSION
+        region: us-west-2
+        service: bedrock
+      # 如果实际服务支持 API Key，可将整个 auth 改为：
+      # auth: {type: bearer, secret_ref: PARTNER_MODEL_BEDROCK_KEY}
+    - id: oauth-example
+      name: OAuth 客户端凭据示例连接
+      adapter: explicit
+      enabled: true
+      base_url: https://your-model-gateway.example
+      auth:
+        type: oauth2_client_credentials
+        token_url: https://your-authorization-server.example/oauth/token
+        client_id_ref: PARTNER_MODEL_OAUTH_CLIENT_ID
+        secret_ref: PARTNER_MODEL_OAUTH_CLIENT_SECRET
+        client_auth: basic # 或 body
+        scopes: [inference.read]
+    - id: hmac-example
+      name: HMAC 签名示例连接
+      adapter: explicit
+      enabled: true
+      base_url: https://your-signed-gateway.example
+      auth:
+        type: hmac
+        header: X-Signature
+        access_key_ref: PARTNER_MODEL_HMAC_KEY_ID
+        secret_ref: PARTNER_MODEL_HMAC_SECRET
+        hmac:
+          algorithm: sha256
+          encoding: base64
+          date_header: X-Date
+          date_format: rfc3339
+          # 以下只演示模板语法；必须按服务端签名规范修改。
+          canonical: "{{method}}\n{{path}}\n{{query}}\n{{date}}\n{{body_sha256}}"
+          value: 'key="{{key_id}}",signature="{{signature}}"'
+          target: header
+
+  profiles:
+    - id: native-conversation
+      name: 原生文字和图片理解
+      kind: generation
+      endpoint_id: converse-native
+      enabled: true
+      operations:
+        chat:
+          capability: chat
+          protocol_adapter: bedrock.converse
+          adapter_version: 1
+          invocation: server_stream # 或 request_response
+          parameters: {model_id: your-model-or-inference-profile-id, generation: {temperature: 0.5, max_output_tokens: 2048}}
+        vision:
+          capability: vision
+          protocol_adapter: bedrock.converse
+          adapter_version: 1
+          invocation: server_stream
+          parameters: {model_id: your-model-or-inference-profile-id, generation: {temperature: 0.5, max_output_tokens: 2048}}
+    - id: native-recognition
+      name: 录音和实时识别
+      kind: transcription
+      endpoint_id: dash-native
+      enabled: true
+      operations:
+        file:
+          capability: stt
+          protocol_adapter: dashscope.asr.task
+          adapter_version: 1
+          invocation: request_response
+          parameters:
+            model_id: your-asr-model
+            extra: {chunk_bytes: 6400, packet_interval_ms: 200, provider_parameters: {}}
+          media: {input_source: upload, container: wav, sample_rate: 16000, channels: 1}
+          execution: {timeout_seconds: 180}
+        live:
+          capability: stt_stream
+          protocol_adapter: dashscope.asr.task
+          adapter_version: 1
+          invocation: duplex_stream
+          parameters: {model_id: your-asr-model, extra: {provider_parameters: {}}}
+          media: {input_source: stream, container: pcm, encoding: pcm_s16le, sample_rate: 16000, channels: 1}
+          execution: {timeout_seconds: 1800}
+    - id: native-synthesis
+      name: 消息朗读和增量播报
+      kind: speech
+      endpoint_id: dash-native
+      enabled: true
+      operations:
+        read:
+          capability: tts
+          protocol_adapter: dashscope.tts.task
+          adapter_version: 1
+          invocation: server_stream
+          parameters: {model_id: your-tts-model, speech: {voice_id: your-authorized-voice, format: mp3}}
+          media: {sample_rate: 24000, channels: 1}
+        live:
+          capability: tts_stream
+          protocol_adapter: dashscope.tts.task
+          adapter_version: 1
+          invocation: duplex_stream
+          parameters: {model_id: your-tts-model, speech: {voice_id: your-authorized-voice, format: pcm}, extra: {provider_parameters: {}}}
+          media: {encoding: pcm_s16le, sample_rate: 24000, channels: 1}
+          execution: {timeout_seconds: 1800}
+    - id: native-realtime-transcription
+      name: 实时转写字幕
+      kind: transcription
+      endpoint_id: realtime-native
+      enabled: true
+      operations:
+        live:
+          capability: stt_stream
+          protocol_adapter: openai.realtime.transcription
+          adapter_version: 1
+          invocation: duplex_stream
+          parameters:
+            model_id: your-transcription-model
+            extra:
+              local_commit: true # 本地 VAD 自动提交；false 使用服务端 VAD
+              provider_transcription: {} # 如 language/languages、prompt；按具体模型文档配置
+          media: {input_source: stream, container: pcm, encoding: pcm_s16le, sample_rate: 24000, channels: 1}
+          execution: {timeout_seconds: 1800}
+
+  # 确认账号授权和能力测试通过后再按需要合并这些绑定。
+  # model_bindings:
+  #   chat: {model_id: native-conversation, operation: chat}
+  #   vision: {model_id: native-conversation, operation: vision}
+  #   stt: {model_id: native-recognition, operation: file}
+  #   realtime_stt: {model_id: native-realtime-transcription, operation: live}
+  #   tts: {model_id: native-synthesis, operation: read}
+  #   realtime_tts: {model_id: native-synthesis, operation: live}

@@ -1,0 +1,53 @@
+# 完整演示，使用不可访问的示例地址。已有部署请在原导出文件中合并 global_routing 及需要的绑定。
+version: 1
+settings:
+  endpoints:
+    - id: demo-api
+      name: 演示服务
+      enabled: true
+      adapter: explicit
+      base_url: https://example.invalid/v1
+      auth: {type: bearer, secret_ref: PARTNER_MODEL_ROUTER_DEMO}
+  profiles:
+    - id: daily
+      name: 对话模型
+      kind: generation
+      endpoint_id: demo-api
+      operations:
+        chat:
+          capability: chat
+          invocation: server_stream
+          invocations: [server_stream, request_response]
+          protocol_adapter: openai.chat_completions
+          adapter_version: 1
+          parameters: {model_id: demo-chat}
+    - id: extra
+      name: 第二个文本模型
+      kind: generation
+      endpoint_id: demo-api
+      operations:
+        chat:
+          capability: chat
+          invocation: request_response
+          protocol_adapter: openai.chat_completions
+          adapter_version: 1
+          parameters: {model_id: demo-extra}
+  global_routing:
+    enabled: true
+    strategy: balanced
+    allowed: [demo-api]
+    # 只在工具调用规划中指定先后顺序，其他自动用途继续按策略选择。
+    orders:
+      tools: [daily, extra]
+    attempts: 2
+    retry: [rate_limit, timeout, unavailable]
+    failures: 3
+    cooldown: 60
+    log_days: 7
+    rules:
+      - {role: chat, min_tokens: 12000, member: extra}
+  model_bindings:
+    chat: {model_id: daily, operation: chat, invocation: server_stream}
+    memory: {mode: fixed, model_id: extra, operation: chat, invocation: request_response}
+    tools: {mode: prefer, model_id: daily, operation: chat, invocation: request_response}
+    summary: {strategy: cost}

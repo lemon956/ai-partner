@@ -1,0 +1,44 @@
+{
+  "color": [
+    {
+      "name": "canvas",
+      "value": "#F5F8F5"
+    },
+    {
+      "name": "surface",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "ink",
+      "value": "#162C25"
+    },
+    {
+      "name": "muted",
+      "value": "#53675E"
+    },
+    {
+      "name": "accent",
+      "value": "#176049"
+    },
+    {
+      "name": "tint",
+      "value": "#DCF1E5"
+    },
+    {
+      "name": "sent_bubble",
+      "value": "#C6EAD6"
+    },
+    {
+      "name": "line",
+      "value": "#DCE6DF"
+    },
+    {
+      "name": "danger",
+      "value": "#A33834"
+    },
+    {
+      "name": "switch_off",
+      "value": "#78847F"
+    }
+  ]
+}

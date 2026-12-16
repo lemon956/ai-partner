@@ -1,0 +1,142 @@
+services:
+  db:
+    image: ${PARTNER_DB_IMAGE:-pgvector/pgvector:pg17}
+    environment:
+      POSTGRES_DB: partner
+      POSTGRES_USER: partner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${PARTNER_DB_PORT:-5432}:5432"
+    volumes:
+      - partner-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U partner -d partner"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  partner:
+    build:
+      context: .
+      args:
+        NODE_IMAGE: ${PARTNER_NODE_IMAGE:-docker.io/library/node:24-alpine}
+        GO_IMAGE: ${PARTNER_GO_IMAGE:-docker.io/library/golang:1.26-alpine}
+        RUNTIME_IMAGE: ${PARTNER_RUNTIME_IMAGE:-scratch}
+        NPM_REGISTRY: ${PARTNER_NPM_REGISTRY:-https://registry.npmjs.org}
+        GOPROXY: ${PARTNER_GOPROXY:-https://proxy.golang.org,direct}
+    ports:
+      - "${PARTNER_HTTP_BIND_ADDRESS:-127.0.0.1}:8000:8000"
+    environment:
+      PARTNER_INITIAL_MODEL_PRESET: ${PARTNER_INITIAL_MODEL_PRESET:-}
+      PARTNER_DATABASE_URL: postgresql://partner@db:5432/partner?sslmode=disable
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PARTNER_ACCESS_TOKEN: ${PARTNER_ACCESS_TOKEN:-}
+      PARTNER_ACCESS_MODE: ${PARTNER_ACCESS_MODE:-}
+      PARTNER_PUBLIC_URL: ${PARTNER_PUBLIC_URL:-}
+      PARTNER_CERTIFICATE_URL: ${PARTNER_CERTIFICATE_URL:-}
+      PARTNER_GATEWAY_ADMIN_URL: http://gateway:2019
+      PARTNER_GATEWAY_HTTP_PORT: ${PARTNER_GATEWAY_HTTP_PORT:-8080}
+      PARTNER_GATEWAY_HTTPS_PORT: ${PARTNER_GATEWAY_HTTPS_PORT:-9443}
+      PARTNER_BUILTIN_HTTPS_HOST: ${PARTNER_HTTPS_HOST:-localhost}
+      PARTNER_BUILTIN_HTTPS_PORT: ${PARTNER_HTTPS_PORT:-8443}
+      PARTNER_MODEL_API_KEY: ${PARTNER_MODEL_API_KEY:-}
+      PARTNER_MODEL_VOLCENGINE_SPEECH_KEY: ${PARTNER_MODEL_VOLCENGINE_SPEECH_KEY:-}
+      PARTNER_MODEL_SILICONFLOW_KEY: ${PARTNER_MODEL_SILICONFLOW_KEY:-}
+      PARTNER_MODEL_GROQ_KEY: ${PARTNER_MODEL_GROQ_KEY:-}
+      PARTNER_MODEL_AZURE_SPEECH_KEY: ${PARTNER_MODEL_AZURE_SPEECH_KEY:-}
+      PARTNER_MODEL_ELEVENLABS_KEY: ${PARTNER_MODEL_ELEVENLABS_KEY:-}
+      PARTNER_MODEL_GEMINI_KEY: ${PARTNER_MODEL_GEMINI_KEY:-}
+      PARTNER_TOOL_TIANDITU_KEY: ${PARTNER_TOOL_TIANDITU_KEY:-}
+      PARTNER_TOOL_SEARCH_KEY: ${PARTNER_TOOL_SEARCH_KEY:-}
+      PARTNER_PLAYWRIGHT_MCP_URL: http://playwright:8931/mcp
+      PARTNER_BROWSER_CDP_URL: ${PARTNER_BROWSER_CDP_URL:-}
+      PARTNER_BROWSER_DOCKER_URL: http://browser:9222
+      PARTNER_WEB_ALLOW_FAKE_IP: ${PARTNER_WEB_ALLOW_FAKE_IP:-0}
+    volumes:
+      - partner-config:/app/config
+    networks:
+      - default
+      - gateway-control
+      - browser
+      - cdp-control
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional native browser. Page requests are relayed by Go over CDP.
+  # Keep debugging private and separate from the optional Playwright MCP.
+  browser:
+    profiles: ["browser"]
+    image: ${PARTNER_BROWSER_IMAGE:-chromedp/headless-shell@sha256:d37e2e4618c3c2616e71c17a22df2689c5c22ce526972fb759b60d009251832b}
+    networks: [cdp-control]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: "256mb"
+    pids_limit: 192
+    init: true
+    restart: unless-stopped
+
+  # Optional local runtime. No published port, user files or partner credentials.
+  playwright:
+    profiles: ["playwright"]
+    image: ${PARTNER_PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright/mcp@sha256:34a09f5634672531a7955a6a9ae5a4934aa014ec7afc91606c91a8c060d30c14}
+    command: ["--host", "0.0.0.0", "--port", "8931", "--allowed-hosts", "playwright:8931", "--isolated", "--block-service-workers", "--no-webmcp", "--snapshot-mode", "none", "--image-responses", "omit"]
+    networks: [browser]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: "512mb"
+    pids_limit: 256
+    restart: unless-stopped
+
+  https:
+    profiles: ["https"]
+    build:
+      context: ./deploy/https
+      args:
+        CADDY_IMAGE: ${PARTNER_CADDY_IMAGE:-docker.io/library/caddy:2.11.9-alpine}
+    ports:
+      - "${PARTNER_HTTPS_BIND_ADDRESS:-${PARTNER_HTTP_BIND_ADDRESS:-127.0.0.1}}:${PARTNER_HTTPS_PORT:-8443}:443"
+    environment:
+      PARTNER_HTTPS_HOST: ${PARTNER_HTTPS_HOST:-localhost}
+      PARTNER_GATEWAY_UPSTREAM: ${PARTNER_GATEWAY_UPSTREAM:-partner:8000}
+    volumes:
+      - partner-caddy-data:/data
+      - partner-caddy-config:/config
+    depends_on:
+      partner:
+        condition: service_started
+    restart: unless-stopped
+
+  gateway:
+    profiles: ["gateway"]
+    image: ${PARTNER_CADDY_IMAGE:-docker.io/library/caddy:2.11.9-alpine}
+    command: ["caddy", "run", "--resume", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    ports:
+      - "${PARTNER_GATEWAY_BIND_ADDRESS:-${PARTNER_HTTP_BIND_ADDRESS:-127.0.0.1}}:${PARTNER_GATEWAY_HTTP_PORT:-8080}:80"
+      - "${PARTNER_GATEWAY_BIND_ADDRESS:-${PARTNER_HTTP_BIND_ADDRESS:-127.0.0.1}}:${PARTNER_GATEWAY_HTTPS_PORT:-9443}:443"
+    volumes:
+      - ./deploy/gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+      - partner-gateway-data:/data
+      - partner-gateway-config:/config
+    networks:
+      - gateway-control
+    depends_on:
+      partner:
+        condition: service_started
+    restart: unless-stopped
+
+networks:
+  cdp-control:
+    internal: true
+  gateway-control:
+  browser:
+
+volumes:
+  partner-postgres:
+  partner-config:
+  partner-caddy-data:
+  partner-caddy-config:
+  partner-gateway-data:
+  partner-gateway-config:

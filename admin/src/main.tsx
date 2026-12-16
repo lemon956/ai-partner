@@ -1,0 +1,11 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App';
+import '../../frontend/src/styles.css';
+import '../../frontend/src/ui-theme.css';
+import './admin.css';
+import './shell.css';
+import './catalog.css';
+import './memory-lab.css';
+import './paper-benchmark.css';
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

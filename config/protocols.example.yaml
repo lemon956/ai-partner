@@ -1,0 +1,154 @@
+# 合并到自己的 partner.yaml。模型名称、地址与音色均为示例，按账户实际支持的能力替换。
+# 密钥值通过管理后台或 PARTNER_MODEL_* 环境变量设置，不写在此示例中。
+# 此处 file 操作展示 URL 异步任务；局域网本地录音可另选 volc-asr-upload.example.yaml。
+settings:
+  endpoints:
+    - id: generation-api
+      name: 生成与检索 API
+      adapter: explicit
+      base_url: https://your-provider.example/v1
+      enabled: true
+      auth:
+        type: bearer
+        secret_ref: PARTNER_MODEL_GENERATION_KEY
+    - id: speech-api
+      name: 豆包语音 API
+      adapter: explicit
+      base_url: https://openspeech.bytedance.com
+      enabled: true
+      auth:
+        type: header_api_key
+        header: X-Api-Key
+        secret_ref: PARTNER_MODEL_SPEECH_KEY
+
+  profiles:
+    - id: conversation
+      name: 陪伴与看图
+      kind: generation
+      endpoint_id: generation-api
+      enabled: true
+      operations:
+        chat:
+          capability: chat
+          protocol_adapter: openai.chat_completions
+          adapter_version: 1
+          # 勾选模型实际提供的方式；协议支持不代表账号已获授权。
+          invocations: [request_response, server_stream]
+          invocation: server_stream
+          parameters:
+            model_id: your-multimodal-chat-model
+            generation: {temperature: 0.7, max_output_tokens: 2048, context_window: 32768}
+        vision:
+          capability: vision
+          protocol_adapter: openai.chat_completions
+          adapter_version: 1
+          invocation: server_stream
+          parameters: {model_id: your-multimodal-chat-model, generation: {max_output_tokens: 2048}}
+    - id: strong-memory
+      name: 强记忆与摘要
+      kind: generation
+      endpoint_id: generation-api
+      enabled: true
+      operations:
+        extract:
+          capability: chat
+          protocol_adapter: openai.responses
+          adapter_version: 1
+          invocation: request_response
+          parameters:
+            model_id: your-strong-model-supporting-responses
+            generation: {temperature: 0.1, max_output_tokens: 4096, context_window: 65536}
+    - id: images
+      name: 生图
+      kind: image
+      endpoint_id: generation-api
+      enabled: true
+      operations:
+        generate:
+          capability: image
+          protocol_adapter: openai.images
+          adapter_version: 1
+          invocation: request_response
+          parameters: {model_id: your-image-model, image: {size: 1024x1024}}
+    - id: recognition
+      name: 文件与实时识别
+      kind: transcription
+      endpoint_id: speech-api
+      enabled: true
+      operations:
+        file:
+          capability: stt
+          protocol_adapter: volc.asr.standard
+          adapter_version: 1
+          invocation: async_poll
+          parameters: {resource_id: volc.seedasr.auc, transcription: {}}
+          media:
+            input_source: accessible_url
+            container: wav
+            # 上传录音时必须填写实际可被云端访问的地址；只测音频 URL 时可不填写。
+            # public_base_url: https://your-public-partner.example
+          execution: {timeout_seconds: 14400, poll_interval_ms: 1500, max_poll_interval_ms: 5000}
+        live:
+          capability: stt_stream
+          protocol_adapter: volc.asr.realtime
+          adapter_version: 1
+          invocation: duplex_stream
+          parameters: {model_id: seed-asr-realtime-2.0, transcription: {}}
+          media: {input_source: stream, encoding: pcm_s16le, sample_rate: 16000, channels: 1}
+    - id: synthesis
+      name: 消息朗读与通话播报
+      kind: speech
+      endpoint_id: speech-api
+      enabled: true
+      operations:
+        read:
+          capability: tts
+          protocol_adapter: volc.tts.http_stream
+          adapter_version: 1
+          invocation: server_stream
+          parameters: {model_id: doubao-seed-tts-3.0, speech: {voice_id: your-authorized-voice-id, language: zh, format: mp3}}
+        live:
+          capability: tts_stream
+          protocol_adapter: volc.tts.websocket
+          adapter_version: 1
+          invocation: duplex_stream
+          parameters: {model_id: doubao-seed-tts-3.0, speech: {voice_id: your-authorized-voice-id, language: zh, format: pcm}}
+          media: {encoding: pcm_s16le, sample_rate: 24000, channels: 1}
+    - id: embeddings
+      name: 记忆向量
+      kind: embedding
+      endpoint_id: generation-api
+      enabled: true
+      operations:
+        embed:
+          capability: embedding
+          protocol_adapter: openai.embeddings
+          adapter_version: 1
+          invocation: request_response
+          parameters: {model_id: your-embedding-model, embedding: {dimensions: 0, index_version: '1'}}
+    - id: relevance
+      name: 记忆相关性重排
+      kind: rerank
+      endpoint_id: generation-api
+      enabled: true
+      operations:
+        score:
+          capability: rerank
+          protocol_adapter: cohere.rerank
+          adapter_version: 1
+          invocation: request_response
+          parameters: {model_id: your-rerank-model, rerank: {strategy: native}}
+
+  model_bindings:
+    chat: {model_id: conversation, operation: chat, invocation: server_stream}
+    vision: {model_id: conversation, operation: vision}
+    memory: {model_id: strong-memory, operation: extract}
+    summary: {model_id: strong-memory, operation: extract}
+    tools: {model_id: conversation, operation: chat, invocation: request_response}
+    image: {model_id: images, operation: generate}
+    stt: {model_id: recognition, operation: file}
+    tts: {model_id: synthesis, operation: read}
+    realtime_stt: {model_id: recognition, operation: live}
+    realtime_tts: {model_id: synthesis, operation: live}
+    embedding: {model_id: embeddings, operation: embed}
+    rerank: {model_id: relevance, operation: score}

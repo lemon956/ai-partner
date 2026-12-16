@@ -1,0 +1,11 @@
+# Container-network endpoint. Only the public root certificate is routable.
+# The Go service validates it and serves device-specific downloads and QR codes.
+http://:8080 {
+	handle /root.crt {
+		root * /data/caddy/pki/authorities/local
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}

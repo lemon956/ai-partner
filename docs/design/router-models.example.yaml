@@ -1,0 +1,122 @@
+# 完整的隔离演示配置。不要用它覆盖生产目录。服务地址、密钥引用与模型 ID 均为占位符。
+# 在已有部署中请从管理后台导出 YAML，再合并 settings.routers 与选定的绑定。
+version: 1
+settings:
+  endpoints:
+    - id: demo-api
+      name: 演示服务
+      enabled: true
+      adapter: explicit
+      base_url: https://example.invalid/v1
+      auth: {type: bearer, secret_ref: PARTNER_MODEL_ROUTER_DEMO}
+  profiles:
+    - id: ordinary
+      name: 独立记忆模型
+      kind: generation
+      endpoint_id: demo-api
+      operations:
+        extract:
+          capability: chat
+          invocation: request_response
+          protocol_adapter: openai.chat_completions
+          adapter_version: 1
+          parameters: {model_id: demo-memory}
+  routers:
+    - id: zhiqi
+      name: 知栖
+      enabled: true
+      active: 1
+      versions:
+        - version: 1
+          members: &members
+            - id: daily
+              name: 轻聊
+              kind: generation
+              endpoint_id: demo-api
+              operations:
+                talk:
+                  capability: chat
+                  invocation: server_stream
+                  protocol_adapter: openai.chat_completions
+                  adapter_version: 1
+                  parameters: {model_id: demo-chat, generation: {context_window: 32768}}
+            - id: strong
+              name: 深思
+              kind: generation
+              endpoint_id: demo-api
+              operations:
+                talk:
+                  capability: chat
+                  invocation: server_stream
+                  protocol_adapter: openai.chat_completions
+                  adapter_version: 1
+                  parameters: {model_id: demo-strong, generation: {context_window: 65536}}
+                json:
+                  capability: chat
+                  invocation: request_response
+                  protocol_adapter: openai.chat_completions
+                  adapter_version: 1
+                  parameters: {model_id: demo-strong, generation: {structured_output: json_object}}
+            - id: judge
+              name: 可选分类器
+              kind: generation
+              endpoint_id: demo-api
+              operations:
+                classify:
+                  capability: chat
+                  invocation: request_response
+                  protocol_adapter: openai.chat_completions
+                  adapter_version: 1
+                  parameters: {model_id: demo-judge}
+          operations: &operations
+            - id: reply
+              name: 对话回复
+              capability: chat
+              invocation: server_stream
+              purposes: [chat, tools]
+              targets:
+                - {member: daily, operation: talk, weight: 4}
+                - {member: strong, operation: talk, weight: 1}
+              strategy: priority
+              allowed: [demo-api]
+              rules:
+                - {role: tools, member: strong}
+                - {min_tokens: 24000, member: strong}
+                - {contains: 对比, member: strong}
+                # 启用 classifier 后可使用下方两条语义规则
+                - {label: 复杂分析, example: 请帮我评估三个方案, member: strong}
+                - {label: 日常陪伴, example: 今天有点累想聊聊天, member: daily}
+              # classifier: judge.classify
+              threshold: 0.8
+              classifier_ms: 2000
+              classifier_chars: 512
+              attempts: 2
+              retry: [rate_limit, unavailable, timeout]
+              backoff_ms: 300
+              timeout_ms: 90000
+              attempt_ms: 40000
+              failures: 3
+              cooldown: 60
+              concurrency: 4
+              rpm: 60
+              log_days: 7
+            - id: extract
+              name: 结构化提取
+              capability: chat
+              invocation: request_response
+              purposes: [memory, summary]
+              targets: [{member: strong, operation: json}]
+              strategy: priority
+              temperature: 0.1
+              max_output: 4096
+              validate_json: true
+              attempts: 1
+              log_days: 7
+      draft:
+        members: *members
+        operations: *operations
+  model_bindings:
+    chat: {router_id: zhiqi, operation: reply, invocation: server_stream}
+    memory: {model_id: ordinary, operation: extract, invocation: request_response}
+    summary: {router_id: zhiqi, operation: extract, invocation: request_response}
+    tools: {model_id: ""}

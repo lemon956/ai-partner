@@ -1,0 +1,137 @@
+.memory-lab .paper-start {
+  padding:26px 30px; gap:22px;
+  background:linear-gradient(110deg,#e0efe5,#f1f5e9);
+}
+.paper-start>div:first-child {min-width:0;flex:1 1 320px}
+.memory-lab .paper-start label {width:min(100%,320px)}
+.memory-lab .paper-start select {
+  font-size:18px;font-weight:550;border-color:#cadfd1;background-color:#ffffffdb;
+  padding:10px 14px;cursor:pointer
+}
+.memory-lab .paper-start p {margin:12px 0 6px}
+.paper-start :is(a,span) {font-size:12px;color:#39694d;display:inline-flex;align-items:center;gap:3px;text-underline-offset:3px}
+.paper-action {display:grid;justify-items:center;gap:8px}
+.memory-lab .paper-action .lab-run {min-width:156px;min-height:48px;font-size:15px;gap:10px}
+.memory-lab .paper-action small {font-size:12px}
+.memory-lab .paper-options {padding:0;gap:4px;margin:-9px 0}
+.memory-lab .paper-preview {gap:0;padding:18px 26px}
+.paper-preview h3 {display:flex;align-items:center;gap:8px}
+.memory-lab .paper-preview .lab-caption {margin-bottom:14px;gap:5px}
+.memory-lab .paper-preview details {padding-top:0}
+.memory-lab .paper-preview summary {
+  display:grid;grid-template-columns:minmax(7em,auto) minmax(0,1fr) auto auto;
+  align-items:center;gap:16px;list-style:none;padding:15px 0;color:#274938
+}
+.paper-preview summary::-webkit-details-marker {display:none}
+.paper-preview summary span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#65796c}
+.paper-preview summary strong {font-size:14px}
+.paper-preview summary:hover strong {color:#208457}
+.paper-preview details[open] svg {transform:rotate(180deg)}
+.paper-preview details[open] summary span {visibility:hidden}
+.paper-preview>small {border-top:1px solid var(--lab-line);padding-top:16px}
+.memory-lab .paper-history {margin:0 0 14px;padding:16px 20px 6px;background:#f5f8f4;border-radius:14px}
+.paper-history p {margin:4px 0}
+.paper-history .bench-question {margin-top:10px;gap:3px}
+.memory-lab .paper-report-head {gap:8px;padding-top:0}
+.paper-report-head .lab-row {gap:2px}
+.memory-lab .paper-charts {padding:24px 28px;font-variant-numeric:tabular-nums}
+.paper-figures {display:grid;grid-template-columns:1fr 1.65fr;align-items:center;gap:32px}
+.paper-summary {display:grid;justify-items:center;gap:8px}
+.paper-donut {display:grid;place-items:center;width:164px;max-width:100%}
+.paper-donut>* {grid-area:1/1}
+.paper-donut svg {fill:none;stroke-width:9;width:100%}
+.paper-donut div {text-align:center;font-size:12px;color:#557261}
+.paper-donut strong {display:block;font-size:30px;color:#23583e;letter-spacing:-.03em}
+.paper-legend {display:flex;gap:18px;font-size:13px;flex-wrap:wrap;justify-content:center}
+.paper-legend span:before {content:'';display:inline-block;width:9px;height:9px;margin-right:6px;background:#38805f;border-radius:50%}
+.paper-legend span+span:before {background:#edb294}
+.paper-bars {min-width:0}
+.memory-lab .paper-bars .lab-caption {padding:0 8px 8px;gap:4px}
+.memory-lab .paper-bars button {
+  display:grid;width:100%;grid-template-columns:6.5em minmax(48px,1fr) 5em;
+  align-items:center;text-align:left;gap:12px;min-height:36px;color:#345844
+}
+.memory-lab .paper-bars [aria-pressed=true] {background:var(--lab-wash)}
+.paper-bars button>span:last-child {text-align:right}
+.paper-track,.paper-track span {display:block;height:9px;border-radius:8px;background:#edb294}
+.paper-track[data-scored=false] {background:#e4eae6}
+.paper-track span {background:#38805f}
+.memory-lab .paper-note {border-top:1px solid var(--lab-line);padding-top:14px}
+.paper-missed {display:inline-block;color:#587263;padding-left:1.5em}
+details[open]>summary .paper-missed {display:none}
+.memory-lab .paper-extras {min-width:0}
+@media(max-width:900px){
+  .paper-figures {gap:16px}
+  .memory-lab .paper-preview summary {gap:8px}
+}
+@media(max-width:720px){
+  .paper-figures {grid-template-columns:minmax(0,1fr)}
+  .paper-missed {display:block;padding:5px 0 0 1em}
+  .memory-lab .paper-lab :is(.paper-start,.lab-inspect) {padding:16px}
+  .paper-action,.memory-lab .paper-action .lab-run,.memory-lab .paper-start label {width:100%}
+  .memory-lab .paper-start {gap:16px}
+  .memory-lab .paper-preview summary {grid-template-columns:1fr auto auto;gap:5px 8px;padding:12px 0}
+  .paper-preview summary span {grid-row:2;grid-column:1/-1}
+  .paper-preview details[open] summary span {display:none}
+  .memory-lab .paper-bars button {padding-inline:3px;gap:5px;grid-template-columns:6.1em minmax(30px,1fr) 4.6em}
+  .paper-donut {width:140px}
+  .paper-donut strong {font-size:25px}
+}
+.memory-lab .exam-shelves>details>summary {grid-template-columns:8.25em minmax(0,1fr) auto auto}
+.memory-lab .exam-page .paper-start strong {font-size:21px}
+.memory-lab .exam-page .paper-start>div>button {padding-left:0}
+.exam-page .exam-shelves>details[open]>summary>span {visibility:visible}
+.exam-preview a {color:#2d674c;font-size:13px;text-underline-offset:3px}
+.memory-lab .exam-preview {background:#f6f9f5;border-radius:16px;padding:8px 16px 12px;margin:0 0 12px}
+.memory-lab .exam-preview .paper-preview {padding:10px 18px}
+.memory-lab .exam-shelves details[open] details:not([open]) summary svg {transform:none}
+.memory-lab .exam-progress progress {width:100%;height:10px;border:0;accent-color:#347454}
+.memory-lab .exam-bars button {grid-template-columns:7.2em minmax(45px,1fr) 5.6em 4.1em}
+.exam-bars button span:nth-child(3),.exam-bars b {text-align:right}
+.exam-bars b {font-weight:550}
+.memory-lab .exam-delta {display:flex;flex-wrap:wrap;gap:12px 24px;padding:14px 18px;border-radius:15px;font-size:13px;background:#f3f7f1}
+.exam-delta span:first-child {margin-right:auto}
+.memory-lab .exam-history>button {display:grid;grid-template-columns:8em minmax(0,1fr) auto 16px;gap:16px;text-align:left;padding:12px}
+.memory-lab .exam-questions {gap:0}
+.memory-lab .exam-questions .lab-caption {margin-bottom:12px}
+.memory-lab .exam-questions select {width:auto;padding:6px 12px}
+.memory-lab .exam-questions>details {padding:0}
+.exam-questions>details>summary {display:grid;grid-template-columns:14em minmax(0,1fr) auto 16px;align-items:center;gap:14px;padding:14px 0;list-style:none}
+.exam-questions summary::-webkit-details-marker {display:none}
+.exam-questions>details[open]>summary svg {transform:rotate(180deg)}
+.exam-questions summary span {color:#304f40}
+.exam-questions .paper-history {margin-top:0}
+@media(max-width:950px){
+  .exam-questions>details>summary {grid-template-columns:minmax(0,1fr) auto 16px;gap:6px}
+  .exam-questions>details>summary>span:first-of-type {grid-row:2;grid-column:1/-1}
+}
+@media(max-width:720px){
+  .memory-lab .exam-shelves>details>summary {grid-template-columns:minmax(0,1fr) auto auto}
+  .memory-lab .exam-page .lab-run {width:100%}
+  .memory-lab .exam-bars button {grid-template-columns:1fr auto 4em;gap:5px;min-height:48px;padding-block:8px}
+  .exam-bars .paper-track {grid-column:1/-1;grid-row:2}
+  .memory-lab .exam-history>button {grid-template-columns:minmax(0,1fr) auto 16px;gap:5px}
+  .exam-history button small {grid-row:2;grid-column:1/-1}
+  .memory-lab .exam-delta {gap:6px 12px}
+  .exam-delta span:first-child {width:100%}
+  .memory-lab .exam-preview {padding:5px}
+}
+
+.exam-models {background:white;border-radius:20px;min-width:0}
+.exam-models>summary {display:flex;align-items:center;gap:12px;cursor:pointer;padding:17px 21px;font-weight:600;color:#275745;list-style:none}
+.exam-models>summary small {margin-left:auto;font-weight:400}
+.exam-models[open]>summary svg {transform:rotate(180deg)}
+.exam-models[open]>summary {border-bottom:1px solid var(--lab-wash)}
+.exam-choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:16px}
+.exam-choices label,.exam-choices :is(input,select) {min-width:0;width:100%}
+.exam-estimate,.exam-model-report {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.exam-estimate {background:var(--lab-wash);border-radius:16px;padding:18px}
+.exam-estimate>div {display:grid;align-items:baseline;grid-template-columns:3em minmax(0,1fr) auto;gap:12px;font-size:13px}
+.exam-model-report {border-top:1px solid var(--lab-wash);padding-top:16px}
+.exam-model-report table {width:100%;white-space:nowrap}
+.exam-model-report .lab-scroll {min-width:0;overflow:auto}
+@media(max-width:520px){
+  .exam-models>summary {font-size:14px;gap:6px;padding:16px 12px;flex-wrap:wrap}
+  .exam-models>summary small {font-size:11px}
+  .exam-estimate {padding:14px}
+}
