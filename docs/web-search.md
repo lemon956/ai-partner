@@ -37,9 +37,9 @@ Docker 部署建议在项目的 `.env` 中把 `browser` 追加到已有的 `COMP
 docker compose up -d
 ```
 
-新版本主服务已更新时，可单独执行 `docker compose --profile browser up -d browser`。容器通过内部网络与后端通信，不发布 9222 端口，不挂载配置或个人目录。无头浏览器镜像独立下载，默认使用固定摘要的 [chromedp/headless-shell](https://github.com/chromedp/docker-headless-shell)，可用 `PARTNER_BROWSER_IMAGE` 指定本地兼容镜像。只使用搜索 API 和 HTTP 正文提取时无需该容器。
+主服务已在运行时，可单独执行 `docker compose --profile browser up -d browser`。容器通过内部网络与后端通信，不发布 9222 端口，不挂载配置或个人目录。无头浏览器镜像独立下载，默认使用固定摘要的 [chromedp/headless-shell](https://github.com/chromedp/docker-headless-shell)，可用 `PARTNER_BROWSER_IMAGE` 指定本地兼容镜像。只使用搜索 API 和 HTTP 正文提取时无需该容器。
 
-自动检测依次检查 `PARTNER_BROWSER_CDP_URL`、本机可执行文件和 Compose 指定的 `PARTNER_BROWSER_DOCKER_URL`，使用首先找到的配置。Docker 中的本机指容器内部。要使用专用远程 Chromium，选择「远程 CDP」并填写 HTTP(S) 调试根地址或 WS(S) 的 `/devtools/browser/…` 地址。请只连接自己控制的专用实例，不要公开调试端口。原有 [Playwright MCP](mcp-presets.md) 可以独立保留，两者不需要同时安装。
+自动检测依次检查 `PARTNER_BROWSER_CDP_URL`、本机可执行文件和 Compose 指定的 `PARTNER_BROWSER_DOCKER_URL`，使用首先找到的配置。Docker 中的本机指容器内部。要使用专用远程 Chromium，选择「远程 CDP」并填写 HTTP(S) 调试根地址或 WS(S) 的 `/devtools/browser/…` 地址。请只连接自己控制的专用实例，不要公开调试端口。[Playwright MCP](mcp-presets.md) 可以独立保留，两者不需要同时安装。
 
 ## 配置文件
 

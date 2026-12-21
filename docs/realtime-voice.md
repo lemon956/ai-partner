@@ -8,6 +8,8 @@
 
 ![通话设置，① 通话模式，② 实时识别档位](images/setup/voice.png)
 
+使用豆包语音时，先按[语音控制台截图](#豆包语音控制台)检查服务、密钥和音色。
+
 ## 试拨电话
 
 在「功能概览」验证实时电话。回到聊天页，点电话按钮并授权麦克风。说一句话，确认出现字幕并能听见回复。验证和实际通话都可能计费。
@@ -18,6 +20,28 @@
 
 [查看通话流程和打断机制](voice-principles.md)
 
+## 豆包语音控制台
+
+以下是使用豆包语音时的准备步骤。只接入其他服务时，可直接查看[用途与协议](#配置与预设)。
+
+1. 在控制台选择项目，从「概览」进入服务开通页。确认实时语音识别和语音合成均已开通。若还需转写聊天里的录音文件，单独核对录音识别资源。
+
+![豆包语音概览的快速开始区域，核对项目和开通服务入口](images/setup/speech-activate.png)
+
+截图来源为[火山引擎 · 豆包语音控制台](https://docs.volcengine.com/docs/doubao-voice/quick-start-new-console?lang=zh)。
+
+2. 在该项目的「API Key 管理」中创建密钥。将它保存到栖伴「服务与密钥」的语音连接。方舟模型目录的密钥和栖伴登录令牌各有用途，请分开保存。
+
+![豆包语音 API Key 管理中的创建窗口](images/setup/speech-key.png)
+
+截图来源为[火山引擎 · 豆包语音控制台](https://docs.volcengine.com/docs/doubao-voice/quick-start-new-console?lang=zh)。
+
+3. 在「音色库」里试听音色，用卡片的更多菜单复制音色 ID。在栖伴「模型库」对应的语音合成操作中填入该 ID。
+
+![在音色库中打开音色卡片的更多选项，获取音色 ID](images/setup/speech-voice.png)
+
+截图来源为[火山引擎 · 豆包语音控制台](https://docs.volcengine.com/docs/doubao-voice/quick-start-new-console?lang=zh)。
+
 ## 配置与预设
 
 下表给出可选的火山语音示例。
@@ -26,10 +50,10 @@
 | --- | --- | --- | --- |
 | `realtime_stt` | `stt_stream` | `seed-asr-realtime-2.0` | `volc.asr.realtime` |
 | `realtime_tts` | `tts_stream` | `doubao-seed-tts-3.0` | `volc.tts.websocket` |
-| `stt` | `stt` | 原有录音识别模型 | HTTP 录音转写 |
-| `tts` | `tts` | 原有朗读模型 | HTTP 音频合成 |
+| `stt` | `stt` | 账号已开通的录音识别模型 | HTTP 录音转写 |
+| `tts` | `tts` | 账号已开通的朗读模型 | HTTP 音频合成 |
 
-API 根地址仍填写 `https://…`，后端流式适配器将连接转换为 WSS，不需要在普通 HTTP 模型接口中硬填 WebSocket 地址。新配置在模型操作或兼容声明中维护路径；连接中的旧 `paths` 仅用于兼容导入。该模型表为可选示例，通用能力与用途见[整体框架](framework.md)。
+火山语音的服务根地址填写 `https://openspeech.bytedance.com`。后端按所选流式协议建立 WSS 连接。路径在模型操作或兼容声明中维护。
 
 首次部署预设：
 
@@ -37,7 +61,7 @@ API 根地址仍填写 `https://…`，后端流式适配器将连接转换为 W
 PARTNER_INITIAL_MODEL_PRESET=volcengine-companion-streaming-v4
 ```
 
-v4 有独立的一次性应用标记与模型库备份。对于已存在 Character 等火山方案模型的配置，只补充实时连接、模型与缺失的实时绑定，保留其他模型选择和参数；新配置则继承按任务选择的默认模型。重复启动不覆盖手动修改。添加服务预设作为草稿时仍不自动绑定任何用途。
+此预设用于部署初始化。已经手动配置的服务可以直接在后台添加两个实时用途。
 
 语音设置示例，合并到 `settings`：
 
@@ -54,4 +78,4 @@ voice:
   barge_in: true
 ```
 
-`vad_http` 保留旧通话方案：端侧分段、HTTP 转写、分句音频播放。切换模式不会改变消息框录音和单条朗读用途。配置了 Key 只代表凭据存在，服务是否开通仍需测试确认。
+`vad_http` 模式由客户端分段收音，通过 HTTP 转写并分句播放。切换通话模式不会改变聊天中的录音消息和单条朗读用途。

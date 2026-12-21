@@ -1,29 +1,39 @@
 <h1 align="center"><img src="website/assets/leaf.svg" width="32" alt=""> 栖伴 · Partner</h1>
 
-<p align="center"><strong>能记住上次聊到哪儿，也能接起一通电话的个人 AI 伙伴。</strong></p>
+<p align="center"><strong>有人记得你上次没走完的那条路。</strong></p>
 <p align="center">简体中文 · <a href="README.en.md">English</a></p>
 <p align="center"><a href="https://lemon956.github.io/ai-partner/">官网</a>　·　<a href="https://lemon956.github.io/ai-partner/quickstart.html">安装图解</a>　·　<a href="https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk">下载 Android APK</a>　·　<a href="https://lemon956.github.io/ai-partner/harmony-client.html">鸿蒙签名与打包</a></p>
 
-![栖伴 Android 界面预览，从左到右为聊天、实时通话和可编辑的长期记忆。内容使用演示数据。](docs/images/partner-android.png)
+栖伴是可以部署在自己电脑或服务器上的个人 AI 伙伴。想说话时，发一段语音，或者打个电话。隔了几天再聊，栖伴可以从你愿意留下的记忆里，接上那天的话题。
 
-> **上周的你**　想慢慢恢复阅读，先从每天两页开始吧。<br>
-> **今天的你**　读到第十页了。<br>
-> **栖伴**　今天是哪一段让你舍不得合上书了？
+![栖伴 Android 界面。聊天里接着聊上次被雨打断的散步，通话中小芽挥手，记忆页记录着湖边的柳树和你的偏好。](docs/images/partner-android.png)
 
-栖伴是一套可以部署在自己电脑或服务器上的个人 AI 助手。你可以在电脑上聊一半，出门后用手机继续。上面是一段示例对话，实际回复由你选择的模型、机器人和记忆设置共同决定。
+<sub>Android 界面 · 虚构对话和记忆 · 中间为小芽的本地 3D 通话预览，公开 APK 使用语音通话界面。</sub>
 
-## 你能决定什么
+## 一起过些寻常的日子
 
-| 功能 | 试试看 |
-| --- | --- |
-| [哪些事值得记住](docs/memory.md) | 查看一条记忆来自哪次聊天，置顶、纠正或让它忘掉。多个机器人可以共享你的偏好，各自保留独立的聊天和约定。 |
-| [怎么陪你聊天](docs/realtime-voice.md) | 发一条可回放的语音，或拨通实时电话，边说边看字幕，随时插话。通话记录和文字聊天分开保存。 |
-| [能替你做什么](docs/tools-and-reminders.md) | 让它搜索网页、查看来源，或授权手机日历，把“周五傍晚去散步”写成日程。到点后由系统日历提醒。 |
-| [每一步用哪个模型](docs/model-routers.md) | 聊天、记忆、看图、语音可分别选模型，也可设置全局路由和降级。通过[调用追踪](docs/agent-tracing.md)查看实际调用的模型、工具与耗时。 |
+**「我今天又去湖边了。」**
+
+上次走到一半就下雨了。今天再提起那片湖，栖伴可能会问你，这回走到那棵大柳树了吗？打开[记忆](docs/memory-settings.md)，可以查看它记住了什么，纠正细节，或让它忘掉。
+
+**「今天有点累，陪我说说话吧。」**
+
+给[喜欢的伙伴](docs/companion-biographies.md)选一个名字和聊天风格，告诉它你希望先被倾听。想听见回应时，可以[打电话](docs/realtime-voice.md)，边听边看字幕，随时插话。每位伙伴都有自己的聊天，通话记录单独保存。
+
+**「周五傍晚，想再去走走。」**
+
+一件挂念的事可以留在[生活事件](docs/tools-and-reminders.md)里，等下次聊起。确定了出门时间，再授权栖伴把约定写进[系统日历](docs/tools-and-reminders.md#日程规则与类别)，到点由日历提醒。
+
+你可以在电脑和手机上继续同一段聊天。对话和记忆保存在自己的服务里，[模型和语音服务](docs/admin-configuration.md)由你选择。开启外部模型、语音或搜索时，相关请求会发送给服务商，可能产生费用。
 
 ## 在自己的电脑上开始
 
-准备支持 `configs.content` 的 Docker Compose v2、curl 和 OpenSSL。下面的命令会创建 `partner` 目录和随机凭据，拉取[公开镜像](https://github.com/lemon956/ai-partner/pkgs/container/ai-partner)并启动服务。镜像支持 Linux AMD64 和 ARM64，无需本地编译。已有部署请看[更新指南](docs/quickstart.md)。
+第一次使用可以跟着[安装图解](docs/quickstart.md)走，也可以展开下方命令直接启动。[公开镜像](https://github.com/lemon956/ai-partner/pkgs/container/ai-partner)支持 Linux AMD64 和 ARM64。
+
+<details>
+<summary>用 Docker 启动栖伴（Bash / Zsh 或 Fish）</summary>
+
+准备支持 `configs.content` 的 Docker Compose v2、curl 和 OpenSSL。下面的命令会创建 `partner` 目录和随机凭据，拉取镜像并启动服务。
 
 **Bash / Zsh**
 
@@ -46,11 +56,11 @@ and printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\n' (openssl rand -hex 
 and docker compose up -d
 ```
 
-1. 用编辑器打开 `partner/.env`，复制 `PARTNER_ACCESS_TOKEN` 的值。请勿分享这个文件。
+</details>
+
+1. 启动后，用编辑器打开部署目录中的 `.env`，复制 `PARTNER_ACCESS_TOKEN` 的值。请勿分享这个文件。
 2. 打开[本机管理后台](http://127.0.0.1:8000/admin/)，按[配置图解](docs/admin-configuration.md)接入第一个模型，绑定「日常对话」并验证。
 3. 进入[聊天网页](http://127.0.0.1:8000/)。手机需要连接同一后端，请先配置[局域网访问](docs/deployment.md#局域网访问)或 [HTTPS 网关](docs/gateway.md)。
-
-**数据与费用**　聊天记录和记忆保存在你部署的服务中。使用外部模型、语音或搜索服务时，请求内容会按功能发送给相应服务商，可能产生费用。
 
 [全部文档](docs/README.md) · [工作原理](docs/principles.md) · [记忆评测](docs/memory-lab.md) · [源码部署](docs/deployment.md) · [开发与测试](docs/development.md) · [版本发布](docs/publishing.md)
 

@@ -2,6 +2,8 @@
 
 [登录后台](quickstart.md#4-登录管理后台)后，以 **Chat Completions** 流式服务为例操作。截图使用演示数据，按图中编号填写自己的参数。
 
+使用火山方舟时，可以按[方舟控制台截图](ark-model-discovery.md)创建密钥并批量导入模型，然后直接从第 4 步绑定用途。
+
 ## 1. 填服务地址和密钥
 
 打开「服务与密钥」→「默认连接 API」，也可以「从预设添加」。
@@ -60,4 +62,4 @@
 | 测试提示 400 或 404 | 核对服务地址、协议、模型 ID 和请求参数，确认没有重复拼接接口路径 |
 | 模型测试通过，概览仍待验证 | 在功能概览单独执行「验证此用途」 |
 
-下一步可以[设置机器人](companion-biographies.md)、[打开记忆](memory-settings.md)、[配置通话](realtime-voice.md)或[添加备用模型](model-routers.md)。特殊鉴权、并发保存与 YAML 导入见[后台字段参考](admin-reference.md)。
+现在就可以[开始聊天](companion.md)，也可以[设置机器人](companion-biographies.md)、[打开记忆](memory-settings.md)、[配置通话](realtime-voice.md)或[添加备用模型](model-routers.md)。特殊鉴权、并发保存与 YAML 导入见[后台字段参考](admin-reference.md)。

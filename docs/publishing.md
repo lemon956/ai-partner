@@ -7,8 +7,17 @@
 ## 首次准备
 
 1. 在仓库 Settings → Pages 选择 GitHub Actions 作为 Source。启用仓库的 Actions，确保可用 Pages 部署和包写入权限。参见 [GitHub Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)。
-2. 提交前查看 `git status --short`，只加入源代码、公开示例与文档。不要提交真实 YAML、`.env`、签名私钥、口令、调试 Profile、数据库、截图证据或个人测试数据。
+
+![GitHub 仓库顶部的 Settings 选项卡，从这里进入 Pages](images/setup/github-settings.png)
+
+截图来源为[GitHub Docs · 配置 Pages 发布来源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
+
+2. 提交前查看 `git status --short`，只加入源代码、公开示例与文档。不要提交真实 YAML、`.env`、签名私钥、口令、调试 Profile、数据库或含有个人数据的截图。
 3. 发布首个版本后，在个人或组织的 Packages → 对应镜像 → Package settings 中核对可见性。需要匿名拉取时将包设为 Public。镜像首次发布可能默认私有，仓库公开与包公开分别管理。参见 [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。
+
+![GitHub Packages 的包详情页，右下方打开 Package settings](images/setup/github-package.png)
+
+截图来源为[GitHub Docs · 包的访问权限与可见性](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)。
 
 ## 发布 Android 安装包
 
@@ -98,6 +107,10 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory website/dist
 ```
 
 生成器会重建 `website/dist`、搜索索引和 `compose.yaml`。请勿手工编辑生成目录。推送文档或站点改动到 `main` 后，Actions 自动部署。拉取请求只执行构建验证。需要重新发布时可在 Partner documentation 工作流下选择 Run workflow 并指定 main。
+
+![GitHub Actions 的 Run workflow 按钮，栖伴仓库中先选 Partner documentation 工作流](images/setup/github-workflow.png)
+
+截图来源为[GitHub Docs · 手动运行工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)。
 
 ## 自己维护分支
 

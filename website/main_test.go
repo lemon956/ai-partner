@@ -22,6 +22,16 @@ func TestGenerate(t *testing.T) {
 }
 
 func TestGuidesAndScreenshots(t *testing.T) {
+	// Platform screenshots need an adjacent source link that works in both
+	// Markdown on GitHub and the generated guide.
+	sources := map[string]string{
+		"harmony-":         "developer.huawei.com",
+		"ark-":             "docs.volcengine.com",
+		"speech-":          "docs.volcengine.com",
+		"github-":          "docs.github.com",
+		"github-registry":  "github.com",
+		"android-download": "github.com",
+	}
 	expected := make(map[string]bool)
 	for _, name := range screenshots {
 		expected["images/setup/"+name+".png"] = false
@@ -46,6 +56,17 @@ func TestGuidesAndScreenshots(t *testing.T) {
 				continue
 			}
 			expected[file] = true
+			name := strings.TrimSuffix(strings.TrimPrefix(file, "images/setup/"), ".png")
+			host := sources[name]
+			if prefix, _, ok := strings.Cut(name, "-"); ok && host == "" {
+				host = sources[prefix+"-"]
+			}
+			if host != "" {
+				pattern := `\(` + regexp.QuoteMeta(file) + `\)\n\n[^\n]*\]\(https://` + regexp.QuoteMeta(host) + `/[^\s)]+\)`
+				if !regexp.MustCompile(pattern).Match(src) {
+					t.Errorf("%s needs a source link to %s below %s", p.ID, host, file)
+				}
+			}
 			data, err := os.ReadFile("../docs/" + file)
 			if err != nil {
 				t.Fatal(err)

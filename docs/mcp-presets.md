@@ -55,7 +55,7 @@ settings:
 
 ## 第三方服务与自定义连接
 
-保留 [Context7](https://github.com/upstash/context7) 文档查询、[GitHub](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md) 只读查询和自定义 Streamable HTTP 连接。旧版已添加的 Playwright HTTP 地址继续作为外部连接使用。托管服务的认证、额度与费用由供应商决定。
+支持 [Context7](https://github.com/upstash/context7) 文档查询、[GitHub](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md) 只读查询和自定义 Streamable HTTP 连接。托管服务的认证、额度与费用由供应商决定。
 
 1. 展开「第三方服务与开源项目」，添加预设，或直接添加外部连接。填写后端可以访问的服务地址，按需提供 Bearer 令牌。
 2. 保存后点击「读取工具列表」。新外部连接默认关闭、允许列表为空，可以保持关闭进行发现。

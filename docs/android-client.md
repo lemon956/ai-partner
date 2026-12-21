@@ -7,7 +7,12 @@
 ## 安装与更新
 
 1. 在手机上下载 `partner-android.apk`，打开文件并按系统提示安装。GitHub 列出的 `Source code` 是源码压缩包。
-2. 有旧版本时直接覆盖安装。如果系统提示签名冲突，请先核对安装来源。自行编译的包和官方包通常使用不同密钥，卸载会清除本机设置和未发送草稿。
+2. 更新时请使用相同签名的安装包覆盖安装。如果系统提示签名冲突，请先核对安装来源。自行编译的包和官方包通常使用不同密钥，卸载会清除本机设置和未发送草稿。
+
+![栖伴 GitHub Release 的 Assets，第一项是 APK，第二项是校验文件](images/setup/android-download.png)
+
+截图来源为[栖伴在 GitHub Releases 发布的 Android 安装包](https://github.com/lemon956/ai-partner/releases/tag/android-v0.8.8)。
+
 3. 准备[已部署的服务](quickstart.md)、服务地址和个人访问令牌。模型、服务商密钥、机器人和路由统一在独立的管理后台配置。
 
 需要验证安装包时，将 APK 与校验文件放在同一目录。安装 Android SDK Build Tools 后可执行第二条命令查看签名证书。

@@ -8,7 +8,7 @@
 | 自己管理调试证书和设备 | [B · 手动签名](#手动签名) | 已签名的调试 HAP |
 | 准备提交应用市场 | [C · 正式发布](#正式发布) | 用发布证书签名的 APP 包 |
 
-下图均为操作示意，界面名称可能随开发工具版本调整。图片中的文件名和设备名为示例。
+下文使用华为公开文档的界面截图。图中的包名、密钥别名和文件路径属于华为示例，请使用自己的工程信息。
 
 ## 打开工程
 
@@ -28,9 +28,11 @@ python3 scripts/prepare-voiceprint.py --harmony
 
 在 DevEco Studio 打开 **File → Project Structure → Project → Signing Configs → default**。勾选 **Automatically generate signature**，登录开发者账号并按提示授权，点击 **Apply → OK**。
 
-![A　DevEco Studio 中选择 default、开启自动签名、选择真机运行 entry](images/setup/harmony-auto.png)
+![DevEco Studio 的 Signing Configs 页面，勾选 Automatically generate signature](images/setup/harmony-auto.png)
 
-在工具栏选择已连接的真机，点击 **Run**。手机自动打开栖伴后，直接前往[安装后检查](#安装后检查)。如果账号无法关联工程包名，请先核对开发者账号有权使用的应用标识。详见[华为真机调试与签名](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-hmos-signing/)。
+截图来源为[华为开发者联盟 · 自动签名](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto)。
+
+在工具栏选择已连接的真机，点击 **Run**。手机上打开栖伴后，前往[安装后检查](#安装后检查)。如果账号无法关联工程包名，请核对自己有权使用的应用标识。
 
 ## 手动签名
 
@@ -64,17 +66,17 @@ set -gx PATH "$JAVA_HOME/bin" "$HARMONY_CLI/bin" "$DEVECO_SDK_HOME/default/openh
 python3 scripts/generate-harmony-signing.py
 ```
 
-![B1　密钥库与口令留在本机，只上传 partner.csr，下载调试证书](images/setup/harmony-csr.png)
-
 打开 `.signing/harmony/`。请加密备份 `partner.p12` 和 `partner.password`。申请证书只需选中 **`partner.csr`**，不要发送整个目录。
 
 ### B2　申请调试证书
 
-登录[华为开发者中心](https://developer.huawei.com/consumer/cn/)，进入 **开发者管理 → ID、证书和 Profile → 证书 → 新增证书**。选择 **调试证书**，填写便于识别的名称，上传上一步的 CSR，提交后下载 `.cer`。
+登录[华为开发者中心](https://developer.huawei.com/consumer/cn/)，进入 **开发者管理 → ID、证书和 Profile → 证书 → 新增证书**。选择 **调试证书**。图中的 `HarmonyOS.csr` 换成上一步生成的 `partner.csr`，提交后下载证书。
 
-![B2　在证书页面选择调试证书、上传 CSR 并下载 cer 文件](images/setup/harmony-certificate.png)
+![华为开发者中心新增证书窗口，选择调试证书并上传 CSR 文件](images/setup/harmony-certificate.png)
 
-将下载的 `.cer` 放入 `.signing/harmony/`，保留原密钥。详见[申请调试证书](https://developer.huawei.com/consumer/cn/doc/app/agc-help-add-debugcert-0000001914263178/)。
+截图来源为[华为开发者联盟 · 申请调试证书](https://developer.huawei.com/consumer/cn/doc/doccenter-getting-started/agc-help-debug-cert-0000002283256797)。
+
+下载证书后把 `.cer` 放入 `.signing/harmony/`，保留生成这份 CSR 时使用的密钥。
 
 ### B3　注册设备并申请调试 Profile
 
@@ -88,9 +90,17 @@ hdc list targets
 hdc shell bm get --udid
 ```
 
-3. 在 **设备 → 新增设备** 中登记手机 UDID。进入 **Profile → 新增**，选择调试类型，依次选择应用、B2 的调试证书和本次登记的手机。生成后下载 `.p7b`。
+3. 在「开发者管理 → ID、证书和 Profile → 设备」添加手机，填写设备名称、类型和刚才取得的 UDID。
 
-![B3　在调试 Profile 中同时选定应用、调试证书和已经登记的设备](images/setup/harmony-profile.png)
+![华为开发者中心的设备登记表单，依次填写名称、类型和 UDID](images/setup/harmony-device.png)
+
+截图来源为[华为开发者联盟 · 注册设备](https://developer.huawei.com/consumer/cn/doc/doccenter-getting-started/agc-help-add-device-0000002283189937)。
+
+4. 在「Profile → 添加」中选应用、填写 Profile 名称，类型选「调试」。关联 B2 申请的证书和本次登记的手机，提交并下载 `.p7b`。
+
+![添加 Profile 时选择应用、调试类型、证书与设备](images/setup/harmony-profile.png)
+
+截图来源为[华为开发者联盟 · 申请调试 Profile](https://developer.huawei.com/consumer/cn/doc/doccenter-getting-started/agc-help-debug-profile-0000002248181278)。
 
 将 `.p7b` 放回 `.signing/harmony/`。该目录内只保留一份 `.cer` 和一份 `.p7b`，旧文件另行备份。换手机后请更新设备列表、重新下载 Profile 并签名。参阅[注册调试设备](https://developer.huawei.com/consumer/cn/doc/App/agc-help-add-device-0000001946142249/)和[申请调试 Profile](https://developer.huawei.com/consumer/cn/doc/doccenter-getting-started/agc-help-debug-profile-0000002248181278)。
 
@@ -105,9 +115,13 @@ env HARMONY_MODE=debug bash scripts/build-native-harmony.sh
 python3 scripts/sign-native-harmony.py
 ```
 
-![B4　从未签名 HAP 到签名校验通过，再通过 USB 安装的终端示意](images/setup/harmony-build.png)
+脚本直接读取上一步准备的文件。若改用 DevEco Studio 手动签名，请在「Signing Configs」关闭自动签名，选择对应的密钥库、Profile 和证书。
 
-看到「签名和验签通过」后，在 `.build/harmony-native/` 找到 `partner-<版本>-harmony-debug-signed.hap`。需要直接安装时运行以下命令，它会重新签名、检查设备、安装并启动。
+![DevEco Studio 的手动签名面板，配置密钥库、别名、Profile 与证书](images/setup/harmony-build.png)
+
+截图来源为[华为开发者联盟 · 手动签名](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-manual)。
+
+使用脚本时，看到「签名和验签通过」后，在 `.build/harmony-native/` 查找 `partner-<版本>-harmony-debug-signed.hap`。以下命令会重新签名、检查设备、安装并启动。
 
 **Bash / Zsh · Fish**
 
@@ -121,12 +135,20 @@ python3 scripts/sign-native-harmony.py --install
 
 面向应用市场时，在 AppGallery Connect 创建应用并核对包名，使用独立的发布密钥和发布 Profile。
 
-![C　生成发布密钥和 CSR、申请发布证书和 Profile、构建 app 文件](images/setup/harmony-release.png)
+1. 在 DevEco Studio 选择 **Build → Generate Key and CSR**，创建独立的发布密钥库和 CSR，保存好密钥别名与口令。
 
-1. 在 DevEco Studio 选择 **Build → Generate Key and CSR**，创建发布密钥库和 CSR，保存好密钥别名与口令。
+![DevEco Studio 生成密钥和 CSR 的第一步，输入文件名并选择保存位置](images/setup/harmony-csr.png)
+
+截图来源为[华为开发者联盟 · 生成密钥和证书请求文件](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-manual)。
+
 2. 在开发者中心申请 **发布证书**，上传发布 CSR。为目标应用和这份证书申请 **发布 Profile**，下载对应的 `.cer` 和 `.p7b`。
-3. 回到 **Signing Configs → default**，关闭自动签名，选择发布密钥库，填写别名和口令，选中发布证书与发布 Profile。
-4. 选择发布构建，使用 **Build → Build Hap(s)/APP(s) → Build APP(s)**。在构建输出中找到签名的 `.app`，核对包名和版本，按[华为发布应用指南](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-publish-app/)提交。不要把包含口令和签名路径的本地 IDE 配置提交到仓库。
+3. 在「Signing Configs → default」关闭自动签名，选择发布密钥库，填写别名和口令，选中发布证书与发布 Profile。下图用来定位字段，发布时请核对所有文件属于发布环境。
+
+![DevEco Studio 发布指南中的签名配置，底部为 Profile 和证书路径](images/setup/harmony-release.png)
+
+截图来源为[华为开发者联盟 · 发布应用](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-publish-app)。
+
+4. 选择发布构建，执行 **Build → Build Hap(s)/APP(s) → Build APP(s)**。在构建输出中找到签名的 `.app`，核对包名和版本后按[华为发布应用指南](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-publish-app)提交。不要提交含有口令和签名路径的本地 IDE 配置。
 
 ## 安装后检查
 

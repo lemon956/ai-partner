@@ -25,7 +25,9 @@ type page struct{ Group, ID, Title string }
 
 var pages = []page{
 	{"开始使用", "quickstart", "安装与登录"},
+	{"开始使用", "companion", "和栖伴过一天"},
 	{"管理后台", "admin-configuration", "接通第一个模型"},
+	{"管理后台", "ark-model-discovery", "火山方舟模型导入"},
 	{"管理后台", "companion-biographies", "机器人与人物档案"},
 	{"管理后台", "memory-settings", "配置记忆"},
 	{"管理后台", "realtime-voice", "配置通话"},
@@ -54,11 +56,14 @@ var pages = []page{
 	{"开发与参考", "publishing", "镜像、APK 与网站发布"},
 }
 
-// Only reviewed screenshots and diagrams referenced by the guides may ship.
+// Only reviewed images referenced by the guides may ship.
 var screenshots = []string{
 	"login", "navigation", "connection", "protocol", "model", "binding", "verify",
 	"routing", "robot", "memory", "lab", "voice", "search", "trace-demo",
-	"harmony-auto", "harmony-csr", "harmony-certificate", "harmony-profile", "harmony-build", "harmony-release",
+	"story-chat", "story-memory", "android-download",
+	"ark-permissions", "speech-activate", "speech-key", "speech-voice",
+	"github-settings", "github-registry", "github-package", "github-workflow",
+	"harmony-auto", "harmony-csr", "harmony-certificate", "harmony-device", "harmony-profile", "harmony-build", "harmony-release",
 }
 
 type entry struct{ Page, Title, URL, Text string }

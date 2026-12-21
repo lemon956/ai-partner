@@ -85,17 +85,13 @@ make integration-test
 
 架构与 API 契约见 [docs/architecture.md](architecture.md)。
 
-搜索、日历、定时与事件提醒的使用及执行边界见 [docs/tools-and-reminders.md](tools-and-reminders.md)。
+搜索、生活事件跟进和日历写入的使用方式见[工具与系统日历](tools-and-reminders.md)。
 
 登录首次验证后保持 30 天，同源聊天沿用普通设备会话，管理后台使用独立管理会话；退出当前设备会撤销服务端会话并清空页面状态。聊天页电话按钮直接打开当前会话的通话界面，保留手动录音、转写和单条消息播报。设置页面和登录保留说明见 [客户端文档](client.md)。
 
-## 模型路由的旧配置兼容
+## 路由 YAML 与自动化测试
 
-0.8.8 的独立路由曾为每个用途单独维护成员和版本。全局调度页面不再提供这套编辑器，旧数据与已发布的绑定保留。在「功能模型」将旧绑定切换为「跟随全局」并保存即可迁移该用途。旧成员不会自动复制到模型库。原有试算和记录接口继续可用，后台日常配置无需额外执行试算。
-
-### 路由 YAML 与自动化测试
-
-[全局调度示例](design/global-routing.example.yaml)与[独立路由示例](design/router-models.example.yaml)使用虚构服务。现有部署先导出目录，再合并 `settings.global_routing`、`settings.model_bindings` 及所需的模型和连接。首次初始化自动导入，已有数据库需要在「同步与文件导入」显式导入。导入会替换模型目录，勿用示例覆盖自己的配置。
+[全局调度示例](design/global-routing.example.yaml)使用虚构服务。合并 `settings.global_routing` 和 `settings.model_bindings` 前，先导出当前目录，并检查每个服务和模型引用。已有数据库需要在「模型库 → 同步与文件导入」中执行「从 YAML 导入模型目录」。导入会替换模型目录。
 
 **Bash / Zsh · Fish**
 

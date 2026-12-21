@@ -148,7 +148,7 @@ curl --fail --silent --show-error http://127.0.0.1:8000/api/health
 | --- | --- |
 | 后台保存人格、密钥、记忆策略 | 下一次请求使用新配置 |
 | 保存模型库，或从 YAML 显式导入模型 | 事务保存，下一次请求使用新模型和用途绑定 |
-| 手工修改实际 YAML 中的业务配置 | 在「系统与文件」点击「从文件重载」，或重启应用 |
+| 手工修改实际 YAML 中的业务配置 | 在「配置文件」点击「同步文件并保留草稿」，或重启应用 |
 | YAML 中的监听地址、数据库连接等系统项 | 保存后重启应用；环境覆盖项仍以环境为准 |
 | `.env` 中的访问令牌、模型密钥等容器环境 | 执行 `docker compose up -d --force-recreate partner` |
 | npm 源、Go 模块源、基础镜像或应用源码 | 执行 `docker compose up -d --build` |
@@ -197,7 +197,7 @@ sudo chown 65532:65532 .data/config-edit/partner.yaml
 and sudo docker compose cp -a .data/config-edit/partner.yaml partner:/app/config/partner.yaml
 ```
 
-`cp -a` 会保留源文件 UID/GID，见 [Compose cp 说明](https://docs.docker.com/reference/cli/docker/compose/cp/)。回到「管理后台 → 系统与文件」，点击「从文件重载」，确认校验通过；如果修改了模型，还需在「模型库」点击「从 YAML 导入模型」。文件有误时，正在运行的实例会保留原有效配置；修正文件后再重载，避免直接重启到错误配置。
+`cp -a` 会保留源文件 UID/GID，见 [Compose cp 说明](https://docs.docker.com/reference/cli/docker/compose/cp/)。回到「管理后台 → 配置文件」，点击「同步文件并保留草稿」，确认校验通过；如果修改了模型，还需在「模型库 → 同步与文件导入」点击「从 YAML 导入模型目录」。文件有误时，正在运行的实例会保留原有效配置；修正文件后再重载，避免直接重启到错误配置。
 
 若自行改为宿主机目录挂载，应挂载整个配置目录，并让容器用户 `65532:65532` 能读取、创建和原子替换文件。启用 SELinux 的宿主机还需正确的挂载标签。已有配置先从卷迁出；空目录或示例文件不能替代现有配置备份。
 
@@ -351,7 +351,7 @@ docker compose up -d partner
 
 普通 HTTP 局域网网址可用于文字、图片和后台功能；浏览器实时通话需要 HTTPS 安全上下文，直接通过局域网 HTTP 打开不会获得麦克风能力。需要语音时使用受设备信任的 HTTPS 入口；HTTPS 页面也应连接同源的 HTTPS/WSS 后端。
 
-项目提供 `https` Compose profile，新模板默认启用；证书由网关自动提供，用户在网页中下载或扫码安装。局域网 IP 与设备引导见 [局域网 HTTPS](lan-https.md)。
+从源码部署并复制 `.env.example` 时，默认启用 `https` Compose profile；证书由网关自动提供，用户在网页中下载或扫码安装。局域网 IP 与设备引导见 [局域网 HTTPS](lan-https.md)。
 
 网关的监听地址、端口、转发目标及自定义 Caddyfile 可直接配置，外部 Caddy/Nginx 示例见 [网关配置](gateway.md)。原生 Android 不依赖浏览器收音能力，网页麦克风仍遵守浏览器安全上下文规则。
 
@@ -368,6 +368,14 @@ ssh -N -L 18000:127.0.0.1:8000 user@server
 保持 SSH 连接，在自己电脑打开 <http://127.0.0.1:18000>，管理后台为同地址下的 `/admin`，仍需个人访问令牌。
 
 若使用域名，配置 HTTPS 反向代理到 `127.0.0.1:8000`，让网页与 API 使用同一来源；转发原始 Host，关闭 SSE 响应缓冲并设置足够的上游超时。数据库端口保留回环映射，无需公开。前后端跨来源部署时，需在后端配置允许的完整来源地址，并重启应用。
+
+## 服务重启与数据保留
+
+更新时沿用同一个 Compose 项目名、PostgreSQL 数据库和配置卷。默认部署把数据库存在 `partner-postgres`，把配置文件存在 `partner-config`。升级前建议备份这两部分。不要在更新时执行 `docker compose down -v`，它会删除项目的数据卷。
+
+已完成的用途验证结果和检查时间保存在 PostgreSQL。配置变更后需要重新验证，超过 24 小时会提示复测。模型路由的延迟、成功率和冷却状态在服务重启后重新统计。
+
+重启会断开正在进行的通话。未完成的功能测试需要手动重新发起，系统不会自动重复调用模型。概览不保存测试录音、视频或生成的样例内容。
 
 ## 常见故障排查
 
@@ -439,7 +447,7 @@ docker compose logs --tail=150 partner db
 
 ## 联网与浏览器
 
-从 0.8.15 起可使用[浏览器搜索与网页读取](web-search.md)。使用 Docker 时，可将 `browser` 追加到 `.env` 的 `COMPOSE_PROFILES`，例如 `https,browser`，再按常规构建。已更新主服务时只需 `docker compose --profile browser up -d browser`。仅 API 模式无需安装浏览器。
+可以使用[浏览器搜索与网页读取](web-search.md)。使用 Docker 时，可将 `browser` 追加到 `.env` 的 `COMPOSE_PROFILES`，例如 `https,browser`，再按常规构建。已更新主服务时只需 `docker compose --profile browser up -d browser`。仅 API 模式无需安装浏览器。
 
 ## 本地 MCP 工具
 

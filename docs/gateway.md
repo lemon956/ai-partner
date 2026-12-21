@@ -1,6 +1,29 @@
 # 网关配置
 
-应用支持内置 Caddy，也可放在已有 Caddy/Nginx 后面。网关配置由部署者通过 `.env` 和配置文件维护；管理后台的“安全访问”负责设备看到的 HTTPS 入口、证书来源和安装引导，不会直接改写网关的监听或路由。
+先选一种接入方式。如果只是想让另一台设备连接栖伴，也可以先看[局域网访问](deployment.md#局域网访问)。
+
+| 需求 | 入口 | 默认端口 |
+| --- | --- | --- |
+| 在后台预览和发布网关配置 | Compose 的 `gateway` 服务 | HTTP 8080，HTTPS 9443 |
+| 用配置文件提供局域网 HTTPS | Compose 的 `https` 服务 | HTTPS 8443 |
+| 使用已经部署的 Caddy 或 Nginx | [外部域名网关](#使用外部域名网关) | 由外部网关决定 |
+
+## 在后台管理网关
+
+首次启动在部署目录执行。默认只监听本机。如果要让局域网设备访问，先在 `.env` 中把 `PARTNER_GATEWAY_BIND_ADDRESS` 设为服务器的局域网 IP。
+
+**Bash / Zsh · Fish**
+
+```sh
+docker compose --profile gateway up -d partner gateway
+```
+
+1. 打开「管理后台 → 访问与网关」，确认显示「网关已连接」。
+2. 选择「HTTP 网关」「局域网 HTTPS」或「公网 HTTPS」。填写域名或 IP，省略协议和端口。公网域名需指向服务器，并让公网 80 和 443 端口的流量到达网关。
+3. 点「预览配置」，核对地址和端口。保存本页后点「发布到网关」。需要修改宿主机端口时，先调整 `.env` 里的 `PARTNER_GATEWAY_HTTP_PORT` 和 `PARTNER_GATEWAY_HTTPS_PORT`，再执行上面的命令更新端口映射。
+4. 从实际使用的设备打开发布后的入口。选择局域网 HTTPS 时，按[证书引导](lan-https.md)完成信任和连接检查。
+
+「发布到网关」只更新 `gateway` 服务。下面的 `https` 服务使用独立的配置文件和数据卷。
 
 ## 内置局域网 HTTPS
 
@@ -97,7 +120,7 @@ PARTNER_PUBLIC_URL=https://partner.example.com
 
 将示例域名换为自己的真实域名，按实际 DNS 和证书方案部署网关，然后执行 `docker compose up -d --build partner` 更新应用。由内置网关切换过来时，可执行 `docker compose --profile https stop https` 停止原网关，保留证书卷。
 
-也可取消上述 `PARTNER_ACCESS_MODE` / `PARTNER_PUBLIC_URL` 环境覆盖，改在“管理后台 → 安全访问”选择受信任域名 HTTPS 并保存地址，重启应用生效。外部网关和 DNS 的地址仍需同步配置。
+也可取消上述 `PARTNER_ACCESS_MODE` 和 `PARTNER_PUBLIC_URL` 环境覆盖，在「管理后台 → 访问与网关 → 外部网关与设备引导」选择「已有受信任域名 HTTPS」，保存地址并按提示重启。外部网关和 DNS 的地址仍需同步配置。
 
 提供两种宿主机网关示例：
 

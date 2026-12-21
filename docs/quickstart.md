@@ -79,7 +79,7 @@ curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/a
 
 **[继续看图配置第一个模型 →](admin-configuration.md)**
 
-验证通过后，打开 [聊天网页](http://127.0.0.1:8000/) 用同一令牌单独登录，发送第一条消息。手机可[直接下载 Android APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk)，参照[连接说明](android-client.md)登录。鸿蒙设备见[申请签名和打包图解](harmony-client.md)。
+验证通过后，打开 [聊天网页](http://127.0.0.1:8000/) 用同一令牌单独登录，发送第一条消息。看看[怎样接着上次的话题聊](companion.md)。手机可[直接下载 Android APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk)，参照[连接说明](android-client.md)登录。鸿蒙设备见[申请签名和打包图解](harmony-client.md)。
 
 ## 已有源码部署如何换成镜像
 
@@ -93,6 +93,14 @@ docker compose --project-directory . -f deploy/compose.ghcr.yaml up -d
 ```
 
 以后仍用这份镜像版文件管理容器。自定义过端口、挂载、网关或可选服务的部署，切换前应对比两份配置。
+
+## 核对镜像版本
+
+在 GitHub 镜像页看「Recent tagged image versions」下的数字版本。「OS / Arch」可查看支持的系统和架构。按上面的 Compose 步骤安装时，部署文件已指定镜像版本，无需复制截图里的 `sha-…` 命令。
+
+![栖伴的 GHCR 镜像页，数字版本标签和提交标签列在一起](images/setup/github-registry.png)
+
+截图来源为[栖伴 GitHub Container Registry 镜像页](https://github.com/lemon956/ai-partner/pkgs/container/ai-partner)。
 
 ## 常见问题
 

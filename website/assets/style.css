@@ -178,3 +178,9 @@ body:has(dialog[open]){overflow:hidden}
 .topics span{color:var(--green)}
 .topics a:hover{background:#deecdf}
 @media(max-width:600px){.topics a{font-size:13px;padding:12px 10px}.topics{gap:7px}}
+
+.companion-story{background:linear-gradient(130deg,#f7f5e9,#e5efe5);margin-block:44px;grid-template-columns:1fr 1.14fr}
+.story-pair{display:flex;align-items:center;justify-content:center;gap:5%;box-shadow:none;overflow:visible}
+.story-pair img{aspect-ratio:780/1688;width:45%;max-width:213px;border-radius:9%/4.2%;box-shadow:0 12px 28px #22483120,0 0 0 1px #294f3e0a}
+.story-pair img+img{margin-top:9%}
+@media(max-width:800px){.companion-story{grid-template-columns:1fr;gap:26px;margin-block:32px}.story-pair img{width:47%}}
