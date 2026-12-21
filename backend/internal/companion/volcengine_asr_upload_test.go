@@ -275,7 +275,7 @@ func TestUploadASRChatMultipartAndDiagnosticUseSameDriver(t *testing.T) {
 	if response.StatusCode != 200 || !strings.Contains(string(raw), "来自上传") {
 		t.Fatal(response.StatusCode, string(raw))
 	}
-	client := testClient{t: t, url: app.URL, token: "test-token"}
+	client := testClient{t: t, url: app.URL, token: "test-token"}.withAdmin(store)
 	client.request("POST", "/api/admin/models/"+profile.ID+"/test?capability=stt&operation=selected", modelTestInput{Audio: &diagnosticAudio{Name: "local.wav", ContentType: "audio/wav", Data: base64.StdEncoding.EncodeToString(silentWAV())}}, 200)
 }
 

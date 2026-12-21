@@ -250,7 +250,7 @@ func TestVoiceAPIAuthAndTransientAudio(t *testing.T) {
 	}
 	server := httptest.NewServer(NewServer(store, NewCompatibleProvider(), Config{AccessToken: "owner"}))
 	defer server.Close()
-	client := testClient{t: t, url: server.URL, token: "owner"}
+	client := testClient{t: t, url: server.URL, token: "owner"}.withAdmin(store)
 	client.request("POST", "/api/voice/speech", map[string]string{"text": "你好"}, 200)
 	client.request("POST", "/api/voice/speech", map[string]string{"text": strings.Repeat("字", 4001)}, 422)
 	client.request("POST", "/api/admin/models/voice/test?capability=tts", nil, 200)

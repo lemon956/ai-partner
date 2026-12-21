@@ -409,7 +409,7 @@ func TestRound1ModelProbeDiagnostics(t *testing.T) {
 	}
 	server := httptest.NewServer(NewServer(s, NewCompatibleProvider(), Config{AccessToken: "round1-test-only"}))
 	defer server.Close()
-	client := testClient{t: t, url: server.URL, token: "round1-test-only"}
+	client := testClient{t: t, url: server.URL, token: "round1-test-only"}.withAdmin(s)
 	// MODEL-07 explicitly allows a verifiable text OR status result. Do not
 	// turn missing chat text preview into a defect by strengthening that case.
 	t.Run("MODEL-07/observable_status", func(t *testing.T) {

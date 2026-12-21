@@ -1,13 +1,112 @@
-import {useEffect,useState,type FormEvent} from 'react';
-import {LogOut,ShieldCheck} from 'lucide-react';
+import {useEffect, useState, type FormEvent} from 'react';
+import {Eye, EyeOff, KeyRound, Leaf, LogOut, ShieldCheck, UserRound} from 'lucide-react';
 import AdminPanel from './AdminPanel';
-import {api,adminLogin,adminLogout} from './api';
+import {adminLogin, adminLogout, adminSession} from './api';
 
-export default function App(){
- const [ready,setReady]=useState(false),[loading,setLoading]=useState(true),[token,setToken]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- async function check(){setLoading(true);try{await api('/admin/catalog');setReady(true);setError('');}catch(e){setReady(false);if((e as {status?:number}).status!==401&&(e as {status?:number}).status!==403)setError((e as Error).message);}finally{setLoading(false);}}
- useEffect(()=>{void check();},[]);
- async function login(event:FormEvent){event.preventDefault();setBusy(true);setError('');try{await adminLogin(token.trim());setToken('');await check();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
- async function logout(){setBusy(true);setError('');try{await adminLogout();setReady(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
- return <div className="admin-app"><header className="admin-app-header"><a className="admin-app-brand" href="/admin/"><ShieldCheck size={23}/><strong>栖伴 · 服务管理后台</strong></a><div><a href="/" target="_blank" rel="noreferrer">打开聊天客户端</a>{ready&&<button className="text-button" disabled={busy} onClick={()=>void logout()}><LogOut size={16}/>退出管理登录</button>}</div></header><main className="admin-app-main">{loading?<p role="status">正在验证管理登录…</p>:ready?<>{error&&<p role="alert" className="form-error">{error}</p>}<AdminPanel saved={()=>{}}/></>:<section className="admin-login"><ShieldCheck size={30}/><h1>登录服务管理后台</h1><p>管理模型、密钥、记忆策略、工具和服务器。管理登录与聊天客户端分别保存，客户端登录不授予配置权限。</p><form className="stack" onSubmit={e=>void login(e)}><label>个人管理访问令牌<input type="password" autoComplete="current-password" value={token} maxLength={4096} disabled={busy} onChange={e=>setToken(e.target.value)} required/></label>{error&&<p role="alert" className="form-error">{error}</p>}<button className="button primary" disabled={busy||!token.trim()}>{busy?'正在验证…':'登录管理后台'}</button></form></section>}</main></div>;
+const secure = location.protocol === 'https:' || ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+type Phase = 'loading' | 'offline' | 'setup' | 'login' | 'ready';
+
+export default function App() {
+  const [phase,setPhase] = useState<Phase>('loading');
+  const [username,setUsername] = useState('');
+  const [password,setPassword] = useState('');
+  const [visible,setVisible] = useState(false);
+  const [error,setError] = useState('');
+  const [busy,setBusy] = useState(false);
+
+  async function check(signal?:AbortSignal) {
+    setPhase('loading');
+    setError('');
+    try {
+      const session = await adminSession(signal);
+      if (!signal?.aborted) setPhase(session.authenticated?'ready':session.configured?'login':'setup');
+    } catch (e) {
+      if (signal?.aborted) return;
+      setPhase('offline');
+      setError((e as Error).message);
+    }
+  }
+  useEffect(()=>{
+    const controller=new AbortController();
+    if (secure) void check(controller.signal);
+    return ()=>controller.abort();
+  },[]);
+  useEffect(()=>{
+    if (phase!=='ready') return;
+    const expired=()=>{setPhase('login');setError('管理会话已失效，请重新登录。');};
+    window.addEventListener('admin-session-expired',expired);
+    return ()=>window.removeEventListener('admin-session-expired',expired);
+  },[phase]);
+
+  async function login(event:FormEvent) {
+    event.preventDefault();
+    if (busy || !secure || !username.trim() || !password) return;
+    setBusy(true);
+    setError('');
+    try {
+      await adminLogin(username.trim(),password);
+      setPhase('ready');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      setPassword('');
+      setVisible(false);
+    }
+  }
+  async function logout() {
+    setBusy(true);
+    setError('');
+    try {
+      await adminLogout();
+      setPhase('login');
+      setUsername('');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally { setBusy(false); }
+  }
+  const instructions=<>
+    <p>在部署主机的项目目录执行以下命令。可以把 admin 换成自己的账号。</p>
+    <code>docker compose exec partner /app/partner set-admin admin</code>
+    <p>按提示输入两次密码，长度 15 至 128 个字符。重设后所有管理会话都会退出，聊天客户端不受影响。</p>
+  </>;
+  return <div className="admin-app">
+    <header className="admin-app-header">
+      <a className="admin-app-brand" href="/admin/"><Leaf size={23}/><strong>栖伴 · 服务管理后台</strong></a>
+      <div><a href="/" target="_blank" rel="noreferrer">打开聊天客户端</a>
+        {phase==='ready'&&<button className="text-button" disabled={busy} onClick={()=>void logout()}><LogOut size={16}/>退出管理登录</button>}
+      </div>
+    </header>
+    <main className="admin-app-main">
+      {!secure?<section className="admin-login"><ShieldCheck/><h1>请使用安全连接</h1>
+        <p>远程登录需要 HTTPS。也可以在部署主机上通过 localhost 或 127.0.0.1 打开管理后台。</p>
+        <a href="/setup/voice">查看 HTTPS 接入方式</a></section>
+      :phase==='ready'?<>{error&&<p role="alert" className="form-error">{error}</p>}<AdminPanel saved={()=>{}}/></>
+      :phase==='loading'?<p role="status">正在检查管理会话…</p>
+      :<section className="admin-login">
+        <div className="account-icon"><ShieldCheck size={26}/></div>
+        {phase==='setup'?<><h1>设置管理员账号</h1>{instructions}
+          <button className="button primary" onClick={()=>void check()}>已设置，前往登录</button></>
+        :phase==='offline'?<><h1>暂时无法登录</h1><p role="alert">{error}</p>
+          <button className="button primary" onClick={()=>void check()}>重新连接</button></>
+        :<>
+          <h1>登录管理后台</h1>
+          <form method="post" onSubmit={login}>
+            <label htmlFor="account">管理员账号</label>
+            <div className="account-field"><UserRound size={19}/>
+              <input id="account" name="username" autoComplete="username" placeholder="输入账号" value={username} maxLength={128} disabled={busy} onChange={e=>setUsername(e.target.value)} required/>
+            </div>
+            <label htmlFor="password">密码</label>
+            <div className="account-field"><KeyRound size={19}/>
+              <input id="password" name="password" type={visible?'text':'password'} autoComplete="current-password" placeholder="输入密码" value={password} maxLength={256} disabled={busy} onChange={e=>setPassword(e.target.value)} required/>
+              <button type="button" aria-label={visible?'隐藏密码':'显示密码'} onClick={()=>setVisible(!visible)}>{visible?<EyeOff size={19}/>:<Eye size={19}/>}</button>
+            </div>
+            {error&&<p role="alert" className="form-error">{error}</p>}
+            <button type="submit" className="button primary" disabled={busy||!username.trim()||!password}>{busy?'正在登录…':'登录管理后台'}</button>
+          </form>
+          <details><summary>忘记账号或密码？</summary>{instructions}</details>
+        </>}
+      </section>}
+    </main>
+  </div>;
 }

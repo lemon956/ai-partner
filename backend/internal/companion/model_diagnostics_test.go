@@ -101,7 +101,7 @@ func TestModelDiagnosticSamplesAndNoBusinessWrites(t *testing.T) {
 	}
 	remote := httptest.NewServer(NewServer(s, NewCompatibleProvider(), Config{AccessToken: "diagnostic-owner"}))
 	defer remote.Close()
-	c := testClient{t: t, url: remote.URL, token: "diagnostic-owner"}
+	c := testClient{t: t, url: remote.URL, token: "diagnostic-owner"}.withAdmin(s)
 	for _, capability := range p.Capabilities {
 		t.Run(capability, func(t *testing.T) {
 			c.t = t
@@ -234,8 +234,8 @@ func TestRateLimitErrorsAndEmbeddingAdapters(t *testing.T) {
 }
 
 func TestStreamingDiagnosticsStateAndPlayableWAV(t *testing.T) {
-	_, remote := voiceTestApp(t, fixtureProvider())
-	client := testClient{t: t, url: remote.URL, token: "owner-fixture"}
+	voice, remote := voiceTestApp(t, fixtureProvider())
+	client := testClient{t: t, url: remote.URL, token: "owner-fixture"}.withAdmin(voice.Store)
 	settings := decoded[Settings](t, client.request("GET", "/api/settings", nil, 200))
 	for _, capability := range []string{"stt_stream", "tts_stream"} {
 		id := ""

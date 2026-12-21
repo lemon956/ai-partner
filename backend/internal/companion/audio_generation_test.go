@@ -223,7 +223,7 @@ func TestAudioGenerationDiagnostics(t *testing.T) {
 	defer app.Shutdown(ctx)
 	host := httptest.NewServer(app)
 	defer host.Close()
-	c := testClient{t: t, url: host.URL, token: "owner-fixture"}
+	c := testClient{t: t, url: host.URL, token: "owner-fixture"}.withAdmin(store)
 	check := decoded[modelTestResult](t, c.request("POST", "/api/admin/models/sound-model/test?capability=audio_generation&operation=sound&invocation=request_response", map[string]string{"text": "哈欠"}, 200))
 	if !check.OK || check.Audio == nil || check.Audio.ContentType != "audio/wav" {
 		t.Fatal("missing audio from diagnostic")

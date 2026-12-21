@@ -59,7 +59,7 @@ func TestMCPAdminDiscoveryReadsDisabledSavedConnectionWithoutExecutingTools(t *t
 	if requests.Load() != before {
 		t.Fatal("unsaved URL was contacted")
 	}
-	request := httptest.NewRequest("POST", "/api/admin/mcp/discover", strings.NewReader(`{}`))
+	request := httptest.NewRequest("POST", "https://admin.example/api/admin/mcp/discover", strings.NewReader(`{}`))
 	request.RemoteAddr = "192.0.2.1:1234"
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, request)

@@ -134,7 +134,7 @@ func TestPersistentModelTaskResumeDedupMediaAndCancellation(t *testing.T) {
 	}
 	testClient{t: t, url: server.URL}.request("GET", "/api/admin/model-tasks/"+first.ID, nil, 401)
 	testClient{t: t, url: server.URL}.request("GET", "/api/voice/tasks/"+first.ID, nil, 401)
-	owner := testClient{t: t, url: server.URL, token: "owner"}
+	owner := testClient{t: t, url: server.URL, token: "owner"}.withAdmin(s)
 	pending, err := p.createModelTask(context.Background(), profile, "https://audio.example/another.wav", nil, "")
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +186,7 @@ func TestModelTaskHTTPInputAndProtocolErrors(t *testing.T) {
 	app.mediaProvider().ResolveSecret = func(string) string { return "fake" }
 	server := httptest.NewServer(app)
 	defer server.Close()
-	owner := testClient{t: t, url: server.URL, token: "task-owner"}
+	owner := testClient{t: t, url: server.URL, token: "task-owner"}.withAdmin(s)
 	for _, url := range []string{"file:///tmp/a.wav", "ftp://media.example/a.wav", "https://user:pass@media.example/a.wav"} {
 		owner.request("POST", "/api/admin/model-tasks", map[string]any{"model_id": profile.ID, "operation": "selected", "audio_url": url}, 422)
 	}
@@ -275,7 +275,7 @@ func TestModelTaskCancellationDuringQueryCannotRevive(t *testing.T) {
 	app := NewServer(s, p, Config{AccessToken: "cancel-owner"})
 	server := httptest.NewServer(app)
 	defer server.Close()
-	testClient{t: t, url: server.URL, token: "cancel-owner"}.request("POST", "/api/admin/model-tasks/"+task.ID+"/cancel", map[string]string{}, 200)
+	testClient{t: t, url: server.URL, token: "cancel-owner"}.withAdmin(s).request("POST", "/api/admin/model-tasks/"+task.ID+"/cancel", map[string]string{}, 200)
 	close(release)
 	final := <-done
 	if err = <-failed; err != nil || final.State != "canceled" || final.Text != "" {

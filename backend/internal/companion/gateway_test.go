@@ -120,7 +120,7 @@ func TestGatewayBundleIsRedactedAndPortChangesRequireDeployment(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.request("POST", "/api/admin/gateway/apply", map[string]string{"revision": s.Manager.Snapshot().Revision}, 409)
-	request := httptest.NewRequest("POST", "/api/admin/gateway/preview", strings.NewReader(`{}`))
+	request := httptest.NewRequest("POST", "https://admin.example/api/admin/gateway/preview", strings.NewReader(`{}`))
 	request.RemoteAddr = "192.0.2.3:1234"
 	s.Config.AccessToken = "owner"
 	w := httptest.NewRecorder()

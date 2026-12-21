@@ -50,7 +50,7 @@ func TestAdminLoginDoesNotElevateClientSessionsAndLogoutsAreSeparate(t *testing.
 	store := testStore(t)
 	app := NewServer(store, fixtureProvider(), Config{AccessToken: "isolated-admin-owner"})
 	call := func(method, path, token, body string, cookies []*http.Cookie, management bool) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r := httptest.NewRequest(method, "https://admin.example"+path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
@@ -90,8 +90,11 @@ func TestAdminLoginDoesNotElevateClientSessionsAndLogoutsAreSeparate(t *testing.
 			t.Fatal("device could escalate via mode", response.Code, response.Body.String())
 		}
 	}
-	adminLogin := call("POST", "/api/admin/auth/session", "isolated-admin-owner", `{"mode":"admin"}`, nil, false)
-	if adminLogin.Code != 200 || strings.Contains(adminLogin.Body.String(), "ps_") {
+	if err := store.SetAdminAccount(context.Background(), "test-user", []byte("test account password 123")); err != nil {
+		t.Fatal(err)
+	}
+	adminLogin := call("POST", "/api/admin/auth/session", "", `{"username":"test-user","password":"test account password 123"}`, nil, false)
+	if adminLogin.Code != 200 || strings.Contains(adminLogin.Body.String(), "pa_") {
 		t.Fatal("admin credential exposed or login failed", adminLogin.Body.String())
 	}
 	adminCookies := adminLogin.Result().Cookies()

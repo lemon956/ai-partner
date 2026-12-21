@@ -16,6 +16,9 @@ func frontendHandler(config Config) http.Handler {
 			return
 		}
 		if r.URL.Path == "/admin" || strings.HasPrefix(r.URL.Path, "/admin/") {
+			w.Header().Set("X-Frame-Options", "DENY")
+			w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+			w.Header().Set("Referrer-Policy", "no-referrer")
 			if config.AdminDir == "" {
 				http.NotFound(w, r)
 				return

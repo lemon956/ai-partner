@@ -98,9 +98,28 @@ func testStore(t *testing.T) *Store {
 }
 
 type testClient struct {
-	t     *testing.T
-	url   string
-	token string
+	t           *testing.T
+	url         string
+	token       string
+	adminCookie *http.Cookie
+	adminFor    string
+}
+
+// Existing business tests use a session fixture. Authentication itself is
+// exercised through the password endpoint in the account tests.
+func (c testClient) withAdmin(store *Store) testClient {
+	c.t.Helper()
+	value, err := newSessionToken("pa_")
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	srv := Server{Config: Config{AccessToken: c.token}}
+	if _, err = store.db.Exec("INSERT INTO auth_sessions(token_hash,owner_hash,kind,expires_at) VALUES($1,$2,'admin',now()+interval '1 hour')", digest([]byte(value)), srv.ownerHash()); err != nil {
+		c.t.Fatal(err)
+	}
+	c.adminCookie = &http.Cookie{Name: adminSessionCookie, Value: value}
+	c.adminFor = c.token
+	return c
 }
 
 func (c testClient) request(method, path string, value any, expected int) []byte {
@@ -118,7 +137,9 @@ func (c testClient) request(method, path string, value any, expected int) []byte
 		c.t.Fatal(err)
 	}
 	request.Header.Set("Content-Type", "application/json")
-	if c.token != "" {
+	if c.adminCookie != nil && c.token == c.adminFor && (strings.HasPrefix(path, "/api/admin/") || path == "/api/auth/bridge" || (path == "/api/settings" && method != "GET")) {
+		request.AddCookie(c.adminCookie)
+	} else if c.token != "" {
 		request.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	response, err := http.DefaultClient.Do(request)
@@ -161,7 +182,7 @@ func testServer(t *testing.T, provider ChatProvider, token string) (*Server, tes
 		_ = server.Shutdown(ctx)
 		transport.Close()
 	})
-	return server, testClient{t, transport.URL, token}
+	return server, testClient{t: t, url: transport.URL, token: token}.withAdmin(store)
 }
 
 type streamEvent struct {

@@ -58,9 +58,9 @@ and docker compose up -d
 
 </details>
 
-1. Once the service starts, open `.env` in the deployment directory and copy the value of `PARTNER_ACCESS_TOKEN`. Keep the file private.
+1. [Set up admin access](docs/quickstart.md#4-登录管理后台). For a build from the current source, run `docker compose exec partner /app/partner set-admin admin` on the host and enter a separate password. The published 0.8.17 image still uses token login.
 2. Sign in to the [local admin console](http://127.0.0.1:8000/admin/). Follow the [illustrated setup guide](docs/admin-configuration.md) to connect a provider, add a model and assign it to daily chat (`日常对话`). Run the verification.
-3. Open [web chat](http://127.0.0.1:8000/). To connect a phone to the same backend, configure [LAN access](docs/deployment.md#局域网访问) or an [HTTPS gateway](docs/gateway.md).
+3. Sign in to [web chat](http://127.0.0.1:8000/) with `PARTNER_ACCESS_TOKEN` from the deployment directory’s `.env` file. To connect a phone to the same backend, configure [LAN access](docs/deployment.md#局域网访问) or an [HTTPS gateway](docs/gateway.md).
 
 [Documentation in Chinese](docs/README.md) · [How it works](docs/principles.md) · [Memory evaluation](docs/memory-lab.md) · [Build from source](docs/deployment.md) · [Development](docs/development.md) · [Releases](docs/publishing.md)
 

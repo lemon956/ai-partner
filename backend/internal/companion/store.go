@@ -412,6 +412,9 @@ func (s *Store) migrate(ctx context.Context) error {
 				return err
 			}
 		}
+		if _, err := tx.ExecContext(ctx, adminAccountSchema); err != nil {
+			return err
+		}
 		// Only fresh installations opt in by default. Never overwrite the tool
 		// switch in an existing settings row or a deployment file.
 		initial := DefaultSettings()

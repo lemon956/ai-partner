@@ -20,6 +20,9 @@ func run() error {
 	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return errors.New("无法解析 .env 配置文件")
 	}
+	if len(os.Args) > 1 && os.Args[1] == "set-admin" {
+		return setAdminAccount()
+	}
 	config, err := companion.LoadDeploymentConfig(companion.ConfigPathFromEnv())
 	if err != nil {
 		return err

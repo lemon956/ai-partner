@@ -475,7 +475,7 @@ func TestCompatibilityAdminAPIUsesSavedRegistry(t *testing.T) {
 	}
 	app := httptest.NewServer(NewServer(store, nil, Config{AccessToken: "framework-admin-test"}))
 	defer app.Close()
-	client := testClient{t: t, url: app.URL, token: "framework-admin-test"}
+	client := testClient{t: t, url: app.URL, token: "framework-admin-test"}.withAdmin(store)
 	var catalog ModelCatalog
 	if err := json.Unmarshal(client.request("GET", "/api/admin/catalog", nil, 200), &catalog); err != nil {
 		t.Fatal(err)

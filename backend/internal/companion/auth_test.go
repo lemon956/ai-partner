@@ -150,6 +150,8 @@ func TestDeviceSessionsExpireRotateAndBridgeOnlyOnce(t *testing.T) {
 	client.request("POST", "/api/auth/bridge", nil, 403)
 	ownerClient := client
 	ownerClient.token = "device-owner"
+	ownerClient.request("POST", "/api/auth/bridge", nil, 403)
+	ownerClient = ownerClient.withAdmin(store)
 	bridge := decoded[map[string]string](t, ownerClient.request("POST", "/api/auth/bridge", nil, 200))["ticket"]
 	bridgeClient := testClient{t: t, url: server.URL, token: bridge}
 	bridgeClient.request("GET", "/api/settings", nil, 401)

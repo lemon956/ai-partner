@@ -19,7 +19,8 @@ func TestServicePresetsAreOptionalValidatedAndAuthenticated(t *testing.T) {
 	client := testClient{t: t, url: app.URL}
 	client.request("GET", "/api/admin/service-presets", nil, 401)
 	client.token = "personal-test-token"
-	options := decoded[ServiceOptions](t, client.request("GET", "/api/admin/service-presets", nil, 200))
+	client.request("GET", "/api/admin/service-presets", nil, 403)
+	options := serviceOptions()
 	if len(options.Models) != 19 || len(options.Protocols) != 9 || len(options.Search) != 3 {
 		t.Fatal("missing service presets", options)
 	}
@@ -360,7 +361,8 @@ func TestServiceCatalogDatabaseAndYAMLRoundTrip(t *testing.T) {
 	app.Manager = manager
 	remote := httptest.NewServer(app)
 	defer remote.Close()
-	client := testClient{t: t, url: remote.URL, token: "roundtrip-token"}
+	client := testClient{t: t, url: remote.URL, token: "roundtrip-token"}.withAdmin(store)
+	client.request("GET", "/api/admin/service-presets", nil, 200)
 	catalog := decoded[ModelCatalog](t, client.request("GET", "/api/admin/catalog", nil, 200))
 	for _, preset := range serviceOptions().Models {
 		catalog.Endpoints = append(catalog.Endpoints, preset.Endpoint)

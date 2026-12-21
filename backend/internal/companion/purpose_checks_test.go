@@ -89,7 +89,7 @@ func purposeFixtureApp(t *testing.T, provider ChatProvider) (*Server, testClient
 	app := NewServer(store, provider, Config{AccessToken: "purpose-test-owner"})
 	host := httptest.NewServer(app)
 	t.Cleanup(func() { _ = app.Shutdown(context.Background()); host.Close() })
-	return app, testClient{t: t, url: host.URL, token: "purpose-test-owner"}, s
+	return app, testClient{t: t, url: host.URL, token: "purpose-test-owner"}.withAdmin(store), s
 }
 
 func purposeStatuses(t *testing.T, client testClient) map[string]CapabilityStatus {

@@ -165,7 +165,7 @@ func TestInvocationBindingsPersistAndDiagnosticUsesSelectedMode(t *testing.T) {
 	})
 	app := httptest.NewServer(NewServer(store, provider, Config{}))
 	defer app.Close()
-	client := testClient{t: t, url: app.URL}
+	client := testClient{t: t, url: app.URL}.withAdmin(store)
 	catalog := decoded[ModelCatalog](t, client.request("GET", "/api/admin/catalog", nil, 200))
 	if catalog.Bindings["memory"].Invocation != "request_response" || len(catalog.Models[0].Operations["chat"].Invocations) != 2 {
 		t.Fatal("catalog lost mode declaration or binding")

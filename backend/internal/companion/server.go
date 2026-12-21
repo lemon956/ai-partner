@@ -77,6 +77,7 @@ func NewServer(store *Store, provider ChatProvider, config Config) *Server {
 	s.registerGatewayRoutes()
 	s.route("POST /api/auth/session", s.login)
 	s.route("DELETE /api/auth/session", s.logout)
+	s.route("GET /api/admin/auth/session", s.adminStatus)
 	s.route("POST /api/admin/auth/session", s.adminLogin)
 	s.route("DELETE /api/admin/auth/session", s.adminLogout)
 	s.route("POST /api/auth/bridge", s.bridgeLogin)
@@ -295,45 +296,55 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	publicAuth := (r.URL.Path == "/api/auth/session" || r.URL.Path == "/api/admin/auth/session") && (r.Method == http.MethodPost || r.Method == http.MethodDelete)
+	adminEndpoint := strings.HasPrefix(r.URL.Path, "/api/admin/") || r.URL.Path == "/api/auth/bridge" ||
+		(r.URL.Path == "/api/settings" && r.Method != http.MethodGet && r.Method != http.MethodHead)
+	adminRequest := adminEndpoint || r.Header.Get("X-Partner-Client") == "admin"
+	if adminRequest {
+		if !adminTransportAllowed(r) {
+			writeJSON(w, 403, map[string]string{"detail": "远程管理需要 HTTPS，请通过安全入口登录。"})
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			u, err := url.Parse(origin)
+			if err != nil || u.Host != r.Host || (u.Scheme != "https" && u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback()) {
+				writeJSON(w, 403, map[string]string{"detail": "管理请求必须来自当前站点。"})
+				return
+			}
+		}
+	}
+	publicAuth := (r.URL.Path == "/api/auth/session" || r.URL.Path == "/api/admin/auth/session") && (r.Method == http.MethodPost || r.Method == http.MethodDelete) ||
+		r.URL.Path == "/api/admin/auth/session" && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 	publicModelMedia := r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/model-media/")
 	publicModelCallback := r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/model-callbacks/")
 	if r.URL.Path != "/api/health" && !publicAuth && !publicModelMedia && !publicModelCallback {
-		if s.Config.AccessToken != "" {
-			voiceUpgrade := r.URL.Path == "/api/voice/realtime" && r.Method == http.MethodGet
-			if !s.eventWebhookAuthorized(r) && !voiceUpgrade {
-				value := credential(r)
-				adminRequest := strings.HasPrefix(r.URL.Path, "/api/admin/") || r.URL.Path == "/api/auth/bridge" || (r.URL.Path == "/api/settings" && r.Method != http.MethodGet && r.Method != http.MethodHead)
-				if adminRequest {
-					value = adminCredential(r)
-				}
-				valid, err := s.validCredential(r.Context(), value)
-				if err != nil {
-					w.Header().Set("Retry-After", "3")
-					writeJSON(w, 503, map[string]string{"detail": sessionStoreUnavailable})
-					return
-				}
-				if !valid {
-					writeJSON(w, 401, map[string]string{"detail": "请输入正确的个人访问令牌。"})
-					return
-				}
-				if adminRequest {
-					allowed, err := s.validAdminCredential(r.Context(), value)
-					if err != nil {
-						w.Header().Set("Retry-After", "3")
-						writeJSON(w, 503, map[string]string{"detail": sessionStoreUnavailable})
-						return
-					}
-					if !allowed {
-						writeJSON(w, 403, map[string]string{"detail": "客户端登录不能管理后端配置，请在独立管理后台登录。"})
-						return
-					}
-				}
+		if s.Config.AccessToken == "" && !s.localWithoutToken(r) {
+			writeJSON(w, 403, map[string]string{"detail": "网络访问需要在后端设置 PARTNER_ACCESS_TOKEN。"})
+			return
+		}
+		voiceUpgrade := r.URL.Path == "/api/voice/realtime" && r.Method == http.MethodGet
+		if adminRequest || (s.Config.AccessToken != "" && !voiceUpgrade && !s.eventWebhookAuthorized(r)) {
+			var valid bool
+			var err error
+			if adminRequest {
+				valid, err = s.validAdminCredential(r.Context(), adminCredential(r))
+			} else {
+				valid, err = s.validCredential(r.Context(), credential(r))
 			}
-		} else {
-			peer, _, err := net.SplitHostPort(r.RemoteAddr)
-			if err != nil || !net.ParseIP(peer).IsLoopback() {
-				writeJSON(w, 403, map[string]string{"detail": "网络访问需要在后端设置 PARTNER_ACCESS_TOKEN。"})
+			if err != nil {
+				w.Header().Set("Retry-After", "3")
+				writeJSON(w, 503, map[string]string{"detail": sessionStoreUnavailable})
+				return
+			}
+			if !valid {
+				if adminRequest {
+					status := 401
+					if credential(r) != "" && adminCredential(r) == "" {
+						status = 403
+					}
+					writeJSON(w, status, map[string]string{"detail": "请使用管理员账号和密码登录。"})
+				} else {
+					writeJSON(w, 401, map[string]string{"detail": "请输入正确的个人访问令牌。"})
+				}
 				return
 			}
 		}

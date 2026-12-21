@@ -275,9 +275,9 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
         <label>数据库密码引用<span className="select-wrap"><select value={draft.runtime.database.password_env} disabled={locked('database.password_env')} onChange={event => setDraft({ ...draft, runtime: { ...draft.runtime, database: { ...draft.runtime.database, password_env: event.target.value } } })}><option value="POSTGRES_PASSWORD">POSTGRES_PASSWORD</option><option value="PGPASSWORD">PGPASSWORD</option></select><ChevronDown size={16} /></span>{overrideHint('database.password_env')}</label>
         {secretField(draft.runtime.database.password_env, '数据库密码（重启后使用）')}
         <p className="hint">这里修改连接凭据，不会修改 PostgreSQL 中已有角色的密码。</p>
-        </details><details className="advanced-fields"><summary>个人管理访问令牌</summary><p className="hint">这是登录服务所用的令牌，与模型供应商的 API Key 分开维护。</p>
+        </details><details className="advanced-fields"><summary>聊天客户端访问令牌</summary><p className="hint">只用于聊天网页和移动客户端。管理后台使用独立的管理员账号和密码。</p>
         {secretField(draft.runtime.security.access_token_env, '个人访问令牌（重启后使用）')}
-        <p className="hint">非回环监听必须设置访问令牌。令牌变更重启后生效，届时需要用新值重新连接。</p></details>
+        <p className="hint">非回环监听必须配置客户端令牌。更换令牌并重启后，客户端需重新连接，管理员需重新登录。</p></details>
       </section>
       <section role="tabpanel" aria-labelledby="admin-tab-files" id="admin-section-files" hidden={tab!=='files'}>
         <div className="admin-section-heading"><FileCode2 size={21}/><div><h2>配置文件</h2><p>导出、重载和同步属于独立操作，不会自动保存表单修改。</p></div></div>

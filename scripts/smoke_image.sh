@@ -7,7 +7,10 @@ db_image=${PARTNER_DB_IMAGE:-pgvector/pgvector:pg17}
 group="partner-check-$(openssl rand -hex 6)"
 token=$(openssl rand -hex 32)
 password=$(openssl rand -hex 24)
+admin_password=$(openssl rand -hex 24)
+cookie_jar=$(mktemp)
 cleanup(){
+    rm -f -- "$cookie_jar"
     "$engine" rm -fv "$group-app" "$group-db" >/dev/null 2>&1 || true
     "$engine" volume rm "$group-config" >/dev/null 2>&1 || true
     "$engine" network rm "$group" >/dev/null 2>&1 || true
@@ -36,6 +39,10 @@ if ! curl -fsS "$base/api/health" | grep -Fq "\"version\":\"$(python3 scripts/im
 fi
 for path in / /admin/; do curl -fsS "$base$path" | grep -q 'id="root"';done
 [[ $(curl -sS -o /dev/null -w '%{http_code}' "$base/api/admin/config") == 401 ]]
-curl -fsS -o /dev/null -H "Authorization: Bearer $token" "$base/api/admin/config"
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$base/api/admin/config") == 403 ]]
+printf '%s\n' "$admin_password" | "$engine" exec -i "$group-app" /app/partner set-admin smoke
+printf '{"username":"smoke","password":"%s"}' "$admin_password" |
+    curl -fsS -o /dev/null -c "$cookie_jar" -H 'Content-Type: application/json' --data-binary @- "$base/api/admin/auth/session"
+curl -fsS -o /dev/null -b "$cookie_jar" "$base/api/admin/config"
 echo "OK · health, PostgreSQL, PC Web, admin, authentication"
 

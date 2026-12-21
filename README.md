@@ -58,9 +58,9 @@ and docker compose up -d
 
 </details>
 
-1. 启动后，用编辑器打开部署目录中的 `.env`，复制 `PARTNER_ACCESS_TOKEN` 的值。请勿分享这个文件。
+1. [设置管理登录](docs/quickstart.md#4-登录管理后台)。使用当前源码部署时，在部署主机执行 `docker compose exec partner /app/partner set-admin admin`，按提示设置独立密码。已发布的 0.8.17 镜像仍使用令牌登录。
 2. 打开[本机管理后台](http://127.0.0.1:8000/admin/)，按[配置图解](docs/admin-configuration.md)接入第一个模型，绑定「日常对话」并验证。
-3. 进入[聊天网页](http://127.0.0.1:8000/)。手机需要连接同一后端，请先配置[局域网访问](docs/deployment.md#局域网访问)或 [HTTPS 网关](docs/gateway.md)。
+3. 用部署目录 `.env` 中的 `PARTNER_ACCESS_TOKEN` 登录[聊天网页](http://127.0.0.1:8000/)。手机需要连接同一后端，请先配置[局域网访问](docs/deployment.md#局域网访问)或 [HTTPS 网关](docs/gateway.md)。
 
 [全部文档](docs/README.md) · [工作原理](docs/principles.md) · [记忆评测](docs/memory-lab.md) · [源码部署](docs/deployment.md) · [开发与测试](docs/development.md) · [版本发布](docs/publishing.md)
 

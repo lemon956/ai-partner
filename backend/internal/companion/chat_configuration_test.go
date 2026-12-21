@@ -113,7 +113,7 @@ func TestCalendarReceiptSurvivesFailedConfirmationWithoutDuplicateExecution(t *t
 	})
 	host := httptest.NewServer(NewServer(store, provider, Config{}))
 	defer host.Close()
-	client := testClient{t: t, url: host.URL}
+	client := testClient{t: t, url: host.URL}.withAdmin(store)
 	c := decoded[Conversation](t, client.request("POST", "/api/conversations", nil, 201))
 	body := string(client.request("POST", "/api/conversations/"+c.ID+"/messages", map[string]string{"content": "五分钟后提醒我睡觉"}, 200))
 	if !strings.Contains(body, "日程已提交：睡觉") || !strings.Contains(body, "确认回复生成失败") {

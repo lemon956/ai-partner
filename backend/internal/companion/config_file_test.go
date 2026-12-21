@@ -297,7 +297,7 @@ func adminTestServer(t *testing.T, provider ChatProvider) (*Server, testClient) 
 		_ = app.Shutdown(ctx)
 		server.Close()
 	})
-	return app, testClient{t, server.URL, "admin-test-token"}
+	return app, testClient{t: t, url: server.URL, token: "admin-test-token"}.withAdmin(store)
 }
 
 func TestAdminConfigRoundTripAuthAndFileReload(t *testing.T) {

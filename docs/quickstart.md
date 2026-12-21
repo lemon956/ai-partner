@@ -14,7 +14,7 @@ curl -fL https://lemon956.github.io/ai-partner/compose.yaml -o compose.yaml
 
 这份文件会自动拉取 [GHCR 公开镜像](https://github.com/lemon956/ai-partner/pkgs/container/ai-partner)和 PostgreSQL。仓库根目录的同名文件用于[从源码构建](deployment.md)。已有部署请先[备份](deployment.md#数据与配置备份)，保留原目录、项目名和 `.env`。
 
-## 2. 生成登录令牌
+## 2. 生成客户端令牌
 
 **Bash / Zsh**
 
@@ -44,7 +44,7 @@ end
 | 变量 | 用在哪里 |
 | --- | --- |
 | `POSTGRES_PASSWORD` | 数据库密码，应用会自动读取 |
-| `PARTNER_ACCESS_TOKEN` | 登录管理后台和聊天网页，复制等号右侧的值 |
+| `PARTNER_ACCESS_TOKEN` | 连接聊天网页和移动客户端，请妥善保管 |
 
 ## 3. 启动并检查
 
@@ -60,10 +60,21 @@ curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/a
 
 ## 4. 登录管理后台
 
-1. 在「个人管理访问令牌」粘贴 `PARTNER_ACCESS_TOKEN` 的值。
-2. 点「登录管理后台」。模型供应商的 API Key 稍后再填。
+**先看登录页面。** 上面下载的 0.8.17 镜像仍显示令牌输入框，使用部署目录 `.env` 中的 `PARTNER_ACCESS_TOKEN` 登录。要使用独立管理员账号，请按[源码部署指南](deployment.md#设置管理员账号)构建当前版本。
 
-![后台登录，① 填入个人访问令牌，② 点击登录管理后台](images/setup/login.png)
+**看到「设置管理员账号」时**，请在部署主机的 Compose 目录运行以下命令。把最后的 `admin` 换成你想用的账号名，按提示输入两次独立密码。输入时终端不显示字符。
+
+**Bash / Zsh · Fish**
+
+```sh
+docker compose exec partner /app/partner set-admin admin
+```
+
+点击「已设置，前往登录」，输入账号和密码。账号已设置的部署直接登录即可。忘记密码时可在主机上重新执行同一命令，所有管理会话都会失效。
+
+![管理后台的账号和密码登录页，包含显示密码按钮及忘记密码说明](images/setup/login.png)
+
+远程登录请使用 [HTTPS 网关](gateway.md)或 [SSH 端口转发](deployment.md#远程访问)。个人访问令牌和模型供应商密钥都不能代替管理员密码。
 
 ## 5. 找到首次配置入口
 
@@ -79,7 +90,7 @@ curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/a
 
 **[继续看图配置第一个模型 →](admin-configuration.md)**
 
-验证通过后，打开 [聊天网页](http://127.0.0.1:8000/) 用同一令牌单独登录，发送第一条消息。看看[怎样接着上次的话题聊](companion.md)。手机可[直接下载 Android APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk)，参照[连接说明](android-client.md)登录。鸿蒙设备见[申请签名和打包图解](harmony-client.md)。
+验证通过后，打开 [聊天网页](http://127.0.0.1:8000/) 用 `.env` 中的 `PARTNER_ACCESS_TOKEN` 登录，发送第一条消息。看看[怎样接着上次的话题聊](companion.md)。手机可[直接下载 Android APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk)，参照[连接说明](android-client.md)登录。鸿蒙设备见[申请签名和打包图解](harmony-client.md)。
 
 ## 已有源码部署如何换成镜像
 

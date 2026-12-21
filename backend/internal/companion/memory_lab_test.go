@@ -16,7 +16,7 @@ const labPath = "/api/admin/memory-lab/run"
 func labClient(t *testing.T, store *Store) testClient {
 	srv := httptest.NewServer(NewServer(store, nil, Config{AccessToken: "lab-owner"}))
 	t.Cleanup(srv.Close)
-	return testClient{t, srv.URL, "lab-owner"}
+	return testClient{t: t, url: srv.URL, token: "lab-owner"}.withAdmin(store)
 }
 
 func TestMemoryLabIsolation(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -42,20 +41,18 @@ func credential(r *http.Request) string {
 }
 
 func adminCredential(r *http.Request) string {
-	if r.Header.Get("Authorization") != "" {
-		return credential(r)
+	if r.Header.Get("Authorization") == "" {
+		if cookie, err := r.Cookie(adminSessionCookie); err == nil {
+			return cookie.Value
+		}
 	}
-	if cookie, err := r.Cookie(adminSessionCookie); err == nil {
-		return cookie.Value
-	}
-	return credential(r)
+	return ""
 }
 
 func (s *Server) validAdminCredential(ctx context.Context, value string) (bool, error) {
-	if s.Config.AccessToken != "" && subtle.ConstantTimeCompare([]byte(value), []byte(s.Config.AccessToken)) == 1 {
-		return true, nil
-	}
-	if !strings.HasPrefix(value, "ps_") || len(value) != 67 {
+	// Password-authenticated sessions use a new namespace. Old token-based
+	// admin cookies are invalid even before the operator sets a password.
+	if !strings.HasPrefix(value, "pa_") || len(value) != 67 {
 		return false, nil
 	}
 	if s.Store == nil {
@@ -68,7 +65,7 @@ func (s *Server) validAdminCredential(ctx context.Context, value string) (bool, 
 	return valid, err
 }
 
-const sessionStoreUnavailable = "登录状态暂时无法验证，数据库服务不可用。请稍后重试，无需重新输入访问令牌。"
+const sessionStoreUnavailable = "登录状态暂时无法验证，数据库服务不可用。请稍后重试。"
 
 func (s *Server) validCredential(ctx context.Context, value string) (bool, error) {
 	if s.Config.AccessToken != "" && subtle.ConstantTimeCompare([]byte(value), []byte(s.Config.AccessToken)) == 1 {
@@ -83,7 +80,7 @@ func (s *Server) validCredential(ctx context.Context, value string) (bool, error
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var valid bool
-	err := s.Store.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM auth_sessions WHERE token_hash=$1 AND owner_hash=$2 AND kind IN ('browser','device','admin') AND expires_at>now())", digest([]byte(value)), s.ownerHash()).Scan(&valid)
+	err := s.Store.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM auth_sessions WHERE token_hash=$1 AND owner_hash=$2 AND kind IN ('browser','device') AND expires_at>now())", digest([]byte(value)), s.ownerHash()).Scan(&valid)
 	if err != nil {
 		return false, httpError{503, sessionStoreUnavailable}
 	}
@@ -126,29 +123,23 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if err := readInput(w, r, &input); err != nil {
 		return err
 	}
-	if input.Mode != "browser" && input.Mode != "device" && input.Mode != "admin" {
+	if input.Mode == "admin" {
+		return httpError{401, "请在管理后台使用账号和密码登录。"}
+	}
+	if input.Mode != "browser" && input.Mode != "device" {
 		return httpError{422, "请选择浏览器或设备登录方式。"}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	value := credential(r)
-	if input.Mode == "admin" {
-		value = adminCredential(r)
-	}
 	bridge := strings.HasPrefix(value, "pb_") && len(value) == 67
-	if bridge && input.Mode == "admin" {
-		return httpError{401, "客户端桥接凭据不能用于管理登录。"}
-	}
 	if !bridge && !s.localWithoutToken(r) {
 		valid, err := s.validCredential(ctx, value)
-		if input.Mode == "admin" {
-			valid, err = s.validAdminCredential(ctx, value)
-		}
 		if err != nil {
 			return err
 		}
 		if !valid {
-			return httpError{401, "首次连接需要验证个人访问令牌；管理登录需要管理访问令牌。"}
+			return httpError{401, "首次连接需要验证个人访问令牌。"}
 		}
 	}
 	token, err := newSessionToken("ps_")
@@ -190,9 +181,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		return httpError{503, sessionStoreUnavailable}
 	}
 	result := map[string]any{"authenticated": true, "expires_at": stamp(expires)}
-	if input.Mode == "admin" {
-		s.setSessionCookie(w, r, adminSessionCookie, token, expires)
-	} else if input.Mode == "browser" {
+	if input.Mode == "browser" {
 		s.sessionCookie(w, r, token, expires)
 	} else {
 		result["token"] = token
@@ -201,25 +190,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) error {
-	// The separate endpoint cannot be used to issue a client session by accident.
-	var input struct {
-		Mode string `json:"mode"`
-	}
-	if err := readInput(w, r, &input); err != nil {
-		return err
-	}
-	if input.Mode != "admin" {
-		return httpError{422, "请选择管理登录"}
-	}
-	r.Body = io.NopCloser(strings.NewReader(`{"mode":"admin"}`))
-	r.ContentLength = int64(len(`{"mode":"admin"}`))
-	return s.login(w, r)
-}
-
 func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) error {
 	value := adminCredential(r)
-	if strings.HasPrefix(value, "ps_") && s.Store != nil {
+	if strings.HasPrefix(value, "pa_") && s.Store != nil {
 		if _, err := s.Store.db.ExecContext(r.Context(), "DELETE FROM auth_sessions WHERE token_hash=$1 AND owner_hash=$2 AND kind='admin'", digest([]byte(value)), s.ownerHash()); err != nil {
 			return err
 		}
