@@ -18,17 +18,45 @@ export function browserSocket(url:string,message:(raw:string)=>void,closed:(mess
   socket.onerror=()=>{if(!opened)reject(new Error('无法建立实时语音连接。'));};socket.onclose=()=>{if(!opened)reject(new Error('实时语音握手失败。'));closed();};
  });
 }
-export function browserPCMPlayer():PCMPlayer{
+// Tap only assistant playback, never the microphone. The portrait samples on
+// its own animation frames, so no per-frame audio data enters React state.
+export type PlaybackMeter = {current:()=>number; position?:()=>number; elapsedMS?:number};
+function playbackOutput(audio:AudioContext,meter?:PlaybackMeter):AudioNode {
+ if (!meter || !audio.createAnalyser) return audio.destination;
+ const analyser=audio.createAnalyser();analyser.fftSize=512;
+ const wave=new Float32Array(analyser.fftSize);
+ analyser.connect(audio.destination);
+ meter.current=()=>{
+  if(audio.state!=='running')return 0;
+  analyser.getFloatTimeDomainData(wave);
+  let power=0;
+  for(const sample of wave)power+=sample*sample;
+  return Math.min(1,Math.max(0,Math.sqrt(power/wave.length)-.006)*7);
+ };
+ return analyser;
+}
+export function browserPCMPlayer(meter?:PlaybackMeter):PCMPlayer{
  assertBrowserVoiceSupport();
- const own=new AudioContext(),resumed=own.resume();let next=0,epoch=0,closed=false;
- const pending=new Map<AudioBufferSourceNode,()=>void>();
- const clear=()=>{epoch++;next=0;for(const [source,resolve] of pending){source.onended=null;try{source.stop();}catch{}source.disconnect();resolve();}pending.clear();};
+ const own=new AudioContext(),resumed=own.resume(),output=playbackOutput(own,meter);let next=0,epoch=0,closed=false;
+ const pending=new Map<AudioBufferSourceNode,{resolve:()=>void;at:number;offset:number}>();
+ let scheduled=0;
+ if(meter)meter.position=()=>{
+   // Sources can be queued far ahead of playback. Do not count the startup
+   // buffer or the gap before a late packet as spoken time.
+   const now=own.currentTime;
+   for(const [source,{at,offset}] of pending){
+     if(now<at)break;
+     if(now<at+source.buffer!.duration)return (offset+now-at)*1000;
+   }
+   return -1;
+ };
+ const clear=()=>{epoch++;next=scheduled=0;for(const [source,{resolve}] of pending){source.onended=null;try{source.stop();}catch{}source.disconnect();resolve();}pending.clear();};
  return{
-  write:async(data,rate)=>{const current=epoch;await resumed;if(closed||current!==epoch)return;if(own.state==='suspended')await own.resume();
+  write:async(data,rate)=>{const current=epoch;await resumed;if(closed||current!==epoch)return;if(own.state==='suspended')await own.resume();if(closed||current!==epoch)return;
    const view=new DataView(data),buffer=own.createBuffer(1,data.byteLength/2,rate),channel=buffer.getChannelData(0);for(let i=0;i<channel.length;i++)channel[i]=view.getInt16(i*2,true)/32768;
    if(next-own.currentTime>3)throw new Error('实时音频播放缓存过多。');
-   const source=own.createBufferSource();source.buffer=buffer;source.connect(own.destination);const at=Math.max(next,own.currentTime+.06);next=at+buffer.duration;
-   await new Promise<void>((resolve,reject)=>{pending.set(source,resolve);source.onended=()=>{pending.delete(source);source.disconnect();resolve();};try{source.start(at);}catch(error){pending.delete(source);source.disconnect();reject(error);}});
+   const source=own.createBufferSource();source.buffer=buffer;source.connect(output);const at=Math.max(next,own.currentTime+.06);next=at+buffer.duration;
+   await new Promise<void>((resolve,reject)=>{pending.set(source,{resolve,at,offset:scheduled});source.onended=()=>{pending.delete(source);source.disconnect();resolve();};try{source.start(at);scheduled+=buffer.duration;}catch(error){pending.delete(source);source.disconnect();reject(error);}});
   },clear,stop:()=>{if(closed)return;closed=true;clear();void own.close().catch(()=>{});}
  };
 }
@@ -67,8 +95,25 @@ export function captureWeb(onPCM:(frame:Int16Array)=>void,onError:(error:Error)=
   for(const track of stream.getAudioTracks())track.onended=()=>{if(!closed)onError(new Error('麦克风连接已中断'));};
  }catch(error){stop();throw error;}})();return{ready,stop};
 }
-export async function voiceWebPlayer(data:ArrayBuffer,mime:string,ended:()=>void,failed:()=>void):Promise<AudioPlayer>{
+export async function voiceWebPlayer(data:ArrayBuffer,mime:string,ended:()=>void,failed:()=>void,meter?:PlaybackMeter):Promise<AudioPlayer>{
  const audio=context;if(!audio||audio.state==='closed')throw new Error('语音会话已经结束');
- const buffer=await audio.decodeAudioData(data.slice(0));const source=audio.createBufferSource();source.buffer=buffer;source.connect(audio.destination);let disposed=false;
- source.onended=()=>{if(!disposed)ended();};return{play:async()=>{try{if(audio.state!=='running')await audio.resume();if(disposed)throw new Error('播放已取消');source.start();}catch(error){failed();throw error;}},dispose:()=>{if(disposed)return;disposed=true;source.onended=null;try{source.stop();}catch{}source.disconnect();}};
+ const buffer=await audio.decodeAudioData(data.slice(0));const source=audio.createBufferSource();source.buffer=buffer;const output=playbackOutput(audio,meter);source.connect(output);let disposed=false;
+ let started=-1;
+ const offset=meter?.elapsedMS??0;
+ const position=()=>started<0||disposed?-1:offset+Math.min(buffer.duration,audio.currentTime-started)*1000;
+ source.onended=()=>{
+   if(disposed)return;
+   if(meter && meter.position===position)meter.elapsedMS=offset+buffer.duration*1000;
+   ended();
+ };
+ return{play:async()=>{try{
+   if(audio.state!=='running')await audio.resume();
+   if(disposed)throw new Error('播放已取消');
+   started=audio.currentTime;source.start();
+   if(meter)meter.position=position;
+ }catch(error){failed();throw error;}},dispose:()=>{
+   if(disposed)return;
+   disposed=true;
+   if(meter && meter.position===position)delete meter.position;
+   source.onended=null;try{source.stop();}catch{}source.disconnect();if(output!==audio.destination)output.disconnect();}};
 }

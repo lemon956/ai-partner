@@ -445,7 +445,7 @@ func TestV1DatabaseMigratesWithoutLosingMessagesOrPromotingPending(t *testing.T)
 	}
 	var version int
 	_ = s.db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version)
-	if version != 28 {
+	if version != 31 {
 		t.Fatal("schema was not upgraded")
 	}
 }

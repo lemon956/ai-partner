@@ -8,7 +8,7 @@ const assert = require('node:assert/strict')
 const wire = require('../../.build/hmos/test-js/core/Wire.js')
 // Exercise SDK-facing ArkTS methods with in-memory stand-ins for HarmonyOS services.
 function loadCore(name, mocks) {
-  assert.ok(['Call','Device','Media'].includes(name))
+  assert.ok(['Call','Device','Media','Portrait'].includes(name))
   const source=fs.readFileSync(resolve(__dirname,'../entry/src/main/ets/core/'+name+'.ets'),'utf8')
   const code=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2021,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText
   const out={}
@@ -81,6 +81,23 @@ test('local receipt is retained when server unavailable after scheduling',async(
   await assert.rejects(act(),/系统已接收/)
   assert.equal(device.clocks().length,1)
   assert.equal(state.scheduled.length,1)
+})
+test('portrait reports and separate camera track survive in-call updates',async()=>{
+  const {device,state}=fixture()
+  const {Call}=loadCore('Call',{'@kit.AudioKit':{audio:{getAudioManager:()=>({getRoutingManager:()=>({isCommunicationDeviceActiveSync:()=>false})}),CommunicationDeviceType:{SPEAKER:1}}},'./Media':{Player:class{}},'./Audio':{Recorder:class{},SpeakerOutput:class{},Speaker:class{}}})
+  const sent=[]
+  const call=new Call(device,{},()=>{})
+  call.socket={send:async packet=>sent.push(JSON.parse(packet))}
+  call.listen=async()=>{}
+  call.setPortrait('whole')
+  assert.equal(sent.length,0)
+  call.receive({type:'session.ready',data:{portrait_update:true}})
+  call.setPortrait('locked')
+  assert.deepEqual(sent.filter(e=>e.type==='session.portrait').map(e=>e.view),['whole','locked'])
+  call.speaking=true
+  const actions=['wave','smile','turn','shot_whole'].map(name=>({name,start_ms:0,duration_ms:2000}))
+  call.chatEvent('avatar.actions',{actions})
+  assert.deepEqual(JSON.parse(call.portraitActions),actions)
 })
 test('real call context code deduplicates updates and transmits the fresh notification state',async()=>{
   const {device,state}=fixture()
@@ -240,4 +257,141 @@ test('declined live dialog and a changed conversation cannot open a system promp
   await task
   assert.equal(stale.state.grants,0)
   assert.equal(stale.state.reads,0)
+})
+
+test('only assistant playback drives the portrait, independently of the waveform and mute',async()=>{
+  const {device}=fixture()
+  const signal=require('../../.build/hmos/test-js/core/Signal.js')
+  const wave=new signal.VoiceMeter(),face=new signal.VoiceMeter()
+  const {Call}=loadCore('Call',{'./Signal':signal,
+    '@kit.AudioKit':{audio:{getAudioManager:()=>({getRoutingManager:()=>({isCommunicationDeviceActiveSync:()=>false})}),CommunicationDeviceType:{SPEAKER:1}}},
+    './Media':{Player:class{stop(){}}},'./Audio':{Recorder:class{},SpeakerOutput:class{},Speaker:class{}}})
+  let play, capture, phase
+  const call=new Call(device,{},(event,data)=>{if(event==='phase')phase=data.text},wave,face)
+  call.out={start:async fn=>{play=fn},empty:true,clear(){}}
+  call.socket={send:async()=>{}}
+  call.mic={start:async fn=>{capture=fn}}
+  await call.listen()
+  capture(new Uint8Array(new Int16Array(640).fill(5000).buffer))
+  assert.ok(wave.take()>0)
+  assert.equal(face.take(),0)
+  call.receive({type:'response.start',turn_id:1})
+  assert.equal(phase,'正在想')
+  play(.054)
+  assert.equal(wave.take(),.5)
+  assert.equal(face.take(),.5)
+  call.mute(true)
+  assert.equal(phase,'正在想')
+  play(.08)
+  call.interrupt()
+  assert.equal(face.take(),0)
+  assert.equal(phase,'已静音')
+  play(.099)
+  assert.equal(face.take(),0)
+})
+
+test('synchronized portrait stays scoped to service and bot, keeps the saved file on failed replacement',async()=>{
+  const {device}=fixture()
+  const files=new Map()
+  let fail=false
+  const fake={
+    accessSync:key=>files.has(key),OpenMode:{CREATE:1,WRITE_ONLY:2,READ_ONLY:0},
+    open:async fd=>({fd}),close:async()=>{},write:async(fd,bytes)=>{files.set(fd,bytes);return fail?0:bytes.byteLength},
+    rename:async(a,b)=>{files.set(b,files.get(a));files.delete(a)},unlink:async k=>{files.delete(k)},
+    stat:async fd=>({size:files.get(fd).byteLength}),
+    read:async(fd,a)=>{new Uint8Array(a).set(new Uint8Array(files.get(fd)));return a.byteLength}
+  }
+  device.ctx={filesDir:'/private'}
+  const {PortraitFiles}=loadCore('Portrait',{'@kit.CoreFileKit':{fileIo:fake},'./Api':{uuid:require('node:crypto').randomUUID}})
+  const a=new PortraitFiles(device,'a')
+  const bytes=new Uint8Array(100).fill(17).buffer
+  await a.saveModel(bytes)
+  await a.apply('custom',45,1.4)
+  const same=new PortraitFiles(device,'a')
+  assert.equal(same.mode(),'custom')
+  assert.equal(same.angle(),45)
+  assert.equal(same.zoom(),1.4)
+  assert.equal(new PortraitFiles(device,'b').mode(),'builtin')
+  device.api.base='https://other.invalid'
+  assert.equal(new PortraitFiles(device,'a').mode(),'builtin')
+  fail=true
+  await assert.rejects(a.saveModel(new ArrayBuffer(200)),/保存失败/)
+  assert.deepEqual(await same.model('custom'),bytes)
+  assert.equal(files.size,1)
+  a.select('off')
+  assert.equal(same.mode(),'off')
+  a.select('custom')
+  await same.remove()
+  assert.equal(a.mode(),'builtin')
+  assert.equal(files.size,0)
+})
+
+test('retired portrait falls back to Sprout without deleting imported files or settings',async()=>{
+  const {device}=fixture()
+  let copied='',exists=true
+  const fileIo={accessSync:()=>exists,unlink:async()=>{exists=false}}
+  const {PortraitFiles,copyPortraitPrompt}=loadCore('Portrait',{
+    '@kit.CoreFileKit':{fileIo},'./Api':{uuid:require('node:crypto').randomUUID,decode:b=>new TextDecoder().decode(b)},
+    './Media':{copy:value=>copied=value}
+  })
+  device.ctx={filesDir:'/private',resourceManager:{getRawFileContent:async path=>new TextEncoder().encode(path)}}
+  const current=new PortraitFiles(device,'a')
+  await current.apply('custom',45,1.4)
+  await current.apply('retired-preset',0,1)
+  const restored=new PortraitFiles(device,'a')
+  assert.equal(restored.mode(),'builtin')
+  assert.equal(restored.exists(),true)
+  assert.equal(restored.angle(),45)
+  assert.equal(restored.zoom(),1.4)
+  assert.equal(new TextDecoder().decode(await restored.model(restored.mode())),'portrait/sprout.glb')
+  await copyPortraitPrompt(device)
+  assert.equal(copied,'portrait/prompt.txt')
+  await restored.remove()
+  assert.equal(current.mode(),'builtin')
+  assert.equal(new PortraitFiles(device,'b').mode(),'builtin')
+  restored.select('builtin')
+  assert.equal(new TextDecoder().decode(await restored.model(restored.mode())),'portrait/sprout.glb')
+})
+
+
+test('portrait synchronization reuses valid content and rejects corrupt replacements',async()=>{
+  const {device}=fixture()
+  const files=new Map(),crypto=require('node:crypto')
+  const fileIo={
+    accessSync:key=>files.has(key),OpenMode:{CREATE:1,WRITE_ONLY:2,READ_ONLY:0},
+    open:async fd=>({fd}),close:async()=>{},write:async(fd,bytes)=>{files.set(fd,bytes);return bytes.byteLength},
+    rename:async(a,b)=>{files.set(b,files.get(a));files.delete(a)},unlink:async k=>{files.delete(k)},
+    statSync:fd=>({size:files.get(fd).byteLength})
+  }
+  const bytes=new Uint8Array([1,2,3])
+  const md=crypto.createHash('sha256').update(bytes).digest('hex')
+  let id=md,count=0,frame=''
+  device.api.get=async path=>{assert.equal(path,'/companions/a/portrait');return {id,frame,name:'test.glb',size:3}}
+  device.api.raw=async path=>{assert.equal(path,'/companions/a/portrait/'+id);count++;return bytes.buffer}
+  device.ctx={filesDir:'/local'}
+  const {PortraitFiles}=loadCore('Portrait',{
+    '@kit.CoreFileKit':{fileIo},'./Api':{uuid:crypto.randomUUID},
+    '@kit.CryptoArchitectureKit':{cryptoFramework:{createMd:()=>{
+      const hash=crypto.createHash('sha256')
+      return {update:async blob=>hash.update(blob.data),digest:async()=>({data:hash.digest()})}
+    }}}
+  })
+  const current=new PortraitFiles(device,'a')
+  assert.equal(await current.sync(),true)
+  assert.equal(current.mode(),'custom')
+  assert.equal(await current.sync(),false)
+  assert.equal(count,1)
+  frame='full'
+  assert.equal(await current.sync(),true)
+  assert.equal(current.frame(),'full')
+  assert.equal(count,1)
+  id='0'.repeat(64)
+  await assert.rejects(current.sync(),/校验/)
+  assert.equal(current.mode(),'custom')
+  assert.equal(files.size,1)
+  current.select('off')
+  id=''
+  assert.equal(await current.sync(),true)
+  assert.equal(current.mode(),'off')
+  assert.equal(files.size,0)
 })

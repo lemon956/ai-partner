@@ -31,7 +31,10 @@ object Palette {
     val danger get()=tone(0xA43837,0xFFB4AB)
     val dangerFill=Color.rgb(177,63,59)
     val dangerSoft get()=tone(0xF9E7E3,0x4A2421)
-    val callCanvas=Color.rgb(22,43,35)
+    val callCanvas=Color.rgb(8,27,26)
+    val callGlass=Color.argb(170,14,36,34)
+    val callButton=Color.rgb(53,78,73)
+    val callActive=Color.rgb(221,248,235)
     val callSurface=Color.rgb(40,65,52)
     val callInk=Color.rgb(238,244,232)
     val callMuted=Color.rgb(186,207,190)
@@ -48,6 +51,16 @@ class Glyph(private val name:String,private val color:Int=Palette.ink,private va
         fun path(block:Path.()->Unit)=canvas.drawPath(Path().apply(block),p)
         when(name) {
             "pin"->{path {moveTo(12f,22f);cubicTo(8f,18f,4f,14f,4f,10f);cubicTo(4f,0f,20f,0f,20f,10f);cubicTo(20f,14f,16f,18f,12f,22f)};canvas.drawCircle(12f,10f,2.7f,p)}
+            "captions"->{canvas.drawRoundRect(2f,4f,22f,20f,4f,4f,p);line(6f,10f,8f,10f);line(12f,10f,18f,10f);line(6f,14f,12f,14f);line(16f,14f,18f,14f)}
+            "lens"->{
+                for(i in 0..3){
+                    path {moveTo(3f,8f);lineTo(3f,5f);quadTo(3f,3f,5f,3f);lineTo(8f,3f)}
+                    canvas.rotate(90f,12f,12f)
+                }
+                canvas.drawCircle(12f,12f,3f,p)
+            }
+            "portrait"->{canvas.drawCircle(12f,12f,9f,p);canvas.drawCircle(12f,10f,3f,p);path {moveTo(6f,18.5f);cubicTo(7f,13f,17f,13f,18f,18.5f)}}
+            "interrupt"->canvas.drawRoundRect(5f,5f,19f,19f,3f,3f,p)
             "minus"->line(5f,12f,19f,12f)
             "focus"->{canvas.drawCircle(12f,12f,7f,p);canvas.drawCircle(12f,12f,2f,p);line(12f,2f,12f,5f);line(12f,19f,12f,22f);line(2f,12f,5f,12f);line(19f,12f,22f,12f)}
             "expand"->{path {moveTo(13f,4f);lineTo(20f,4f);lineTo(20f,11f);moveTo(4f,13f);lineTo(4f,20f);lineTo(11f,20f)};line(5f,19f,19f,5f)}

@@ -177,7 +177,10 @@ export struct Chat {
     this.locating=''
     this.bot=bot
     this.conversation=str(bot,'conversation_id')
-    if (!bot['archived']) this.device.store.put('recent.'+this.device.api.base,id(bot))
+    if (!bot['archived']) {
+      this.device.store.put('recent.'+this.device.api.base,id(bot))
+      AppStorage.setOrCreate('portraitBotName',str(bot,'name'))
+    }
     this.messages=[]
     this.tools=[]
     this.expanded=[]

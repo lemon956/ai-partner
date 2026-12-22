@@ -231,6 +231,7 @@ type voiceTurn struct {
 }
 type voiceTurnDone struct{ id int64 }
 type voiceInput struct {
+	View          string         `json:"view,omitempty"`
 	ClientContext *ClientContext `json:"client_context,omitempty"`
 	Type          string         `json:"type"`
 	Muted         bool           `json:"muted"`
@@ -404,7 +405,8 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 	// Only the event loop replaces this pointer. Each turn keeps its own
 	// immutable snapshot, including the calendar binding, until it completes.
 	device := ticket.ClientContext
-	if emit("session.ready", 0, map[string]any{"conversation_id": ticket.ConversationID, "trace_id": agentTraceID(ctx), "input_rate": 16000, "output_rate": 24000, "context_update": device != nil}) != nil {
+	view := ""
+	if emit("session.ready", 0, map[string]any{"conversation_id": ticket.ConversationID, "trace_id": agentTraceID(ctx), "input_rate": 16000, "output_rate": 24000, "context_update": device != nil, "portrait_update": true}) != nil {
 		return nil
 	}
 	muted := false
@@ -439,7 +441,7 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 		id := generation.Add(1)
 		turn := &voiceTurn{id: id, cancel: stop, window: newPCMWindow()}
 		active = turn
-		request := r.Clone(withActionPrincipal(withClientContext(ownCtx, device), ticket.CredentialHash))
+		request := r.Clone(withActionPrincipal(withClientContext(withAvatarView(ownCtx, view), device), ticket.CredentialHash))
 		request.SetPathValue("id", ticket.ConversationID)
 		go func() {
 			defer func() { stop(); done <- voiceTurnDone{id: id} }()
@@ -494,6 +496,9 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 			switch control.Type {
 			case "session.stop":
 				return nil
+			case "session.portrait":
+				view = avatarView(control.View)
+				_ = emit("session.portrait.updated", 0, map[string]string{"view": view})
 			case "session.context":
 				next := control.ClientContext
 				if device == nil || next == nil || next.DeviceID != device.DeviceID || next.Platform != device.Platform || next.validate() != nil {

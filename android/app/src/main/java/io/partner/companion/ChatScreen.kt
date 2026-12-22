@@ -347,7 +347,7 @@ fun MainActivity.startVoiceCall() {
                 if(callDialog===dialog) { val devices=audioManager.availableCommunicationDevices;if(devices.isEmpty())toast("当前没有可切换的音频设备") else choose("音频输出",devices.map { it.productName.toString() }) { i ->if(callDialog===dialog&&!audioManager.setCommunicationDevice(devices[i]))toast("无法切换音频设备") } }
             }},onInterrupt={call?.interrupt()},onHangup={stopCall();updateChrome()})
         getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken,0)
-        scene.view.setOnApplyWindowInsetsListener { view,insets ->val bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());view.setPadding(dp(24)+bars.left,dp(16)+bars.top,dp(24)+bars.right,dp(18)+bars.bottom);insets }
+        scene.view.setOnApplyWindowInsetsListener { view,insets ->val bars=insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout());view.setPadding(bars.left,bars.top,bars.right,bars.bottom);insets }
         dialog.setContentView(scene.view);callDialog=dialog
         fun closeRecord(id:String) { if(id.isEmpty())return;runCatching { io.execute { runCatching { api.objectValue(connection,"/conversations/$id/call-state","POST",obj("status" to "ended")) } } } }
         callCleanup={scene.close();closeRecord(callId);runCatching { if(previousDevice==null)audioManager.clearCommunicationDevice() else audioManager.setCommunicationDevice(previousDevice) };Unit}
@@ -373,7 +373,7 @@ fun MainActivity.startVoiceCall() {
                     val allowBargeIn=store.enabled("bargeIn")&&options.optBoolean("barge_in",true)
                     call=if(options.optString("transport")=="vad_http")SegmentedVoice(this,connection,id,options,allowBargeIn,phaseCallback,captionCallback,chatCallback,errorCallback)
                         else NativeVoice(this,api,connection,id,allowBargeIn,options.optDouble("threshold",.015),options.optString("barge_in_mode","confirmed"),options.optInt("barge_in_minimum_ms",480),phaseCallback,captionCallback,chatCallback,errorCallback)
-                    call?.start();if(desiredMuted)call?.mute(true)
+                    call?.setPortrait(scene.portraitView);call?.start();if(desiredMuted)call?.mute(true)
                 }
             }catch(e:Exception){main.post {if(callDialog===dialog){callConnecting=false;scene.error(friendly(e));updateChrome()}}}
         }

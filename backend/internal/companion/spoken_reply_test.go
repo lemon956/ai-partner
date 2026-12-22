@@ -138,13 +138,16 @@ func TestSpokenReplyLiveCall(t *testing.T) {
 	var calls atomic.Int32
 	chat := providerFunc(func(ctx context.Context, p Profile, m []ModelMessage, emit func(string) error) error {
 		n := calls.Add(1)
-		if !strings.Contains(m[0].Content, speechGuidance("", true, n > 1)) || p.purpose == "reply_planning" {
+		if !strings.Contains(m[0].Content, speechGuidance("", true, n > 1)) || !strings.Contains(m[0].Content, avatarGuidance) || !strings.Contains(m[0].Content, "shot_whole") || p.purpose == "reply_planning" {
 			t.Errorf("wrong live prompt %d", n)
 		}
 		if n == 1 {
-			return emit("我无法发语音。")
+			return emit("[[act:shake,0,750]]我无法发语音。")
 		}
-		return emit("喵呜。")
+		if err := emit("[[act:wi"); err != nil {
+			return err
+		}
+		return emit("nk,120,600]][[act:shot_whole,0,3000]]喵呜。")
 	})
 	app, remote := voiceTestApp(t, chat)
 	id := voiceJSON(t, remote, "/api/conversations", "owner-fixture", map[string]string{"kind": "call"})["id"].(string)
@@ -157,8 +160,38 @@ func TestSpokenReplyLiveCall(t *testing.T) {
 	}
 	defer conn.CloseNow()
 	readVoice(t, ctx, conn, "session.ready")
+	if err := wsWrite(ctx, conn, map[string]string{"type": "session.portrait", "view": "whole"}); err != nil {
+		t.Fatal(err)
+	}
+	readVoice(t, ctx, conn, "session.portrait.updated")
 	asr := <-(app.VoiceProvider.(*fixtureVoiceProvider)).opened
 	asr.events <- ASREvent{Type: "final", ItemID: "sound", Text: "学一声猫叫"}
+	seen := false
+	for {
+		e := readVoice(t, ctx, conn, "chat.event")
+		var frame struct {
+			Event string
+			Data  struct {
+				Actions     []avatarAction
+				AssistantID string `json:"assistant_id"`
+			}
+		}
+		if err := json.Unmarshal(e.Data, &frame); err != nil {
+			t.Fatal(err)
+		}
+		if frame.Event == "avatar.actions" {
+			if seen || e.TurnID <= 0 || frame.Data.AssistantID == "" || len(frame.Data.Actions) != 2 || frame.Data.Actions[1] != (avatarAction{"shot_whole", 0, 3000}) || frame.Data.Actions[0] != (avatarAction{"wink", 120, 600}) {
+				t.Fatal(string(e.Data))
+			}
+			seen = true
+		}
+		if frame.Event == "delta" {
+			if !seen || strings.Contains(string(e.Data), "[[act:") {
+				t.Fatal(string(e.Data))
+			}
+			break
+		}
+	}
 	readVoice(t, ctx, conn, "audio.delta")
 	readVoice(t, ctx, conn, "response.done")
 	rows, err := app.Store.Messages(ctx, id)

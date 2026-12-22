@@ -18,7 +18,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.sqrt
 
+internal fun avatarPlan(data:JSONObject):String =
+    data.optJSONArray("actions")?.takeIf { it.length() in 1..4 }?.toString()?.takeIf { it.length<=512 } ?: ""
+
 interface VoiceSession {
+    fun setPortrait(view:String) {}
+    val portraitActions:String get()=""
+    val portraitPositionMS:Long get()=-1L
     fun start()
     fun stop()
     fun mute(value:Boolean)
@@ -44,6 +50,15 @@ class SegmentedVoice(
     private val speakerVerifier=CallSpeakerVerifier(host)
     private val speaker=Executors.newSingleThreadExecutor()
     private var player:MediaPlayer?=null
+    @Volatile private var portraitView="off"
+    override fun setPortrait(view:String) { portraitView=view }
+    @Volatile override var portraitActions=""
+        private set
+    private var completedMS=0L
+    override val portraitPositionMS:Long get()=synchronized(this) {
+        val media=player ?: return@synchronized -1L
+        runCatching { completedMS+media.currentPosition }.getOrDefault(-1L)
+    }
     private val lead=ArrayDeque<ByteArray>()
     private var speech=ByteArrayOutputStream()
     private var speaking=false
@@ -114,13 +129,14 @@ class SegmentedVoice(
     }
     private fun process(pcm:ByteArray?,recognized:String?=null) {
         busy=true;val current=++generation;phase("正在识别…")
+        synchronized(this){ portraitActions="";completedMS=0L }
         host.io.execute {
             var textBuffer=""
             var spoken=0
             fun enqueue(text:String) { val remaining=options.optInt("max_playback_characters",8000).coerceIn(200,16000)-spoken;if(remaining>0) { val part=text.take(remaining);spoken+=part.length;queueSpeech(part,current) } }
             try {
                 val chatCall=if(pcm==null&&recognized==null) {
-                    phase("正在想…");host.api.request(connection,"/conversations/$conversation/call-opening","POST",obj())
+                    phase("正在想…");host.api.request(connection,"/conversations/$conversation/call-opening?avatar_view=$portraitView","POST",obj())
                 } else {
                     val text=recognized?:run {
                         val multipart=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file","voice.wav",wav(pcm!!).toRequestBody("audio/wav".toMediaType())).addFormDataPart("conversation_id",conversation).build()
@@ -129,12 +145,17 @@ class SegmentedVoice(
                     }
                     if(!valid(current))return@execute
                     caption(text);phase("正在想…")
-                    host.api.request(connection,"/conversations/$conversation/messages","POST",obj("content" to text,"client_context" to host.privacy.snapshot()))
+                    host.api.request(connection,"/conversations/$conversation/messages?avatar_view=$portraitView","POST",obj("content" to text,"client_context" to host.privacy.snapshot()))
                 };request=chatCall
                 var done=false
                 host.api.checked(chatCall.execute()).use { response -> EventStream.read(response.body!!.charStream().buffered()) { type,raw ->
                     if(!valid(current))return@read
-                    val data=JSONObject(raw);chat(type,data)
+                    val data=JSONObject(raw)
+                    if(type=="avatar.actions"){
+                        synchronized(this){ if(valid(current))portraitActions=avatarPlan(data) }
+                        return@read
+                    }
+                    chat(type,data)
                     if(type=="start")caption("")
                     if(type=="delta") {
                         textBuffer+=data.optString("text")
@@ -166,12 +187,18 @@ class SegmentedVoice(
                 ownedPlayer=audio
                 synchronized(this) { if(!valid(current))return@execute;player=audio;phase("正在说…");audio.start() }
                 while(valid(current) && !finished.await(100,TimeUnit.MILLISECONDS)) { }
+                synchronized(this) {
+                    if(valid(current) && player===audio){
+                        completedMS+=audio.duration.coerceAtLeast(0)
+                        player=null
+                    }
+                }
             } catch(e:Exception) { if(valid(current))error("语音播报失败，文字结果已保留："+host.friendly(e)) }
             finally { synchronized(this) { if(player===ownedPlayer)player=null;runCatching { ownedPlayer?.stop() };runCatching { ownedPlayer?.release() } };if(synthesis===ownedRequest)synthesis=null;file?.delete() }
         }
     }
     override fun mute(value:Boolean) { muted=value;reset();if(value)interrupt();caption("");phase(if(value) "已静音" else "正在听你说…") }
-    override fun interrupt() { confirmation?.cancel();confirmation=null;checkingBarge=false;generation++;request?.cancel();synthesis?.cancel();synchronized(this) { runCatching { player?.stop() };player=null };busy=false;reset();phase("正在听你说…") }
+    override fun interrupt() { confirmation?.cancel();confirmation=null;checkingBarge=false;generation++;request?.cancel();synthesis?.cancel();synchronized(this) { portraitActions="";runCatching { player?.stop() };player=null };busy=false;reset();phase("正在听你说…") }
     override fun stop() { if(!active)return;active=false;host.main.removeCallbacks(limit);host.main.removeCallbacks(opening);interrupt();PartnerAudioCapture.stop();speaker.shutdownNow();runCatching {host.io.execute {speakerVerifier.close()}};caption("");phase("通话已结束") }
     companion object {
         fun wav(pcm:ByteArray):ByteArray = ByteBuffer.allocate(44+pcm.size).order(ByteOrder.LITTLE_ENDIAN).apply {

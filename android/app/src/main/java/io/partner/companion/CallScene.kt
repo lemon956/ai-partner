@@ -18,12 +18,29 @@ class CallScene(
     onInterrupt:()->Unit,
     onHangup:()->Unit
 ) {
-    val view=host.column().apply {setBackgroundColor(Palette.callCanvas);setPadding(host.dp(24),host.dp(16),host.dp(24),host.dp(18))}
-    val state=host.label("正在接通",18,true).apply {gravity=Gravity.CENTER;setTextColor(Palette.callMuted);accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE;maxLines=3}
-    val subtitle=host.label("",16).apply {setTextColor(Palette.callMuted);visibility=View.GONE}
-    val reply=host.label("",18).apply {setTextColor(Palette.callInk);visibility=View.GONE}
-    val duration=host.caption("呼叫中").apply {gravity=Gravity.CENTER;setTextColor(Palette.callMuted);typeface=android.graphics.Typeface.MONOSPACE}
+    val view=FrameLayout(host).apply {setBackgroundColor(Palette.callCanvas)}
+    val state=host.label("正在接通",14).apply {
+        setTextColor(Palette.callActive);accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+        maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
+    }
+    val subtitle=host.label("",14).apply {gravity=Gravity.CENTER;setTextColor(0xFFB9DDD8.toInt());visibility=View.GONE;setShadowLayer(6f,0f,1f,Color.BLACK)}
+    val reply=host.label("",18,true).apply {gravity=Gravity.CENTER;setTextColor(Color.WHITE);visibility=View.GONE;setShadowLayer(6f,0f,1f,Color.BLACK)}
+    val duration=host.caption("呼叫中").apply {setTextColor(0xFFC1F6DF.toInt());typeface=android.graphics.Typeface.MONOSPACE}
     private val orb=FrameLayout(host)
+    private val lens=host.iconButton("lens","通话镜头",Color.TRANSPARENT,Palette.callActive){}.apply {visibility=View.GONE}
+    private val portrait=if(CallPortrait.available(host))CallPortrait(host,::updateCameraLabel) else null
+    internal fun updateCameraLabel(label:String?){
+        lens.visibility=if(label==null)View.GONE else View.VISIBLE
+        lens.contentDescription="通话镜头 · "+label.orEmpty()
+        lens.tooltipText=lens.contentDescription
+        lens.background=host.ripple(if(label==null || label=="智能镜头")Color.TRANSPARENT else 0x33A2FFDB)
+    }
+    private val indicator=View(host).apply {background=host.rounded(0xFFFFCF88.toInt(),5)}
+    private fun glass(radius:Int,dark:Boolean=false)=android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+        if(dark)intArrayOf(0xA31E3034.toInt(),0xC3102129.toInt())else intArrayOf(0x25DBFCFF,0x10B5DFFF)
+    ).apply {cornerRadius=host.dp(radius).toFloat();setStroke(host.dp(1),0x24FFFFFF)}
+    val portraitView:String get()=portrait?.viewScope ?: "off"
     private val muteCaption=host.caption("静音").apply {gravity=Gravity.CENTER;setTextColor(Palette.callMuted)}
     private val errorDetail=host.button("查看原因") {host.alert("通话未完成",errorMessage)}.apply {setTextColor(Palette.callInk);visibility=View.GONE}
     private var errorMessage=""
@@ -32,7 +49,7 @@ class CallScene(
     private val deviceActions=linkedMapOf<String,org.json.JSONObject>()
     private val removeActionListener=host.nativeActions.listen {action->if(!disposed&&deviceActions.containsKey(action.optString("action_id"))){deviceActions[action.optString("action_id")]=action;renderDeviceActions()}}
     private lateinit var routeButton:android.widget.ImageButton
-    private lateinit var interruptButton:android.widget.Button
+    private lateinit var interruptButton:android.widget.ImageButton
     private var muted=false
     private var started=-1L
     private var connected=false
@@ -48,39 +65,135 @@ class CallScene(
             host.main.postDelayed(this,1000)
         }
     }
+    private var showCaptions=captions
+    private var currentUser=""
+    private var currentReply=""
+    private val compact=host.resources.configuration.screenHeightDp<500
+    private val transcriptScroll=limitedScroll(if(compact).19f else .18f,144)
+
+    // Overlays measure independently. Text, tools and permissions never resize the camera.
+    private fun limitedScroll(fraction:Float,maxDp:Int)=object:android.widget.ScrollView(host){
+        override fun onMeasure(w:Int,h:Int){
+            val limit=(view.measuredHeight.takeIf{it>0} ?: host.resources.displayMetrics.heightPixels)
+            val cap=minOf(host.dp(maxDp),(limit*fraction).toInt().coerceAtLeast(host.dp(48)))
+            val available=if(MeasureSpec.getMode(h)==MeasureSpec.UNSPECIFIED)cap else minOf(cap,MeasureSpec.getSize(h))
+            super.onMeasure(w,MeasureSpec.makeMeasureSpec(available,MeasureSpec.AT_MOST))
+        }
+    }
+
     init {
-        val top=host.row();top.addView(host.icon("phone",Palette.callMuted,18));top.addView(host.caption("语音通话").apply {setTextColor(Palette.callMuted);setPadding(host.dp(8),0,0,0)},LinearLayout.LayoutParams(0,-2,1f));top.addView(duration)
-        view.addView(top,LinearLayout.LayoutParams(-1,host.dp(40)))
-        view.addView(host.label(name,30,true).apply {gravity=Gravity.CENTER;setTextColor(Palette.callInk);setPadding(0,host.dp(24),0,host.dp(8));maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END})
-        val orbit=object:FrameLayout(host){override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){super.onSizeChanged(w,h,oldw,oldh);orb.visibility=if(h>=host.dp(128))View.VISIBLE else View.INVISIBLE}}
-        orb.background=host.rounded(Palette.callSurface,40)
-        orb.addView(host.icon("leaf",Palette.callInk,64),FrameLayout.LayoutParams(host.dp(64),host.dp(64),Gravity.CENTER))
-        orbit.addView(orb,FrameLayout.LayoutParams(host.dp(128),host.dp(128),Gravity.CENTER))
-        view.addView(orbit,LinearLayout.LayoutParams(-1,0,2f))
-        view.addView(state,LinearLayout.LayoutParams(-1,-2))
-        view.addView(errorDetail,LinearLayout.LayoutParams(-1,host.dp(48)))
-        val transcript=host.column().apply {setPadding(host.dp(16),host.dp(12),host.dp(16),host.dp(12));addView(subtitle);addView(reply)}
-        view.addView(android.widget.ScrollView(host).apply {isFillViewport=false;isVerticalScrollBarEnabled=false;addView(transcript);visibility=if(captions)View.VISIBLE else View.INVISIBLE},LinearLayout.LayoutParams(-1,0,1f))
-        interruptButton=host.button("打断回复",onInterrupt).apply {contentDescription="打断回复";setTextColor(Palette.callMuted);isEnabled=false;alpha=.4f}
+        val orbit=FrameLayout(host)
+        orb.background=host.rounded(Palette.callSurface,64)
+        orb.addView(host.icon("leaf",Palette.callInk,60),FrameLayout.LayoutParams(host.dp(60),host.dp(60),Gravity.CENTER))
+        orbit.addView(orb,FrameLayout.LayoutParams(host.dp(if(compact)80 else 124),host.dp(if(compact)80 else 124),Gravity.CENTER).apply{bottomMargin=host.dp(if(compact)56 else 112)})
+        portrait?.attach(orbit,orb)
+        view.addView(orbit,FrameLayout.LayoutParams(-1,-1))
+
+        val header=host.row().apply {setPadding(host.dp(20),host.dp(if(compact)4 else 12),host.dp(12),0)}
+        val identity=host.column()
+        identity.addView(host.label(name,if(compact)18 else 22,true).apply {
+            maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+            setPadding(0,0,0,0);setTextColor(Color.WHITE)
+        },LinearLayout.LayoutParams(-1,-2))
+        val info=host.row()
+        info.addView(indicator,LinearLayout.LayoutParams(host.dp(7),host.dp(7)).apply{rightMargin=host.dp(7)})
+        info.addView(duration)
+        info.addView(state,LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=host.dp(10)})
+        identity.addView(info)
+        header.addView(identity,LinearLayout.LayoutParams(0,-2,1f))
+        val tools=host.row().apply {background=glass(29,true);setPadding(host.dp(3),host.dp(3),host.dp(3),host.dp(3))}
+        fun tool(button:android.widget.ImageButton){
+            button.setPadding(host.dp(13),host.dp(13),host.dp(13),host.dp(13))
+            tools.addView(button,LinearLayout.LayoutParams(host.dp(48),host.dp(48)))
+        }
+        if(portrait!=null){lens.setOnClickListener{portrait.chooseCamera()};tool(lens)}
+        val captionsToggle=host.iconButton("captions","字幕",Color.TRANSPARENT,Palette.callInk){}
+        fun updateToggle(){
+            val label=if(showCaptions)"隐藏字幕" else "显示字幕"
+            captionsToggle.apply {
+                isSelected=showCaptions;contentDescription=label;tooltipText=label
+                background=host.ripple(if(showCaptions)0x3866E4C2 else Color.TRANSPARENT)
+                setImageDrawable(Glyph("captions",if(showCaptions)0xFFC0FFE6.toInt() else Palette.callInk))
+            }
+        }
+        updateToggle()
+        captionsToggle.setOnClickListener {
+            showCaptions=!showCaptions
+            updateToggle()
+            renderCaptions()
+        }
+        tool(captionsToggle)
+        portrait?.let{ avatar->
+            tool(host.iconButton("portrait","切换通话形象",Color.TRANSPARENT,Palette.callInk){avatar.switch()})
+        }
+        header.addView(tools)
+        view.addView(header,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
+
+        val bottom=host.column().apply {gravity=Gravity.CENTER_HORIZONTAL;setPadding(host.dp(12),0,host.dp(12),host.dp(if(compact)6 else 22))}
+        val transcript=host.column().apply{
+            setPadding(host.dp(8),0,host.dp(8),0)
+            addView(subtitle,LinearLayout.LayoutParams(-1,-2))
+            addView(reply,LinearLayout.LayoutParams(-1,-2))
+        }
+        transcriptScroll.apply {addView(transcript);visibility=View.GONE;isVerticalScrollBarEnabled=false}
+        bottom.addView(transcriptScroll,LinearLayout.LayoutParams(-1,-2))
+        bottom.addView(errorDetail,LinearLayout.LayoutParams(-2,host.dp(48)))
         val operations=host.column().apply {addView(permissionPanel);addView(actionPanel)}
-        val operationsScroll=object:android.widget.ScrollView(host){override fun onMeasure(w:Int,h:Int){val cap=host.dp((host.resources.configuration.screenHeightDp*.36).toInt().coerceIn(96,300));val available=if(View.MeasureSpec.getMode(h)==View.MeasureSpec.UNSPECIFIED)cap else minOf(cap,View.MeasureSpec.getSize(h));super.onMeasure(w,View.MeasureSpec.makeMeasureSpec(available,View.MeasureSpec.AT_MOST))}}.apply {isVerticalScrollBarEnabled=false;addView(operations)}
-        view.addView(operationsScroll,LinearLayout.LayoutParams(-1,-2))
-        view.addView(interruptButton,LinearLayout.LayoutParams(-1,host.dp(48)))
-        val controls=host.row().apply {gravity=Gravity.CENTER;setPadding(0,host.dp(12),0,host.dp(8))}
-        fun control(glyph:String,title:String,description:String,size:Int,fill:Int,action:()->Unit):android.widget.ImageButton {
+        val operationsScroll=limitedScroll(if(compact).27f else .35f,276).apply{
+            isVerticalScrollBarEnabled=false;addView(operations);background=host.rounded(Palette.callCanvas,20)
+        }
+        bottom.addView(operationsScroll,LinearLayout.LayoutParams(-1,-2))
+        val controls=host.row().apply {
+            gravity=Gravity.CENTER
+            background=glass(if(compact)30 else 40)
+            val inset=host.dp(if(compact)5 else 12)
+            setPadding(host.dp(8),inset,host.dp(8),inset)
+        }
+        val size=if(compact || host.resources.configuration.screenWidthDp<360)48 else 50
+        fun control(glyph:String,title:String,description:String,fill:Int,action:()->Unit):android.widget.ImageButton {
             val group=host.column().apply {gravity=Gravity.CENTER}
-            val button=host.iconButton(glyph,description,fill,Palette.callInk,size,action)
-            group.addView(button);group.addView(if(title=="静音")muteCaption else host.caption(title).apply {gravity=Gravity.CENTER;setTextColor(Palette.callMuted);setPadding(0,host.dp(8),0,0)})
-            controls.addView(group,LinearLayout.LayoutParams(0,-2,1f));return button
+            val button=host.iconButton(glyph,description,fill,Color.WHITE,size,action)
+            val label=if(title=="静音")muteCaption else host.caption(title)
+            label.apply {gravity=Gravity.CENTER;setTextColor(Palette.callInk);setPadding(0,host.dp(5),0,0)}
+            group.addView(button,LinearLayout.LayoutParams(host.dp(size),host.dp(size)))
+            if(!compact)group.addView(label)
+            controls.addView(group,LinearLayout.LayoutParams(0,-2,1f))
+            return button
         }
         lateinit var mute:android.widget.ImageButton
-        mute=control("mic","静音","静音",56,Palette.callSurface) {
-            muted=!muted;onMute(muted);mute.setImageDrawable(Glyph(if(muted)"mute" else "mic",if(muted)Palette.callCanvas else Palette.callInk));mute.background=host.ripple(if(muted)Palette.callInk else Palette.callSurface);mute.isSelected=muted;mute.contentDescription=if(muted)"取消静音" else "静音";muteCaption.text=if(muted)"已静音" else "静音"
+        mute=control("mic","静音","静音",0x20D3E7EF) {
+            muted=!muted;onMute(muted)
+            mute.setImageDrawable(Glyph(if(muted)"mute" else "mic",if(muted)Palette.callCanvas else Color.WHITE))
+            mute.background=host.ripple(if(muted)Palette.callActive else 0x20D3E7EF,size/2)
+            mute.isSelected=muted;mute.contentDescription=if(muted)"取消静音" else "静音";mute.tooltipText=mute.contentDescription
+            muteCaption.text=if(muted)"已静音" else "静音"
         }
-        control("phone","挂断","挂断通话",72,Palette.dangerFill,onHangup).rotation=135f
-        routeButton=control("volume","音频","音频设备",56,Palette.callSurface,onRoute).apply {isEnabled=false;alpha=.4f}
-        view.addView(controls)
+        routeButton=control("volume","音频","音频设备",0x20D3E7EF,onRoute).apply {isEnabled=false;alpha=.5f}
+        interruptButton=control("interrupt","打断","打断回复",0x20D3E7EF,onInterrupt).apply {isEnabled=false;alpha=.5f}
+        control("phone","挂断","挂断通话",0xFFFA5866.toInt(),onHangup).rotation=135f
+        bottom.addView(controls,LinearLayout.LayoutParams(-1,-2).apply{topMargin=host.dp(if(compact)6 else 20)})
+        view.addView(bottom,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        view.addOnLayoutChangeListener { _,l,_,r,_,_,_,_,_->
+            val width=minOf(r-l-view.paddingLeft-view.paddingRight,host.dp(580))
+            val dockWidth=minOf(width-host.dp(24),host.dp(378))
+            if(dockWidth>0 && controls.layoutParams.width!=dockWidth)controls.layoutParams=controls.layoutParams.apply{this.width=dockWidth}
+            if(bottom.layoutParams.width!=width && width>0)bottom.layoutParams=bottom.layoutParams.apply{this.width=width}
+        }
     }
+
+    private fun renderCaptions(){
+        val user=if(showCaptions)currentUser else ""
+        val assistant=if(showCaptions)currentReply else ""
+        subtitle.text=user;subtitle.contentDescription=if(user.isEmpty())null else "你，$user"
+        reply.text=assistant;reply.contentDescription=if(assistant.isEmpty())null else "助手，$assistant"
+        subtitle.visibility=if(user.isBlank())View.GONE else View.VISIBLE
+        reply.visibility=if(assistant.isBlank())View.GONE else View.VISIBLE
+        transcriptScroll.visibility=if(user.isBlank() && assistant.isBlank())View.GONE else View.VISIBLE
+        if(transcriptScroll.visibility==View.VISIBLE)transcriptScroll.post{
+            if(!disposed)transcriptScroll.scrollTo(0,transcriptScroll.getChildAt(0).height)
+        }
+    }
+
     private fun animateEntrance() {
         // A single quiet entrance; no looping attention cue during an ordinary call.
         if(!disposed&&ValueAnimator.areAnimatorsEnabled()){orb.alpha=0f;orb.animate().alpha(1f).setDuration(160).start()}
@@ -95,18 +208,23 @@ class CallScene(
     }
     private fun connect() {
         if(connected||disposed)return
+        indicator.background=host.rounded(0xFF9CF8CD.toInt(),5)
         connected=true;routeButton.isEnabled=true;routeButton.alpha=1f;interruptButton.isEnabled=true;interruptButton.alpha=1f
         dialSound?.let {host.main.removeCallbacks(it)};tone?.stopTone();runCatching {tone?.startTone(android.media.ToneGenerator.TONE_PROP_ACK,150)}
         releaseTone=Runnable {tone?.release();tone=null}.also {host.main.postDelayed(it,220)}
     }
     fun phase(value:String) {
         if(disposed)return
+        portrait?.state(value)
+        if(value.startsWith("正在听") && !value.contains("你说") && currentReply.isNotEmpty()){
+            currentUser="";currentReply="";renderCaptions()
+        }
         val display=when {value.contains("听")->"正在聆听";value.contains("正在想")->"正在思考";value.contains("正在说")->"正在回应";value=="通话已接通"->"通话已接通";else->value}
-        state.setTextColor(Palette.callMuted);if(state.text.toString()!=display)state.text=display
+        state.setTextColor(Palette.callActive);if(state.text.toString()!=display)state.text=display
         if(!connected&&(value=="通话已接通"||value.contains("听")||value.contains("正在想")||value.contains("正在说"))){connect();started=SystemClock.elapsedRealtime();tick.run()}
     }
-    fun caption(value:String) {if(captions){subtitle.text=value;subtitle.contentDescription="你：$value";subtitle.visibility=if(value.isBlank())View.GONE else View.VISIBLE}}
-    fun message(value:String) {if(captions){reply.text=value;reply.contentDescription="助手：$value";reply.visibility=if(value.isBlank())View.GONE else View.VISIBLE}}
+    fun caption(value:String) {if(!disposed){currentUser=value;renderCaptions()}}
+    fun message(value:String) {if(!disposed && currentReply!=value){currentReply=value;renderCaptions()}}
     fun requestPermission(data:org.json.JSONObject){
         if(disposed)return
         val result=data.optJSONObject("result")?:return
@@ -126,7 +244,7 @@ class CallScene(
         deviceActions[action.optString("action_id")]=action
         renderDeviceActions()
     }
-    fun error(value:String) {if(!connected)duration.text="未接通";stopTones();errorMessage=value;state.text="通话未能继续";state.setTextColor(Color.rgb(255,180,171));errorDetail.visibility=View.VISIBLE;routeButton.isEnabled=false;interruptButton.isEnabled=false;host.main.removeCallbacks(tick)}
+    fun error(value:String) {indicator.background=host.rounded(0xFFFA786E.toInt(),5);portrait?.state("");if(!connected)duration.text="未接通";stopTones();errorMessage=value;state.text="通话未能继续";state.setTextColor(Color.rgb(255,180,171));errorDetail.visibility=View.VISIBLE;routeButton.isEnabled=false;interruptButton.isEnabled=false;host.main.removeCallbacks(tick)}
     private fun stopTones(){dialSound?.let {host.main.removeCallbacks(it)};releaseTone?.let {host.main.removeCallbacks(it)};runCatching {tone?.stopTone();tone?.release()};tone=null}
-    fun close(){disposed=true;removeActionListener();deviceActions.clear();stopTones();orb.animate().cancel();host.main.removeCallbacks(tick)}
+    fun close(){disposed=true;portrait?.close();removeActionListener();deviceActions.clear();stopTones();orb.animate().cancel();host.main.removeCallbacks(tick)}
 }

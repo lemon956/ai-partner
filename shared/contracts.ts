@@ -58,7 +58,7 @@ export type ModelProfile = {
   capabilities: Capability[]; voice: string; language: string; response_format: 'mp3' | 'wav';
   api_key_env: string; temperature: number; max_output_tokens: number;
 };
-export type RobotProfile={id:string;name:string;enabled:boolean;biography_id:string;persona:string};
+export type RobotProfile={id:string;portrait_id?:string;portrait_frame?:string;name:string;enabled:boolean;biography_id:string;persona:string};
 export type Settings = {robots?:RobotProfile[];protocol_compatibilities?:ProtocolCompatibility[];
 	biographies?:import('./biography.ts').BiographyLibrary;
  usage?: import("./usage.ts").UsagePolicy;
@@ -144,6 +144,7 @@ export type AdminConfig = {
 
 
 export type StreamEvent =
+  | {event:'avatar.actions'; data:{assistant_id:string;actions:unknown}}
  | {event:'attachment';data:{attachment:MessageAttachment;assistant_id:string}}
   | {event:'image';data:{image:ImageInput;assistant_id:string}}
   | {event:'audio';data:{audio:MessageAudio;assistant_id:string;transcript?:string}} 

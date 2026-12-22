@@ -53,11 +53,16 @@ func (s *Server) checkBrowserAPI(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	run, e := browserChoice(settings.Tools.Search)
+	if e == nil && withBrowser(ctx, run, s.interceptWeb) != nil {
+		e = httpError{422, "浏览器未就绪。请确认容器已启动、本机安装了 Chrome 或远程 CDP 可用。"}
+	}
+	if r.Context().Err() == nil {
+		if saveErr := s.Store.saveCheckpoint(r.Context(), "browser", browserCheckKey(settings.Tools.Search, run), s.Store.clockNow(), map[string]bool{"ok": e == nil}); saveErr != nil {
+			return saveErr
+		}
+	}
 	if e != nil {
 		return e
-	}
-	if e = withBrowser(ctx, run, s.interceptWeb); e != nil {
-		return httpError{422, "浏览器未就绪。请确认容器已启动、本机安装了 Chrome 或远程 CDP 可用。"}
 	}
 	writeJSON(w, 200, map[string]any{"runtime": run.kind, "ready": true})
 	return nil

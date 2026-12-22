@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -67,6 +68,11 @@ func (s *Server) updateAdminConfig(w http.ResponseWriter, r *http.Request) error
 	}
 	value := AdminUpdate{Settings: DefaultSettings()}
 	if err := readInput(w, r, &value); err != nil {
+		return err
+	}
+	s.portraitMu.Lock()
+	defer s.portraitMu.Unlock()
+	if err := s.checkPortraits(r.Context(), value.Settings.Robots); err != nil {
 		return err
 	}
 	if err := s.Manager.Update(value); err != nil {
@@ -226,16 +232,9 @@ func (s *Server) testModelConnection(w http.ResponseWriter, r *http.Request) (re
 	if err != nil {
 		return err
 	}
-	var profile *Profile
-	for _, value := range settings.diagnosticProfiles() {
-		if value.ID == r.PathValue("id") {
-			copy := value
-			profile = &copy
-			break
-		}
-	}
-	if profile == nil {
-		return httpError{404, "模型连接不存在。"}
+	profile, err := diagnosticProfile(settings, r.PathValue("id"))
+	if err != nil {
+		return err
 	}
 	capability := r.URL.Query().Get("capability")
 	if capability == "" {
@@ -247,10 +246,6 @@ func (s *Server) testModelConnection(w http.ResponseWriter, r *http.Request) (re
 	input, err := readModelTestInput(w, r)
 	if err != nil {
 		return err
-	}
-	profile.connections = map[string]ModelEndpoint{}
-	for _, e := range settings.Endpoints {
-		profile.connections[e.ID] = e
 	}
 	profile.selectedOperation = r.URL.Query().Get("operation")
 	profile.selectedInvocation = r.URL.Query().Get("invocation")
@@ -275,14 +270,24 @@ func (s *Server) testModelConnection(w http.ResponseWriter, r *http.Request) (re
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	started := time.Now()
-	defer func() {
+	saveResult := func(testErr error) error {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
 		defer cancel()
 		detail := ""
-		if resultErr != nil {
-			detail = cleanToolError(resultErr)
+		if testErr != nil {
+			detail = cleanToolError(testErr)
 		}
-		_, _ = s.Store.db.ExecContext(ctx, `INSERT INTO model_checks(fingerprint,capability,success,scope,checked_at,error) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(fingerprint,capability) DO UPDATE SET success=EXCLUDED.success,scope=EXCLUDED.scope,checked_at=EXCLUDED.checked_at,error=EXCLUDED.error`, fingerprint, capability, resultErr == nil, result.Scope, s.Store.clockNow(), detail)
+		_, err := s.Store.db.ExecContext(ctx, `INSERT INTO model_checks(fingerprint,capability,success,scope,checked_at,error) VALUES($1,$2,$3,$4,$5,$6)
+ ON CONFLICT(fingerprint,capability) DO UPDATE SET success=EXCLUDED.success,scope=EXCLUDED.scope,checked_at=EXCLUDED.checked_at,error=EXCLUDED.error
+ WHERE model_checks.checked_at<=EXCLUDED.checked_at`, fingerprint, capability, testErr == nil, result.Scope, s.Store.clockNow(), detail)
+		return err
+	}
+	completed := false
+	defer func() {
+		// A client disconnect or shutdown must not turn a previous success into a failure.
+		if !completed && resultErr != nil && r.Context().Err() == nil && saveResult(resultErr) != nil {
+			slog.Warn("Unable to save failed model diagnostic")
+		}
 	}()
 	if !profile.Supports(capability) {
 		return httpError{422, "该连接未声明所选能力。"}
@@ -449,6 +454,10 @@ func (s *Server) testModelConnection(w http.ResponseWriter, r *http.Request) (re
 		return httpError{422, providerMessage(err)}
 	}
 	result.LatencyMS = time.Since(started).Milliseconds()
+	completed = true
+	if err := saveResult(nil); err != nil {
+		return httpError{503, "接口测试通过，但结果未能保存，请检查数据库连接。"}
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, result)
 	return nil

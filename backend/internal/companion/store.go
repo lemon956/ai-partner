@@ -66,6 +66,9 @@ var attachmentsMigration string
 //go:embed migrations/015_purpose_checks_media.sql
 var purposeCheckSchema string
 
+//go:embed migrations/029_call_portraits.sql
+var portraitSchema string
+
 type Store struct {
 	db           *sql.DB
 	Clock        Clock
@@ -164,6 +167,12 @@ var globalRoutingSchema string
 //go:embed migrations/028_agent_traces.sql
 var agentTraceSchema string
 
+//go:embed migrations/030_check_history.sql
+var checkHistorySchema string
+
+//go:embed migrations/031_portrait_devices.sql
+var portraitDeviceSchema string
+
 func (s *Store) migrate(ctx context.Context) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(73916021)"); err != nil {
@@ -177,7 +186,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_migrations").Scan(&version); err != nil {
 			return err
 		}
-		if version > 28 {
+		if version > 31 {
 			return errors.New("数据库版本高于当前应用，请升级应用")
 		}
 		if version == 0 {
@@ -409,6 +418,30 @@ func (s *Store) migrate(ctx context.Context) error {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(28)"); err != nil {
+				return err
+			}
+		}
+		if version < 29 {
+			if _, err := tx.ExecContext(ctx, portraitSchema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(29)"); err != nil {
+				return err
+			}
+		}
+		if version < 30 {
+			if _, err := tx.ExecContext(ctx, checkHistorySchema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(30)"); err != nil {
+				return err
+			}
+		}
+		if version < 31 {
+			if _, err := tx.ExecContext(ctx, portraitDeviceSchema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(31)"); err != nil {
 				return err
 			}
 		}

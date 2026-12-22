@@ -24,6 +24,7 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    sourceSets.getByName("debug").assets.srcDir(rootProject.file("../.build/call-assets"))
     sourceSets.getByName("main").assets.srcDir(rootProject.file("../.build/native-model-assets"))
     packaging { jniLibs { useLegacyPackaging = true; excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so") } }
     buildFeatures { buildConfig = true }

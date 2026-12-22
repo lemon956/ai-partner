@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream
 fun MainActivity.showCallSettings(){
  body.removeAllViews();setToolbar("通话设置")
  sectionTitle("通话体验")
+ if(CallPortrait.available(this))listRow(body,"通话形象",companionDisplayName()+" · 半身预览与本机适配建议","leaf"){CallPortrait(this).menu()}
  preferenceToggle(body,"接通提示音","callTones");preferenceToggle(body,"显示实时字幕","liveCaptions");preferenceToggle(body,"允许自动插话","bargeIn")
  sectionTitle("本人声纹")
  val exists=VoiceprintStore.exists(this)

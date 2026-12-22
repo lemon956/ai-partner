@@ -18,9 +18,10 @@ import (
 const maxOutputImageBytes = 12 << 20
 
 type ProviderDelta struct {
-	Audio  *ReplyAudio
-	Text   string
-	Images []ImageInput
+	avatarActions []avatarAction
+	Audio         *ReplyAudio
+	Text          string
+	Images        []ImageInput
 }
 type MultimodalChatProvider interface {
 	StreamMultimodal(context.Context, Profile, []ModelMessage, func(ProviderDelta) error) error

@@ -4,6 +4,21 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 output="$root/.build/harmony-native"
+# Local prototype only. Keep renderer assets out of normal release and source packages.
+if [[ "${PARTNER_CALL_AVATAR:-0}" == 1 ]]; then
+  [[ "${HARMONY_MODE:-release}" == debug ]] || { echo "通话形象仅用于本地 debug 构建" >&2; exit 2; }
+  node scripts/prepare-call-avatar.mjs --harmony
+  portrait="$root/harmony/entry/src/main/resources/rawfile/portrait"
+  mkdir "$portrait"
+  cleanup_portrait() {
+    for file in index.html sprout.glb prompt.txt three-LICENSE fflate-LICENSE; do
+      if [[ -f "$portrait/$file" ]]; then unlink "$portrait/$file"; fi
+    done
+    rmdir "$portrait"
+  }
+  trap cleanup_portrait EXIT
+  cp "$root/.build/harmony-assets/portrait/"{index.html,sprout.glb,prompt.txt,three-LICENSE,fflate-LICENSE} "$portrait/"
+fi
 mkdir -p "$output" "$root/.build/hmos/home"
 if [[ -z "${HARMONY_CLI:-}" && -x "$root/.build/hmos/command-line-tools/bin/hvigorw" ]]; then
   HARMONY_CLI="$root/.build/hmos/command-line-tools"

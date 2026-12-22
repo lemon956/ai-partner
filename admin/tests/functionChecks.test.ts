@@ -21,3 +21,28 @@ test('stop prevents all later purpose calls',async()=>{
  await runFunctionChecks([item('chat'),item('video')],request,{},abort.signal,r=>rows.push(r));
  assert.equal(count,1);assert.equal(rows.at(-1)?.state,'cancelled');
 });
+
+import {overviewStatus,storedRows,type CheckReport} from '../src/functionChecks.ts';
+test('old checks remain visible without making a stale binding healthy',()=>{
+ const status={state:'unverified',configured:true,reason:'',action:'',checked_at:'2026-01-01'};
+ const last={role:'chat',ok:true,scope:'purpose_sample',stale:false,checked_at:'2026-01-01',steps:[],detail:''};
+ const report:CheckReport={statuses:{chat:status,memory:status,tools:status,summary:{...status,state:'disabled'}},
+   history:{chat:last,memory:{...last,ok:false},tools:{...last,stale:true},summary:last}};
+ const restored=overviewStatus(report);
+ assert.equal(restored.chat.state,'available');
+ assert.match(restored.chat.reason,/建议复测/);
+ assert.equal(restored.memory.state,'failed');
+ assert.equal(restored.tools.state,'unverified');
+ assert.equal(restored.summary.state,'disabled');
+ assert.equal(report.statuses.chat.state,'unverified');
+ report.history.chat.checked_at='2026-01-02';
+ assert.equal(overviewStatus(report).chat.state,'unverified');
+});
+test('restoring a partial test batch makes no new calls and retains skipped checks',async()=>{
+ const rows=storedRows({id:'run',started_at:'2026-01-01',items:{chat:{state:'passed'},tools:{state:'pending'},stt:{state:'needs_sample'}}});
+ assert.deepEqual(rows.map(r=>r.state),['passed','unfinished','needs_sample']);
+ const request=async<T>(_p:string,_m?:string,body?:unknown)=>{assert.deepEqual(body,{verification_key:'test',batch_id:'run'});return {ok:true} as T;};
+ const result:FunctionCheckRow[]=[];
+ await runFunctionChecks([item('chat',{verification_key:'test'})],request,{},new AbortController().signal,row=>result.push(row),'run');
+ assert.equal(result.at(-1)?.state,'passed');
+});

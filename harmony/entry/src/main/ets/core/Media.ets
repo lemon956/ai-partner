@@ -32,12 +32,12 @@ export async function pick(ctx: common.UIAbilityContext, kind: string): Promise<
   }
   return new picker.DocumentViewPicker(ctx).select({maxSelectNumber:4})
 }
-export async function read(uri: string): Promise<ArrayBuffer> {
+export async function read(uri: string,limit: number=33554432): Promise<ArrayBuffer> {
   if (!uri.startsWith('file://')) throw new Error('请通过系统选择器选择文件')
   const f=await fs.open(uri,fs.OpenMode.READ_ONLY)
   try {
     const size=(await fs.stat(f.fd)).size
-    if (size<=0 || size>33554432) throw new Error('文件为空或超过 32 MiB')
+    if (size<=0 || size>limit) throw new Error('文件为空或超过 '+(limit/1048576)+' MiB')
     const data=new ArrayBuffer(size)
     if (await fs.read(f.fd,data)!==size) throw new Error('文件未完整读取')
     return data
@@ -163,6 +163,10 @@ export class VoiceClips {
 
 export class Player {
   private player?: media.AVPlayer
+  get positionMS(): number {
+    try { return this.player?.state==='playing'?this.player.currentTime:-1 }
+    catch (_) { return -1 }
+  }
   private metering: boolean=false
   private fd?: fs.File
   private generation: number = 0

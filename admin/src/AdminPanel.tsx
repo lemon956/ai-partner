@@ -222,7 +222,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
       </section>
       <section role="tabpanel" aria-labelledby="admin-tab-biography" hidden={tab!=='biography'}><BiographyPanel robots={base.settings.robots||[]} library={base.settings.biographies||{profiles:[],active_id:''}} revision={base.revision} blocked={busy||changedElsewhere||externalChanges} active={tab==='biography'} committed={value=>acceptSaved(value,{},base)}/></section>
       <section role="tabpanel" aria-labelledby="admin-tab-companion" id="admin-section-companion" hidden={tab !== 'companion'}>
-        <RobotPanel robots={draft.settings.robots||[]} library={base.settings.biographies||{profiles:[],active_id:''}} changed={robots=>updateSettings({robots})}/>
+        {tab==='companion'&&<RobotPanel robots={draft.settings.robots||[]} library={base.settings.biographies||{profiles:[],active_id:''}} changed={robots=>updateSettings({robots})}/>}
         <details className="advanced-fields"><summary>共享称呼与通用交流原则</summary><label>怎么称呼你<input value={draft.settings.user_name} maxLength={48} onChange={e=>updateSettings({user_name:e.target.value})}/></label><label>通用交流原则<textarea value={draft.settings.persona} rows={4} required maxLength={10000} onChange={e=>updateSettings({persona:e.target.value})}/></label></details>
       </section>
 

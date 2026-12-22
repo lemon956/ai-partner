@@ -69,6 +69,7 @@ class MainActivity : Activity() {
     var callConnecting=false
     var call: VoiceSession? = null
     var callDialog: Dialog? = null
+    var portraitPreview:CallPortrait?=null
     var callCleanup:(()->Unit)?=null
     lateinit var nativeActions: NativeDeviceActions
     internal val chatMaps by lazy {ChatMaps(this)}
@@ -158,11 +159,15 @@ class MainActivity : Activity() {
     private fun handleIncomingShare(value:Intent){if(callDialog!=null)stopCall();if(page!="chat")navigate("chat");shareInbox.receive(value)}
     override fun onResume() { super.onResume(); foreground=true; refreshPrivacyOnResume();nativeActions.resume();shareInbox.resume();if(privacy.allowed("calendar"))calendar.start(); notices.start();if(store.current().token.isNotEmpty())BackgroundSync.schedule(this);if(page=="chat" && selected.isNotEmpty() && !sending)loadMessages();if(page=="agenda")showAgenda(agendaTab);if(page=="calendar_settings"){body.removeAllViews();showCalendarSettings()} }
     override fun onStop() {
+        portraitPreview?.close();portraitPreview=null
         voiceprintCalibrationCancel?.invoke();NativeDraftStore.save(this);nativeActions.cancelLocation();foreground=false;openSheets.toList().forEach {it.dismiss()};AppMotion.reset(scroll);stopCall(); media.stopAll(); calendar.stop(); notices.stop(); stopGeneration()
         historyDialog?.dismiss();super.onStop()
     }
     override fun onDestroy() { chatMaps.close();main.removeCallbacksAndMessages(null); api.cancelAll(); calendar.close();notices.close();io.shutdown(); super.onDestroy() }
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) { super.onActivityResult(requestCode,resultCode,data);if(!nativeActions.result(requestCode,resultCode,data))media.result(requestCode,resultCode,data) }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(!nativeActions.result(requestCode,resultCode,data))media.result(requestCode,resultCode,data)
+    }
     override fun onRequestPermissionsResult(code:Int, permissions:Array<out String>, results:IntArray) {
         super.onRequestPermissionsResult(code,permissions,results)
         if(code==80){privacySystemPromptPending=false;finishPrivacyGrant()}

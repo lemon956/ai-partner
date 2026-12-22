@@ -41,6 +41,7 @@ type Server struct {
 	voiceCalls        map[string]context.CancelFunc
 	accessMu          sync.Mutex
 	accessCertificate *accessCertificateCache
+	portraitMu        sync.Mutex
 	labMu             sync.Mutex
 	exam              *examTask // guarded by mu
 	gatewayMu         sync.Mutex
@@ -63,6 +64,7 @@ func NewServer(store *Store, provider ChatProvider, config Config) *Server {
 	s.voiceCalls = make(map[string]context.CancelFunc)
 	if p, ok := provider.(*CompatibleProvider); ok {
 		p.TaskStore = store
+		p.routes.restore(store)
 		p.RecordUsage = func(ctx context.Context, r UsageRecord) { store.recordUsage(s.Manager)(ctx, r) }
 		p.UsagePolicy = func(ctx context.Context) UsagePolicy {
 			settings, err := store.EffectiveSettings(ctx, s.Manager)
@@ -98,6 +100,14 @@ func NewServer(store *Store, provider ChatProvider, config Config) *Server {
 	s.route("GET /api/settings", s.settings)
 	s.route("PUT /api/settings", s.updateSettings)
 	s.route("GET /api/companions", s.companionList)
+	s.route("GET /api/companions/{bot}/portrait", s.portraitInfo)
+	s.route("GET /api/companions/{bot}/portrait/{asset}", s.portraitData)
+	s.route("POST /api/portrait-devices", s.savePortraitDevice)
+	s.route("GET /api/admin/portrait-devices", s.portraitDevices)
+	s.route("GET /api/admin/portraits", s.portraitLibrary)
+	s.route("POST /api/admin/portraits", s.uploadPortrait)
+	s.route("GET /api/admin/portraits/{asset}", s.portraitData)
+	s.route("DELETE /api/admin/portraits/{asset}", s.deletePortrait)
 	s.route("GET /api/me", s.personalSummary)
 	s.route("GET /api/conversations/{id}", s.conversationInfo)
 	s.route("GET /api/conversations/{id}/message-receipts/{client}", s.messageReceipt)
@@ -177,6 +187,10 @@ func NewServer(store *Store, provider ChatProvider, config Config) *Server {
 	s.route("GET /api/admin/config/export", s.exportAdminConfig)
 	s.route("POST /api/admin/models/{id}/test", s.testModelConnection)
 	s.route("POST /api/admin/purposes/{role}/verify", s.verifyPurpose)
+	s.route("GET /api/admin/purpose-checks", s.adminCheckReport)
+	s.route("POST /api/admin/purpose-checks", s.startCheckBatch)
+	s.route("GET /api/admin/models/{id}/checks", s.modelChecks)
+	s.route("GET /api/admin/browser/check", s.browserCheckHistory)
 	s.mux.Handle("/", frontendHandler(config))
 	return s
 }
@@ -215,7 +229,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 func (s *Server) route(pattern string, handler func(http.ResponseWriter, *http.Request) error) {
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		err := error(nil)
-		if r.Body != nil && r.Body != http.NoBody && r.ContentLength != 0 && r.URL.Path != "/api/voice/transcriptions" && r.URL.Path != "/api/attachments" {
+		if r.Body != nil && r.Body != http.NoBody && r.ContentLength != 0 && r.URL.Path != "/api/voice/transcriptions" && r.URL.Path != "/api/attachments" && pattern != "POST /api/admin/portraits" {
 			mediaType, _, parseErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			if parseErr != nil || (mediaType != "application/json" && !(strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json"))) {
 				err = httpError{http.StatusUnsupportedMediaType, "请使用 application/json 提交请求；录音文件请通过录音上传接口提交。"}
@@ -459,6 +473,11 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) error {
 		if string(before) != string(after) {
 			return httpError{422, "模型配置由独立模型库管理，请使用管理后台的“服务与密钥”“模型库”和“功能模型”页面。"}
 		}
+	}
+	s.portraitMu.Lock()
+	defer s.portraitMu.Unlock()
+	if err := s.checkPortraits(r.Context(), value.Robots); err != nil {
+		return err
 	}
 	if s.Manager != nil {
 		if err := s.Manager.UpdateSettings(value, r.Header.Get("If-Match")); err != nil {
@@ -976,6 +995,11 @@ func (s *Server) chatTurn(w http.ResponseWriter, r *http.Request, input chatTurn
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if inCall && len(delta.avatarActions) > 0 {
+			if err := emit("avatar.actions", map[string]any{"assistant_id": assistant.ID, "actions": delta.avatarActions}); err != nil {
+				return err
+			}
+		}
 		delta.Text = capabilityFilter.write(delta.Text, false)
 		text += delta.Text
 		if utf8.RuneCountInString(text) > 80000 {
@@ -1098,6 +1122,9 @@ func (s *Server) chatTurn(w http.ResponseWriter, r *http.Request, input chatTurn
 			contextMessages = append(contextMessages, ModelMessage{Role: "system", Content: prefix + string(raw) + suffix})
 		}
 
+	}
+	if inCall && w != nil && r.URL.Query().Has("avatar_view") {
+		ctx = withAvatarView(ctx, r.URL.Query().Get("avatar_view"))
 	}
 	if streamError == nil && !configurationReply {
 		if streamError == nil && (emitReplyText || containsString(replyPlan.Modalities, "audio")) {

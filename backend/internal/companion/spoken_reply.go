@@ -68,9 +68,26 @@ func (s *Server) streamReply(ctx context.Context, profile Profile, messages []Mo
 		return stream(input, emit)
 	}
 
+	// Never displace history or tool evidence just to add optional gestures.
+	view, _ := ctx.Value(avatarViewKey{}).(string)
+	motion := ""
+	if call && view != "off" {
+		room := profile.ContextWindow - profile.MaxOutputTokens - 256
+		for _, m := range messages {
+			room -= estimatedTokens(m.Content) + len(m.Images)*4096 + len(m.Videos)*8192
+		}
+		if profile.ContextWindow == 0 || room >= estimatedTokens(avatarGuidance) {
+			motion = avatarGuidance
+			if extra := cameraGuidance(view); profile.ContextWindow == 0 || room >= estimatedTokens(motion+extra) {
+				motion += extra
+			}
+		}
+	}
 	// Hold only the opening of the response. Once any content has gone to
 	// the client, never regenerate it. Calls continue streaming by sentence.
 	for attempt := 0; attempt < 2; attempt++ {
+		input[0].Content = messages[0].Content + speechGuidance(plan.AudioMode, call, attempt > 0) + motion
+		controls := avatarFilter{view: view}
 		var prefix strings.Builder
 		committed, denied := false, false
 		send := func(d ProviderDelta) error {
@@ -100,10 +117,28 @@ func (s *Server) streamReply(ctx context.Context, profile Profile, messages []Mo
 			}
 			committed = true
 			d.Text = prefix.String()
+			d.avatarActions = controls.actions
 			return emit(d)
 		}
-		if err := stream(input, send); err != nil {
+		filtered := send
+		if call {
+			filtered = func(d ProviderDelta) error {
+				d.Text = controls.write(d.Text, false)
+				if d.Text == "" && d.Audio == nil && len(d.Images) == 0 {
+					return nil
+				}
+				return send(d)
+			}
+		}
+		if err := stream(input, filtered); err != nil {
 			return err
+		}
+		if call && ctx.Err() == nil {
+			if tail := controls.write("", true); tail != "" {
+				if err := send(ProviderDelta{Text: tail}); err != nil {
+					return err
+				}
+			}
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -112,11 +147,10 @@ func (s *Server) streamReply(ctx context.Context, profile Profile, messages []Mo
 			return nil
 		}
 		if !deniesSpeechChannel(prefix.String(), messages) {
-			return emit(ProviderDelta{Text: prefix.String()})
+			return emit(ProviderDelta{Text: prefix.String(), avatarActions: controls.actions})
 		}
 		// Only rerun reply generation. Do not repeat tools, media planning,
 		// calendar writes, image generation or memory updates.
-		input[0].Content = messages[0].Content + speechGuidance(plan.AudioMode, call, true)
 	}
 	return ProviderError("对话模型未生成可播报的内容，已停止本轮语音合成。")
 }

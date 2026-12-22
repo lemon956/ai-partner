@@ -14,6 +14,12 @@ object PartnerPCMPlayback {
     private var generation=0
     private var track:AudioTrack?=null
     private var written=0L
+    // Coarse energy envelope keyed to the output head, without retaining audio.
+    private val levels=ArrayDeque<Pair<Long,Float>>()
+    @Volatile var portraitPositionMS=-1L
+        private set
+    @Volatile var portraitLevel=0f
+        private set
     private val waiting=mutableListOf<Pair<Long,(String)->Unit>>()
     private val writer=Executors.newSingleThreadExecutor()
     private val clock=Executors.newSingleThreadScheduledExecutor()
@@ -24,6 +30,10 @@ object PartnerPCMPlayback {
             val callbacks=mutableListOf<(String)->Unit>()
             synchronized(lock) {
                 val played=runCatching { track?.playbackHeadPosition?.toLong()?.and(0xffffffffL)?.times(2) ?: 0 }.getOrDefault(0)
+                // 24 kHz, mono PCM16. Count only frames the device has played.
+                portraitPositionMS=if(played in 1 until written) played/48 else -1L
+                while(levels.isNotEmpty() && levels.first().first<=played)levels.removeFirst()
+                portraitLevel=levels.firstOrNull()?.second?:0f
                 val iterator=waiting.iterator()
                 while(iterator.hasNext()) { val item=iterator.next();if(item.first<=played) { callbacks.add(item.second);iterator.remove() } }
             }
@@ -34,7 +44,7 @@ object PartnerPCMPlayback {
         val callbacks:List<(String)->Unit>
         val old:AudioTrack?
         synchronized(lock) {
-            generation++;callbacks=waiting.map { it.second };waiting.clear();written=0
+            generation++;callbacks=waiting.map { it.second };waiting.clear();written=0;levels.clear();portraitLevel=0f;portraitPositionMS=-1L
             old=track;track=null;tick?.cancel(false);tick=null
         }
         runCatching { old?.pause();old?.flush();old?.release() }
@@ -68,7 +78,18 @@ object PartnerPCMPlayback {
                     val count=audio.write(bytes,offset,bytes.size-offset,AudioTrack.WRITE_BLOCKING)
                     check(count>0);offset+=count
                 }
-                val stale=synchronized(lock) { if(current!=generation)true else { written+=bytes.size;waiting.add(written to complete);false } }
+                val stale=synchronized(lock) { if(current!=generation)true else { if(io.partner.companion.BuildConfig.DEBUG){
+                    for(start in bytes.indices step 1440){
+                        val end=minOf(bytes.size,start+1440)
+                        var power=0.0
+                        for(i in start until end step 2){
+                            val sample=((bytes[i].toInt() and 255) or (bytes[i+1].toInt() shl 8))/32768.0
+                            power+=sample*sample
+                        }
+                        levels.addLast(written+end to ((kotlin.math.sqrt(power*2/(end-start))-.006)*7).toFloat().coerceIn(0f,1f))
+                    }
+                }
+                written+=bytes.size;waiting.add(written to complete);false } }
                 if(stale)complete("")
             } catch(e:Exception) { complete(if(synchronized(lock) { current!=generation }) "" else "实时音频播放失败") }
         }

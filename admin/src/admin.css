@@ -215,3 +215,10 @@
 .web-settings .hint{font-size:13px;line-height:1.65}
 @media(max-width:720px){.web-settings .two-columns{display:grid;grid-template-columns:1fr}.web-route{padding:16px}.web-node{min-width:0}.web-settings select{max-width:100%}}
 
+
+.diagnostic-history { margin: 12px 0; font-size: .86rem; }
+.diagnostic-history > div { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; padding:6px 0; }
+.diagnostic-history span { flex:1 1 14rem; overflow-wrap:anywhere; }
+.diagnostic-history strong[data-ok="true"] { color:#286c54; }
+.diagnostic-history strong[data-ok="false"] { color:#a23a32; }
+.diagnostic-history time { font-variant-numeric:tabular-nums; color:#637269; }

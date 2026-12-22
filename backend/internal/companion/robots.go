@@ -7,11 +7,13 @@ import (
 
 // RobotProfile is a stable chat identity. Biography drafts are a separate library.
 type RobotProfile struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Enabled     bool   `json:"enabled"`
-	BiographyID string `json:"biography_id"`
-	Persona     string `json:"persona"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Enabled       bool   `json:"enabled"`
+	BiographyID   string `json:"biography_id"`
+	PortraitFrame string `json:"portrait_frame,omitempty"`
+	PortraitID    string `json:"portrait_id,omitempty"`
+	Persona       string `json:"persona"`
 }
 
 func (s Settings) robotProfiles() []RobotProfile {
@@ -47,6 +49,15 @@ func (s *Settings) validateRobots() error {
 		r.Name = strings.TrimSpace(r.Name)
 		if len(r.ID) > 72 || !profileIDPattern.MatchString(strings.TrimPrefix(r.ID, "bio_")) || seen[r.ID] || !validLength(r.Name, 1, 48) || !validLength(r.Persona, 0, 10000) {
 			return fmt.Errorf("机器人编号须唯一，名称为 1–48 字，交流习惯最多 10000 字")
+		}
+		if r.PortraitID == "" {
+			r.PortraitFrame = ""
+		}
+		if r.PortraitFrame != "" && r.PortraitFrame != "full" && r.PortraitFrame != "bust" {
+			return fmt.Errorf("通话形象取景无效")
+		}
+		if r.PortraitID != "" && !portraitID.MatchString(r.PortraitID) {
+			return fmt.Errorf("机器人 %s 的通话形象编号无效", r.Name)
 		}
 		seen[r.ID] = true
 		if r.Enabled {

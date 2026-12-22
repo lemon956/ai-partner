@@ -54,10 +54,10 @@ export async function api<T>(path: string, method = 'GET', value?: unknown, sign
 }
 
 export async function chatStream(conversationId: string, content: string,
-  signal: AbortSignal, onEvent: (event: StreamEvent) => void, images: ImageInput[] = [], mode: 'chat'|'image' = 'chat') {
+  signal: AbortSignal, onEvent: (event: StreamEvent) => void, images: ImageInput[] = [], mode: 'chat'|'image' = 'chat',avatarView='') {
   let response: Response;
   try {
-    response = await checked(await fetch(`/api/conversations/${conversationId}/messages`, {
+    response = await checked(await fetch(`/api/conversations/${conversationId}/messages`+(avatarView?'?avatar_view='+encodeURIComponent(avatarView):''), {
       method: 'POST', headers: headers(), body: JSON.stringify({ content, images, mode }), signal,
     }));
   } catch (error) {

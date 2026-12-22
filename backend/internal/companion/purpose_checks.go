@@ -118,6 +118,7 @@ func (s *Server) verifyPurpose(w http.ResponseWriter, r *http.Request) error {
 	}
 	var input struct {
 		Key    string           `json:"verification_key"`
+		Batch  string           `json:"batch_id"`
 		Audio  *diagnosticAudio `json:"audio"`
 		Videos []VideoInput     `json:"videos"`
 	}
@@ -147,6 +148,11 @@ func (s *Server) verifyPurpose(w http.ResponseWriter, r *http.Request) error {
 	key := s.purposeFingerprint(settings, role, versions)
 	if input.Key != "" && key != input.Key {
 		return httpError{409, "功能模型已变化，请刷新概览后再验证"}
+	}
+	if input.Batch != "" {
+		if err := s.checkBatchItem(r.Context(), input.Batch, role, key); err != nil {
+			return err
+		}
 	}
 	var data []byte
 	var filename string
@@ -210,11 +216,12 @@ func (s *Server) verifyPurpose(w http.ResponseWriter, r *http.Request) error {
 	} else {
 		workErr = s.runPurposeSample(ctx, settings, role, data, filename, &result)
 	}
-	if r.Context().Err() != nil {
+	if r.Context().Err() != nil && workErr != nil {
 		return nil
 	}
 	result.OK = workErr == nil
-	result.CheckedAt = stamp(s.Store.clockNow())
+	checkedAt := s.Store.clockNow()
+	result.CheckedAt = stamp(checkedAt)
 	result.Detail = "用途样例验证通过；验证结果不写入真实会话或记忆"
 	if workErr != nil {
 		result.Detail = providerMessage(workErr)
@@ -236,12 +243,31 @@ func (s *Server) verifyPurpose(w http.ResponseWriter, r *http.Request) error {
 	if result.Stale {
 		result.Detail = "验证期间用途配置发生变化，结果已过期，请验证新配置"
 	}
-	if !result.Stale {
-		_, e = s.Store.db.ExecContext(cleanup, `INSERT INTO purpose_checks(role,fingerprint,success,scope,detail,checked_at) VALUES($1,$2,$3,$4,$5,$6)
- ON CONFLICT(role,fingerprint) DO UPDATE SET success=EXCLUDED.success,scope=EXCLUDED.scope,detail=EXCLUDED.detail,checked_at=EXCLUDED.checked_at`, role, key, result.OK, result.Scope, result.Detail, s.Store.clockNow())
-		if e != nil {
-			return e
+	e = s.Store.transaction(cleanup, func(tx *sql.Tx) error {
+		if !result.Stale {
+			_, err := tx.ExecContext(cleanup, `INSERT INTO purpose_checks(role,fingerprint,success,scope,detail,checked_at,steps) VALUES($1,$2,$3,$4,$5,$6,$7)
+ ON CONFLICT(role,fingerprint) DO UPDATE SET success=EXCLUDED.success,scope=EXCLUDED.scope,detail=EXCLUDED.detail,checked_at=EXCLUDED.checked_at,steps=EXCLUDED.steps
+ WHERE purpose_checks.checked_at<=EXCLUDED.checked_at`, role, key, result.OK, result.Scope, result.Detail, checkedAt, string(mustJSON(result.Steps)))
+			if err != nil {
+				return err
+			}
 		}
+		if input.Batch == "" {
+			return nil
+		}
+		state := "failed"
+		if result.Stale {
+			state = "stale"
+		} else if result.OK {
+			state = "passed"
+		}
+		// A slow request from an older batch must never update its successor.
+		_, err := tx.ExecContext(cleanup, `UPDATE admin_checkpoints SET data=jsonb_set(data,ARRAY[$2::text,'state'],to_jsonb($3::text))
+       WHERE slot='batch' AND revision=$1 AND data->$2::text->>'verification_key'=$4`, input.Batch, role, state, key)
+		return err
+	})
+	if e != nil {
+		return e
 	}
 	writeJSON(w, 200, result)
 	return nil

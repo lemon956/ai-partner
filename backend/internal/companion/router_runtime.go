@@ -18,6 +18,7 @@ import (
 )
 
 type routeRuntime struct {
+	writer sync.Mutex
 	mu     sync.Mutex
 	states map[string]*routeState
 }
@@ -444,6 +445,10 @@ func routeCall[T any](ctx context.Context, p *CompatibleProvider, v Profile, in 
 	if err != nil {
 		return out, err
 	}
+	touched := []string{key}
+	if !in.simulated && p.TaskStore != nil {
+		defer func() { p.routes.checkpoint(p.TaskStore, touched) }()
+	}
 	defer leave()
 	in.session, _ = ctx.Value(usageContextKey{}).(string)
 	if ctx.Err() != nil {
@@ -485,13 +490,15 @@ func routeCall[T any](ctx context.Context, p *CompatibleProvider, v Profile, in 
 				}
 			}
 			p.routes.mu.Lock()
-			state := p.routes.state(plan.memberKey(c.routeMember))
+			memberKey := plan.memberKey(c.routeMember)
+			state := p.routes.state(memberKey)
 			if time.Now().Before(state.cooldown) || !state.cooldown.IsZero() && state.busy > 0 {
 				p.routes.mu.Unlock()
 				break
 			}
 			state.busy++
 			p.routes.mu.Unlock()
+			touched = append(touched, memberKey)
 			start := time.Now()
 			attempt := &routeAttempt{}
 			attemptCtx, attemptSpan := beginAgentSpan(ctx, "attempt")

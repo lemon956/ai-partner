@@ -1,0 +1,57 @@
+/* The side walls stay anchored to the edges as the lens changes. */
+.portrait-live {
+  isolation:isolate;
+  overflow:hidden;
+  background:#122831;
+}
+.portrait-live::before,.portrait-live::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+}
+.portrait-live::before {
+  inset:-2%;filter:blur(clamp(3px,.84vmin,8px));
+  mask-image:linear-gradient(black calc(var(--floor,84%) - 20%),transparent var(--floor,84%));
+  -webkit-mask-image:linear-gradient(black calc(var(--floor,84%) - 20%),transparent var(--floor,84%));
+  background:
+    url("./lamplight.svg") right center / min(56%,51vh) 100% no-repeat,
+    url("./window.svg") left center / min(62%,52vh) 100% no-repeat,
+    radial-gradient(ellipse at 23% 42%,#fff3d6 0%,transparent 52%),
+    linear-gradient(156deg,#808b88,#c6b69f 41%,#736659 52%,#4e4941 63%,#262e31 75%);
+}
+.portrait-live::after {
+  background:
+    radial-gradient(ellipse 380px 145px at top left,#0e2426de,transparent),
+    linear-gradient(#101d27ad,transparent 20%,transparent 48%,#0e202640 57%,#0b2026de 73%,#0b1a21 93%);
+}
+.portrait-live[data-shot="whole"]::after {
+  background:radial-gradient(ellipse 390px 132px at top left,#0e2426ed,transparent),
+    linear-gradient(#101d2799,transparent 17%,transparent 61%,#091c242b 69%,#0b2026e6 79%,#0b1a21 93%);
+}
+.portrait-live>canvas {position:absolute;inset:0;width:100%;height:100%}
+
+@media (orientation:landscape) and (max-height:500px){
+  .portrait-live::after{background:radial-gradient(ellipse 340px 140px at top left,#061716f5 0%,#061716b8 52%,transparent 96%),linear-gradient(transparent 55%,#081b1af5 87%)}
+}
+
+.portrait-live canvas.portrait-drag {touch-action:none;cursor:grab!important;user-select:none}
+.portrait-live canvas.portrait-drag:active {cursor:grabbing!important}
+.portrait-camera-pad {
+  position:absolute;right:12px;top:43%;transform:translateY(-50%);z-index:2;
+  display:grid;gap:8px;padding:4px;border-radius:28px;background:#102c29ed;
+}
+.portrait-camera-pad.expanded {grid-template-columns:repeat(4,48px);border-radius:26px;padding:8px;top:61%;right:50%;transform:translate(50%,-50%);box-shadow:0 6px 25px #071d2333,inset 0 0 0 1px #fff3}
+.portrait-camera-pad button {display:grid;place-items:center;padding:0;margin:0;width:48px;height:48px;
+  border:0;border-radius:50%;background:#ffffff1c;color:#fff;font:22px system-ui;cursor:pointer}
+.portrait-camera-pad button:first-child {color:#143f31;background:#d9f7e9}
+.portrait-camera-pad:not(.expanded) button:not(:first-child) {display:none}
+@media(max-height:540px){
+  .portrait-camera-pad.expanded {max-height:48vh;overflow:auto;top:46%}
+}
+
+.portrait-shadow,.portrait-signal {position:absolute;pointer-events:none;left:50%;transform:translate(-50%,-50%)}
+.portrait-shadow {width:min(26vh,56%);height:4.8%;background:radial-gradient(ellipse,#090e16a6,transparent 70%)}
+.portrait-signal:not([hidden]) {
+  display:flex;align-items:center;gap:3px;top:68%;height:22px;z-index:1;
+  mask-image:linear-gradient(to right,#0002,#000 35% 65%,#0002);
+}
+.portrait-signal i {width:2px;height:100%;border-radius:4px;background:#a5e7d9;transition:transform 70ms linear}
+@media(prefers-reduced-motion:reduce){.portrait-signal:not([hidden]){display:none}}

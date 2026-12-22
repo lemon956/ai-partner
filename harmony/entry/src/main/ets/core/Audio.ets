@@ -115,6 +115,9 @@ class Packet {
 export class SpeakerOutput {
   private renderer?: audio.AudioRenderer
   private queue: Packet[]=[]
+  private rendered: number=0
+  private rendering: boolean=false
+  get positionMS(): number { return this.rendering?Math.floor(this.rendered/48):-1 }
   private epoch: number=0
   get empty(): boolean { return this.queue.length===0 }
   async start(meter?: (value:number)=>void): Promise<void> {
@@ -136,8 +139,11 @@ export class SpeakerOutput {
         target.set(packet.data.subarray(packet.offset,packet.offset+take),at)
         at+=take
         packet.offset+=take
+        // Count only rendered 24 kHz PCM16, never the underrun zero fill.
+        this.rendered+=take
         if (packet.offset===packet.data.length) { this.queue.shift(); packet.ack() }
       }
+      this.rendering=at>0
       if (meter && at>0) meter(level(target))
     })
     await out.start()
@@ -146,7 +152,7 @@ export class SpeakerOutput {
     if (!bytes.length || bytes.length>7680 || bytes.length%2!==0 || this.queue.length>=64) throw new Error('通话音频格式或播放队列异常')
     this.queue.push(new Packet(bytes,ack))
   }
-  clear(): void { this.queue=[] }
+  clear(): void { this.queue=[];this.rendered=0;this.rendering=false }
   stop(): void {
     this.clear()
     this.epoch++

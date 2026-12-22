@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>栖伴 · 通话形象本地测试</title>
+  <link rel="icon" href="data:,"/>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import React from 'react';
+    import {createRoot} from 'react-dom/client';
+    import '/src/styles.css';
+    import '/src/ui-theme.css';
+    import VoiceCall from '/src/VoiceCall.tsx';
+
+    // Vite development entry only. No credentials, server calls or microphone.
+    const root=createRoot(document.getElementById('root'));
+    const show=()=>root.render(React.createElement(VoiceCall,{
+      name:'小芽',companionId:'preview',options:{},previewOnly:true,available:false,
+      messages:[],close:()=>root.render(React.createElement('button',{onClick:show,style:{padding:20}},'重新预览通话形象'))
+    }));
+    show();
+  </script>
+</body>
+</html>

@@ -5,10 +5,12 @@ import { Recorder, Speaker } from '../core/Audio'
 import { copy, save } from '../core/Media'
 import { mapBase, mapCredit, sources } from '../core/MapMath'
 import { BackTitle, Action, OptionRow, Segments, toast, confirm, failure, ink, muted, accent, tint, paper, danger } from './Kit'
+import { hasPortrait } from '../core/Portrait'
+import { PortraitEditor } from './Portrait'
 import { Usage } from './Usage'
 import { gutter, headerHeight, barPadding } from './Kit'
 
-const titles: Record<string,string>={'home':'我的','connect':'连接个人服务','privacy':'隐私设置','voice':'通话设置','app':'应用设置',
+const titles: Record<string,string>={'home':'我的','connect':'连接个人服务','privacy':'隐私设置','voice':'通话设置','portrait':'通话形象','app':'应用设置',
   'maps':'地图来源','calendar':'日历管理','diagnose':'功能状态','usage':'用量与费用','clock':'闹钟和倒计时'}
 const statusNames: Record<string,string>={'disabled':'应用内已关闭','denied':'等待系统授权','granted':'已允许','unavailable':'暂不可用'}
 
@@ -246,6 +248,9 @@ export struct Settings {
   }
   @Builder
   voice() {
+    if(hasPortrait(this.device)) {
+      OptionRow({title:'通话形象',detail:'半身预览与本机适配建议',press:()=>this.go('portrait')})
+    }
     this.toggle('接通提示音','tones')
     this.toggle('实时字幕','captions')
     this.toggle('允许插话','barge')
@@ -303,6 +308,7 @@ export struct Settings {
           if (this.route==='connect') { this.connection() }
           else if (this.route==='home') { this.home() }
           else if (this.route==='usage') { Usage({device:this.device}) }
+          else if (this.route==='portrait') { PortraitEditor({device:this.device,back:this.back}) }
           else if (this.route==='voice') { this.voice() }
           else if (this.route==='privacy') {
             Text('开关控制栖伴的使用范围。撤销系统授权请前往系统设置。').fontColor(muted).fontSize(14)

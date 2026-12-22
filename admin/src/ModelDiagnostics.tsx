@@ -7,6 +7,8 @@ import {declaredModes} from '../../shared/model-invocations.ts';
 import {invocationDefinitions} from '../../shared/model-framework.ts';
 import { ImagePicker, ImagePreviews } from '../../frontend/src/Multimodal';
 
+type Check={operation:string;invocation:string;capability:Capability;ok:boolean;scope:string;checked_at:string};
+
 export default function ModelDiagnostics({ model, disabled, names, endpoints,protocols=[] }: { model: ModelProfile; endpoints:ModelEndpoint[]; disabled: boolean; names: Record<Capability, string>;protocols?:ProtocolDefinition[] }) {
   const [text, setText] = useState(''), [query, setQuery] = useState('喜欢什么饮料');
   const [inputs, setInputs] = useState('用户喜欢茶\n用户偏爱茶饮\n用户使用 fish shell');
@@ -17,6 +19,18 @@ export default function ModelDiagnostics({ model, disabled, names, endpoints,pro
   const [result, setResult] = useState<ModelTestResult | null>(null), [error, setError] = useState(''), [showVectors, setShowVectors] = useState(false);
   const controller = useRef<AbortController | null>(null), player = useRef<HTMLAudioElement>(null), active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; controller.current?.abort(); player.current?.pause(); }; }, []);
+  const [history,setHistory]=useState<Check[]>([]);
+  const [historyFailed,setHistoryFailed]=useState(false);
+  useEffect(()=>{
+    if(disabled){setHistory([]);setHistoryFailed(false);return}
+    if(testing)return;
+    const request=new AbortController();
+    setHistoryFailed(false);
+    api<Check[]>('/admin/models/'+encodeURIComponent(model.id)+'/checks','GET',undefined,request.signal)
+      .then(records=>{if(!request.signal.aborted)setHistory(records)})
+      .catch(()=>{if(!request.signal.aborted)setHistoryFailed(true)});
+    return ()=>request.abort();
+  },[model.id,disabled,testing]);
   const has = (...values: Capability[]) => values.some(c => model.capabilities.includes(c));
   const lines = (value: string) => value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
   async function run(capability: Capability,operation:string,invocation:InvocationMode) {
@@ -65,6 +79,14 @@ export default function ModelDiagnostics({ model, disabled, names, endpoints,pro
     </details>
     <div className="admin-test-row">{operations.filter(([,op])=>!['async_poll','async_callback'].includes(op.invocation)).map(([id,op]) => <button key={`${id}:${op.invocation}`} type="button" className="button secondary" disabled={blocked||!endpoints.some(e=>e.id===(op.connection_ref||model.endpoint_id)&&e.enabled&&e.base_url)} onClick={() => void run(op.capability,id,op.invocation)}>{testing === `${id}:${op.invocation}` ? '正在测试' : '测试'}{names[op.capability]} · {invocationDefinitions[op.invocation].name} · {id}</button>)}{testing && <button type="button" className="button secondary" onClick={() => controller.current?.abort()}>取消测试</button>}</div>
     {operations.filter(([,op])=>['async_poll','async_callback'].includes(op.invocation)).map(([id,op])=>{const operation=model.operations?.[id];const protocol=protocols.find(p=>p.id===operation?.protocol_adapter);const generic=op.invocation==='async_callback'||op.capability!=='stt'||(protocol?.driver||protocol?.id)==='generic.http_job';const disabled=blocked||!endpoints.some(e=>e.id===(op.connection_ref||model.endpoint_id)&&e.enabled&&e.base_url);return generic?<AsyncJobTester key={`${id}:${op.invocation}`} invocation={op.invocation} modelID={model.id} operation={id} capability={op.capability} input={jobInput(op.capability)} disabled={disabled}/>:<AsyncModelTaskTester key={`${id}:${op.invocation}`} invocation={op.invocation} modelID={model.id} operation={id} audio={audio} defaultFormat={operation?.media?.container||'wav'} disabled={disabled}/>;})}
+    {!disabled&&history.length>0&&<div className="diagnostic-history" aria-label="已保存的接口测试">
+      {history.map(row=><div key={row.operation+':'+row.invocation}>
+        <span>{names[row.capability]} · {invocationDefinitions[row.invocation as InvocationMode]?.name||row.invocation} · {row.operation}</span>
+        <strong data-ok={row.ok}>{row.ok?row.scope==='sample'?'上次通过':'协议通过':'上次失败'}</strong>
+        <time dateTime={row.checked_at}>{new Date(row.checked_at).toLocaleString()}</time>
+      </div>)}
+    </div>}
+    {historyFailed&&!disabled&&<p className="hint">未能读取接口测试记录</p>}
     {disabled && <p className="hint">请先保存模型库与密钥，并启用模型及服务。</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {result && <div className="diagnostic-result" aria-label="模型测试结果">

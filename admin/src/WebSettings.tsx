@@ -1,4 +1,4 @@
-import {useState,type ReactNode} from 'react';
+import {useEffect,useState,type ReactNode} from 'react';
 import {ArrowRight,Globe2,Monitor,Plug,RefreshCw} from 'lucide-react';
 import {api,type ToolSettings} from './api';
 import {engines,providers,runtimes,strategies,strategyHint,searchMCPOptions,searchRoute,selectSearchService,SEARCH_SECRET} from './search-settings';
@@ -24,6 +24,18 @@ export default function WebSettings({value:v,saved,toolsEnabled,connections,keyR
  const tavily=v.provider==='tavily';
  const usesAPI=!v.skip_api&&!!v.base_url.trim();
  const missing=usesAPI&&(!v.api_key_env?tavily:!keyReady);
+ const savedKey=browserKey(saved);
+ useEffect(()=>{
+  if(testing)return;
+  const controller=new AbortController();
+  api<{runtime:keyof typeof runtimes;ok:boolean;checked_at:string}|null>('/admin/browser/check','GET',undefined,controller.signal)
+    .then(row=>{
+     if(controller.signal.aborted||!row)return;
+     setCheck(cur=>cur?.key===savedKey?cur:{key:savedKey,ok:row.ok,
+       text:(row.ok?runtimes[row.runtime]+' 上次通过':'上次检查未通过')+' · '+new Date(row.checked_at).toLocaleString()});
+    }).catch(()=>{});
+  return ()=>controller.abort();
+ },[savedKey,testing]);
  async function test(){
   setTesting(true); setCheck(undefined);
   const key=browserKey(saved);

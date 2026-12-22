@@ -188,6 +188,71 @@ class UiLayoutTest {
         assertEquals(android.view.Gravity.BOTTOM,dialog.window!!.attributes.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK)
         dialog.dismiss()
     }
+    @Test @Config(qualifiers="w640dp-h320dp-land-mdpi") fun horizontalCallKeepsHangupOutsideTheCaptionScroller()=activity {host->
+        val call=CallScene(host,"小芽",true,{},{},{},{})
+        try {
+            call.phase("正在说…")
+            call.message("今天想去哪里走走？".repeat(45))
+            capture(call.view,"call-horizontal",640,320)
+            assertEquals(320,call.view.getChildAt(0).height)
+            val button=views(call.view).single {it.contentDescription=="挂断通话"}
+            val rect=android.graphics.Rect()
+            assertTrue(button.getGlobalVisibleRect(rect))
+            assertTrue(rect.height()>=48 && rect.bottom<=320)
+            val captions=android.graphics.Rect()
+            assertTrue(call.reply.getGlobalVisibleRect(captions))
+            assertTrue(captions.bottom<rect.top)
+        } finally {call.close()}
+    }
+    @Test fun videoLayoutKeepsTheCameraStableWhenCaptionsChange()=activity { host ->
+        val call=CallScene(host,"小芽",true,{},{},{},{})
+        try {
+            val stage=call.view.getChildAt(0)
+            // Stand in for the scope callback from the WebGL renderer.
+            call.updateCameraLabel("智能镜头")
+            val camera=views(call.view).single {it.contentDescription=="通话镜头 · 智能镜头"}
+            call.phase("正在说…")
+            call.caption("我今天有点累。")
+            call.message("那我们慢慢聊，今天辛苦啦。")
+            capture(call.view,"call-video")
+            assertEquals(844,stage.height)
+            assertEquals(390,stage.width)
+            assertTrue(camera.width>=48 && camera.height>=48)
+            call.updateCameraLabel(null)
+            assertEquals(View.GONE,camera.visibility)
+            call.updateCameraLabel("智能镜头")
+            assertEquals(View.VISIBLE,camera.visibility)
+            val hangup=views(call.view).single{it.contentDescription=="挂断通话"}
+            val before=android.graphics.Rect()
+            assertTrue(hangup.getGlobalVisibleRect(before))
+            call.message("多行字幕".repeat(100))
+            capture(call.view,"call-video-long")
+            val after=android.graphics.Rect()
+            assertTrue(hangup.getGlobalVisibleRect(after))
+            assertEquals(before,after)
+            assertEquals(844,stage.height)
+            val toggle=views(call.view).single{it.contentDescription=="隐藏字幕"}
+            toggle.performClick()
+            assertEquals(View.GONE,call.reply.visibility)
+            assertEquals("显示字幕",toggle.contentDescription)
+            toggle.performClick()
+            assertEquals(View.VISIBLE,call.reply.visibility)
+            assertTrue(call.reply.text.isNotEmpty())
+            // Robolectric cannot draw WebGL. Save the native foreground separately
+            // for checking alignment against frames from the offline renderer.
+            call.message("那我们慢慢聊，今天辛苦啦。")
+            capture(call.view,"call-video")
+            val bitmap=Bitmap.createBitmap(390,844,Bitmap.Config.ARGB_8888)
+            val canvas=Canvas(bitmap)
+            for(i in 1 until call.view.childCount){
+                val child=call.view.getChildAt(i)
+                canvas.save();canvas.translate(child.left.toFloat(),child.top.toFloat());child.draw(canvas);canvas.restore()
+            }
+            File(System.getProperty("partner.ui.output","build/ui-previews"),"call-foreground.png")
+                .outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+            bitmap.recycle()
+        } finally {call.close()}
+    }
     @Test fun callSceneHasConnectingStateAndStartsDurationOnlyAfterConnection()=activity { host ->
         host.store.preferences.edit().putBoolean("callTones",false).apply()
         val scene=CallScene(host,"栖伴",true,{},{},{},{})

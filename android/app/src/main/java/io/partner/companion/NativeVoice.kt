@@ -23,10 +23,21 @@ class NativeVoice(
     private var socket:WebSocket?=null
     private var contextUpdates:Boolean?=null
     private var lastContext=""
+    private var portraitUpdates=false
+    private var portraitView="off"
+    override fun setPortrait(view:String) {
+        synchronized(lock) {
+            portraitView=view
+            if(portraitUpdates)send(obj("type" to "session.portrait","view" to view))
+        }
+    }
     private var ready=false
     private var muted=false
     private var turn=0L
     private var interrupted=false
+    @Volatile override var portraitActions=""
+        private set
+    override val portraitPositionMS:Long get()=PartnerPCMPlayback.portraitPositionMS
     private var responseDone=true
     private var audioDone=true
     private var queued=0
@@ -88,6 +99,8 @@ class NativeVoice(
             when(type) {
                 "session.ready" -> {
                     contextUpdates=data.optBoolean("context_update")
+                    portraitUpdates=data.optBoolean("portrait_update")
+                    setPortrait(portraitView)
                     ready=true;phase("通话已接通");idle()
                     host.main.post { if(valid()) {
                         refreshContext()
@@ -105,14 +118,23 @@ class NativeVoice(
                 "input.ready" -> { ready=true;idle();return }
                 "input.speech" -> { if(!muted&&responseDone&&audioDone&&queued==0)phase("正在听…");return }
                 "asr.partial","asr.final" -> { if(!muted && ready)caption(data.optString("text"));return }
-                "response.interrupted" -> { if(data.optLong("turn_id")==turn) { turn=0;queued=0;audioDone=true;responseDone=true;PartnerPCMPlayback.clear();chat("done",obj("status" to "interrupted","memory_queued" to false));idle() };return }
-                "response.start" -> { turn=value.getLong("turn_id"); require(turn>0); interrupted=false;responseDone=false;audioDone=false;queued=0;speechMS=0;PartnerPCMPlayback.clear();phase("正在想…");return }
+                "response.interrupted" -> { if(data.optLong("turn_id")==turn) { turn=0;queued=0;audioDone=true;responseDone=true;portraitActions="";PartnerPCMPlayback.clear();chat("done",obj("status" to "interrupted","memory_queued" to false));idle() };return }
+                "response.start" -> { turn=value.getLong("turn_id"); require(turn>0); interrupted=false;responseDone=false;audioDone=false;queued=0;speechMS=0;portraitActions="";PartnerPCMPlayback.clear();phase("正在想…");return }
                 "error" -> { fail(data.optString("message","实时语音失败"));return }
                 "warning" -> { error(data.optString("message","语音播报未完成，文字仍保留"));return }
             }
             if(value.optLong("turn_id")!=turn || turn<=0)return
             when(type) {
-                "chat.event" -> { val event=data.getString("event");if(event=="start")caption("");chat(event,data.getJSONObject("data")) }
+                "chat.event" -> {
+                    val event=data.getString("event")
+                    val payload=data.getJSONObject("data")
+                    if(event=="avatar.actions"){
+                        if(!interrupted)portraitActions=avatarPlan(payload)
+                        return
+                    }
+                    if(event=="start")caption("")
+                    chat(event,payload)
+                }
                 "audio.delta" -> {
                     if(interrupted)return
                     require(data.getInt("sample_rate")==24000)
@@ -152,11 +174,11 @@ class NativeVoice(
         }
     } }
     override fun mute(value:Boolean) { synchronized(lock) { muted=value;ready=false;pending=ByteArray(0);caption("");send(obj("type" to "input.mute","muted" to value));phase(if(value) "已静音" else "正在恢复收音…") } }
-    override fun interrupt() { synchronized(lock) { if(!active)return;interrupted=true;queued=0;PartnerPCMPlayback.clear();send(obj("type" to "response.interrupt")) } }
+    override fun interrupt() { synchronized(lock) { if(!active)return;interrupted=true;queued=0;portraitActions="";PartnerPCMPlayback.clear();send(obj("type" to "response.interrupt")) } }
     override fun stop() { synchronized(lock) {
         if(!active)return
         send(obj("type" to "session.stop"));active=false;ready=false;pending=ByteArray(0);heartbeat.shutdownNow();inputWorker.shutdownNow();socket?.close(1000,"hangup");socket=null
-        PartnerAudioCapture.stop();PartnerPCMPlayback.clear();caption("");phase("通话已结束")
+        PartnerAudioCapture.stop();portraitActions="";PartnerPCMPlayback.clear();caption("");phase("通话已结束")
     } }
     private fun fail(message:String) { if(!active)return;stop();error(message) }
 }

@@ -19,6 +19,12 @@ export class RealtimeVoiceSession {
  private resolveReady:()=>void=()=>{};private rejectReady:(error:Error)=>void=()=>{};
  private timeout:ReturnType<typeof setTimeout>;private heartbeat:ReturnType<typeof setInterval>|null=null;
  private services:RealtimeServices;private options:{bargeInMode?:string;bargeInMinimumMS?:number;bargeIn?:boolean;threshold?:number};private closed:Promise<void>;private resolveClosed:()=>void=()=>{};
+ private portraitSupported=false;
+ private portraitView='';
+ setPortrait(view:string){
+  this.portraitView=view;
+  if(this.portraitSupported && view)this.send({type:'session.portrait',view});
+ }
  private vad:VoiceActivity;private interruptedLocally=false;
  constructor(services:RealtimeServices,options:{bargeInMode?:string;bargeInMinimumMS?:number;bargeIn?:boolean;threshold?:number}={}){
   this.services=services;this.options=options;this.closed=new Promise(resolve=>{this.resolveClosed=resolve;});
@@ -27,7 +33,7 @@ export class RealtimeVoiceSession {
   this.timeout=setTimeout(()=>this.fail('实时语音连接超时，请重新拨打。'),20000);
   services.state('connecting');
   void services.connect(raw=>this.receive(raw),message=>{this.resolveClosed();if(this.active)this.fail(message||'语音连接已断开，请重新拨打。');}).then(socket=>{
-   if(!this.active){socket.close();return;}this.socket=socket;
+   if(!this.active){socket.close();return;}this.socket=socket;this.setPortrait(this.portraitView);
    this.heartbeat=setInterval(()=>this.send({type:'ping'}),10000);
   },error=>this.fail((error as Error).message));
  }
@@ -39,7 +45,7 @@ export class RealtimeVoiceSession {
   try{
    if(raw.length>3*1024*1024)throw new Error('实时语音消息超过大小上限。');
    const event=JSON.parse(raw) as {type:string;turn_id?:number;data?:any};const data=event.data||{};
-   if(event.type==='session.ready'){this.connected=true;this.inputReady=true;clearTimeout(this.timeout);this.resolveReady();this.services.state('listening');return;}
+   if(event.type==='session.ready'){this.portraitSupported=data.portrait_update===true;this.setPortrait(this.portraitView);this.connected=true;this.inputReady=true;clearTimeout(this.timeout);this.resolveReady();this.services.state('listening');return;}
    if(event.type==='input.ready'){this.inputReady=true;this.idle();return;}
    if(event.type==='input.speech'){if(!this.muted&&this.inputReady)this.services.state('hearing');return;}
    if(event.type==='asr.partial'){if(!this.muted&&this.inputReady)this.services.transcript(String(data.text||''));return;}
@@ -55,6 +61,7 @@ export class RealtimeVoiceSession {
    if(event.type==='warning'){this.services.error(String(data.message||'语音播报未完成。'));return;}
    if(event.turn_id!==this.turn)return;
    if(event.type==='chat.event'){
+    if(data.event==='avatar.actions' && (this.interruptedLocally || !this.turn))return;
     if(data.event==='start')this.services.transcript('');
     this.services.event(data as StreamEvent);return;
    }

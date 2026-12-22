@@ -18,6 +18,7 @@ export class Call {
   private options: Obj
   private emit: Emit
   private meter?: VoiceMeter
+  private playback?: VoiceMeter
   private mic: Recorder=new Recorder()
   private out: SpeakerOutput=new SpeakerOutput()
   private player: Player=new Player()
@@ -34,6 +35,24 @@ export class Call {
   private ready: boolean=false
   private muted: boolean=false
   private speaking: boolean=false
+  private plan: string=''
+  private portraitUpdates: boolean=false
+  private view: string='off'
+  setPortrait(value:string): void {
+    this.view=value
+    if(this.portraitUpdates)this.send({type:'session.portrait',view:value})
+  }
+  get portraitActions(): string { return this.active && this.speaking?this.plan:'' }
+  get portraitPositionMS(): number {
+    if(!this.portraitActions)return -1
+    return this.socket?this.out.positionMS:this.player.positionMS
+  }
+  private chatEvent(type:string,data:Obj): void {
+    if(type!=='avatar.actions'){this.emit(type,data);return}
+    const items=data['actions']
+    const raw=Array.isArray(items) && items.length<=4?JSON.stringify(items):''
+    this.plan=raw.length<=512?raw:''
+  }
   private responseDone: boolean=true
   private audioDone: boolean=true
   private fragment: Uint8Array[]=[]
@@ -46,15 +65,26 @@ export class Call {
   private previousRoute: boolean=false
   active: boolean=true
   conversation: string=''
-  constructor(device: Device, options: Obj, emit: Emit, meter?: VoiceMeter) {
+  constructor(device: Device, options: Obj, emit: Emit, meter?: VoiceMeter, playback?: VoiceMeter) {
     this.meter=meter
+    this.playback=playback
     this.device=device
     this.options=options
     this.emit=emit
     this.verify=new Speaker(device.ctx,device.store)
     this.previousRoute=audio.getAudioManager().getRoutingManager().isCommunicationDeviceActiveSync(audio.CommunicationDeviceType.SPEAKER)
   }
-  private phase(text: string): void { if (this.active) this.emit('phase',{text:text}) }
+  private phase(text: string, pose: string='ready'): void {
+    if (this.active) this.emit('phase',{text:text,pose:pose})
+  }
+  private resetMeters(): void {
+    this.meter?.reset()
+    this.playback?.reset()
+  }
+  private outputLevel(value: number): void {
+    this.meter?.push(value)
+    this.playback?.push(value)
+  }
   private fail(text: string): void {
     if (!this.active) return
     this.emit('failed',{text:text})
@@ -116,8 +146,8 @@ export class Call {
     if (!this.active || this.connected) return
     this.player.stop()
     this.stage='启动扬声器'
-    if (this.socket) await this.out.start(this.meter?(v:number)=>{
-      if (this.active && this.speaking) this.meter?.push(v)
+    if (this.socket) await this.out.start((this.playback || this.meter)?(v:number)=>{
+      if (this.active && this.speaking) this.outputLevel(v)
     }:undefined)
     if (!this.active) return
     this.stage='启动麦克风'
@@ -145,8 +175,9 @@ export class Call {
   }
   private idle(): void {
     if (this.responseDone && this.audioDone && this.out.empty) {
-      if (this.speaking) {this.reset();this.meter?.reset()}
+      if (this.speaking) {this.reset();this.resetMeters()}
       this.speaking=false
+      this.plan=''
       this.phase(this.muted?'已静音':'正在听你说')
     }
   }
@@ -155,26 +186,29 @@ export class Call {
     switch (type) {
       case 'session.ready':
         this.contextUpdates=data['context_update']===true
+        this.portraitUpdates=data['portrait_update']===true
+        this.setPortrait(this.view)
         this.refreshContext()
         this.listen().catch((e:Error)=>this.fail(this.stage+'失败，'+message(e)))
         return
       case 'session.context.updated': return
       case 'session.context.rejected': this.emit('warning',data); return
       case 'input.ready': this.ready=true; this.idle(); return
-      case 'input.speech': if (!this.speaking) this.phase('正在听'); return
+      case 'input.speech': if (!this.speaking) this.phase('正在听','hearing'); return
       case 'asr.partial':
       case 'asr.final': if (!this.muted && this.ready) this.emit('caption',data); return
       case 'error': this.fail(str(data,'message','通话异常')); return
       case 'warning': this.emit('warning',data); return
       case 'response.start':
-        this.meter?.reset()
+        this.resetMeters()
         this.turn=num(value,'turn_id')
         this.reset()
+        this.plan=''
         this.speaking=true
         this.audioDone=false
         this.responseDone=false
         this.out.clear()
-        this.phase('正在想')
+        this.phase('正在想','thinking')
         this.emit('reply',{})
         return
       case 'response.interrupted':
@@ -182,12 +216,12 @@ export class Call {
         return
     }
     if (this.turn<=0 || this.turn!==num(value,'turn_id')) return
-    if (type==='chat.event') this.emit(str(data,'event'),obj(data['data']))
+    if (type==='chat.event') this.chatEvent(str(data,'event'),obj(data['data']))
     if (type==='audio.delta') {
       if (num(data,'sample_rate')!==24000) throw new Error('音频采样率不兼容')
       const pcm=b64.decodeSync(str(data,'audio'))
       const turn=this.turn
-      this.phase('正在说')
+      this.phase('正在说','speaking')
       this.out.enqueue(pcm,()=>{
         if (turn===this.turn) { this.send({type:'audio.ack',turn_id:turn,bytes:pcm.length}); this.idle() }
       })
@@ -223,6 +257,7 @@ export class Call {
       }
       this.fragment.push(buf)
       if (loud) { this.speech+=40; this.silent=0 } else this.silent+=40
+      if (this.speech===160 && !this.socket && !this.speaking) this.phase('正在听','hearing')
       if (this.speech>=160) this.heard=true
       if (this.speech<120 && this.fragment.length>7) {
         this.fragment.shift()
@@ -250,6 +285,7 @@ export class Call {
         const data=join(this.fragment)
         this.reset()
         if (speech>=num(this.options,'minimum_ms',250)) this.segment(data)
+        else this.idle()
       }
     } catch (e) { this.fail(message(e as Error)) }
   }
@@ -260,11 +296,12 @@ export class Call {
     this.socket.send(frame.buffer).then(()=>{this.sent--}).catch(()=>this.fail('语音发送失败'))
   }
   private async segment(bytes?: Uint8Array): Promise<void> {
-    this.meter?.reset()
+    this.resetMeters()
     const turn=++this.turn
     const valid=():boolean=>this.active && turn===this.turn
+    this.plan=''
     this.speaking=true
-    this.phase('正在想')
+    this.phase('正在想','thinking')
     this.emit('reply',{})
     try {
       let content=''
@@ -277,9 +314,9 @@ export class Call {
       let reply=''
       let detail=''
       const body: Obj=bytes?{content:content,client_context:this.device.snapshot()}:{}
-      await this.device.api.stream('/conversations/'+this.conversation+(bytes?'/messages':'/call-opening'),body,(type,data)=>{
+      await this.device.api.stream('/conversations/'+this.conversation+(bytes?'/messages':'/call-opening')+'?avatar_view='+this.view,body,(type,data)=>{
         if (!valid()) return
-        this.emit(type,data)
+        this.chatEvent(type,data)
         if (type==='delta') reply+=str(data,'text')
         if (type==='error') detail=str(data,'message')
       })
@@ -287,9 +324,9 @@ export class Call {
       if (!valid() || !reply) return
       const voice=await this.device.api.raw('/voice/speech','POST',{conversation_id:this.conversation,text:reply.slice(0,4000)})
       if (valid()) {
-        this.phase('正在说')
-        await this.player.play(this.device.ctx,voice,this.meter?(v:number)=>{
-          if (valid()) this.meter?.push(v)
+        this.phase('正在说','speaking')
+        await this.player.play(this.device.ctx,voice,(this.playback || this.meter)?(v:number)=>{
+          if (valid()) this.outputLevel(v)
         }:undefined)
       }
     } catch (e) { if (valid()) this.emit('warning',{message:message(e as Error)}) }
@@ -304,11 +341,11 @@ export class Call {
     this.idle()
   }
   mute(value: boolean): void {
-    this.meter?.reset()
+    this.resetMeters()
     this.muted=value
     this.reset()
     if (this.socket && this.connected) { this.ready=false; this.send({type:'input.mute',muted:value}) }
-    this.phase(value?'已静音':'正在听你说')
+    if (!this.speaking)this.phase(value?'已静音':'正在听你说')
   }
   interrupt(): void {
     if (this.socket) this.send({type:'response.interrupt'})
@@ -325,7 +362,7 @@ export class Call {
     if (!this.active) return
     this.send({type:'session.stop'})
     this.active=false
-    this.meter?.reset()
+    this.resetMeters()
     clearInterval(this.heartbeat)
     clearTimeout(this.timeout)
     clearTimeout(this.opening)
