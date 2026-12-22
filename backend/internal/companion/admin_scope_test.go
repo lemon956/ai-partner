@@ -90,7 +90,7 @@ func TestAdminLoginDoesNotElevateClientSessionsAndLogoutsAreSeparate(t *testing.
 			t.Fatal("device could escalate via mode", response.Code, response.Body.String())
 		}
 	}
-	if err := store.SetAdminAccount(context.Background(), "test-user", []byte("test account password 123")); err != nil {
+	if err := store.syncAdminAccount(context.Background(), adminConfig{Username: "test-user", Password: "test account password 123"}, app.Config.AccessToken); err != nil {
 		t.Fatal(err)
 	}
 	adminLogin := call("POST", "/api/admin/auth/session", "", `{"username":"test-user","password":"test account password 123"}`, nil, false)

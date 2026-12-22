@@ -17,11 +17,16 @@ import (
 )
 
 func run() error {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "hash-admin-password":
+			return hashAdminPassword()
+		case "set-admin":
+			return errors.New("请在 .env 或 partner.yaml 配置管理员账号和密码，重启服务后生效")
+		}
+	}
 	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return errors.New("无法解析 .env 配置文件")
-	}
-	if len(os.Args) > 1 && os.Args[1] == "set-admin" {
-		return setAdminAccount()
 	}
 	config, err := companion.LoadDeploymentConfig(companion.ConfigPathFromEnv())
 	if err != nil {
@@ -45,6 +50,12 @@ func run() error {
 		return err
 	}
 	manager, err := companion.NewConfigManager(config.ConfigFile, initialSettings, config)
+	if err != nil {
+		return err
+	}
+	syncCtx, cancelSync := context.WithTimeout(context.Background(), 15*time.Second)
+	err = manager.SyncAdminAccount(syncCtx, store)
+	cancelSync()
 	if err != nil {
 		return err
 	}

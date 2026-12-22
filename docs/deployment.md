@@ -64,11 +64,13 @@ end
 chmod 600 .env
 ```
 
-用编辑器打开 `.env`，至少设置以下两项，替换示例值：
+用编辑器打开 `.env`，填写数据库密码、客户端令牌和管理员账号。管理员密码需要 15 至 128 个字符，填写在单引号中。也可以改用[密码哈希或 YAML](#设置管理员账号)。
 
 ```dotenv
 POSTGRES_PASSWORD=替换为独立的强数据库密码
 PARTNER_ACCESS_TOKEN=替换为独立的随机个人访问令牌
+PARTNER_ADMIN_USERNAME=admin
+PARTNER_ADMIN_PASSWORD=''
 ```
 
 可运行两次 `openssl rand -hex 32` 分别生成密码和令牌。上面的 `KEY=value` 是 **写入文件的内容**，请勿直接在终端中执行，也不要 `source .env`。个人访问令牌用于聊天网页和移动客户端。管理后台使用独立账号和密码。两种凭据都要与供应商的模型 API Key 分开。
@@ -120,20 +122,48 @@ curl --fail --silent --show-error http://127.0.0.1:8000/api/health
 
 ## 设置管理员账号
 
-首次安装或从令牌版升级后，在运行栖伴的主机执行。请使用同一个 Compose 项目和数据库。系统只保留一位管理员，没有默认密码，网页访客无法注册。最后的 `admin` 是可替换的账号名。
+管理后台只保留一个账号。服务启动时读取配置，无需手动创建账号。网页不能注册管理员。登录地址为 [本机管理后台](http://127.0.0.1:8000/admin/)。
+
+### 使用部署目录的 .env
+
+设置 `PARTNER_ADMIN_USERNAME`，再填写下表中的一项。密码不能与账号或客户端令牌相同。
+
+| 配置 | 填写内容 |
+| --- | --- |
+| `PARTNER_ADMIN_PASSWORD` | 使用单引号包住的独立密码。明文会留在文件和容器环境中 |
+| `PARTNER_ADMIN_PASSWORD_HASH` | Argon2id 哈希，适合不希望在文件和容器环境中保留明文的部署 |
+
+若选择哈希，可用当前源码构建的应用镜像在部署目录单独生成。该命令不连接数据库，不会直接修改账号或配置文件。
 
 **Bash / Zsh · Fish**
 
 ```sh
-docker compose exec partner /app/partner set-admin admin
+docker compose run --rm --no-deps partner /app/partner hash-admin-password
 ```
 
-按提示输入两次 15 至 128 个字符的独立密码。输入时终端不回显。打开[管理后台](http://127.0.0.1:8000/admin/)，使用刚设置的账号和密码登录。直接运行 Go 二进制时，在服务的工作目录使用同样的环境和配置执行 `./partner set-admin admin`。
+把输出的整行复制到 `.env`，保留单引号，清空 `PARTNER_ADMIN_PASSWORD`。登录时仍输入原密码。直接使用 Go 二进制时可运行 `./partner hash-admin-password`。
 
-- **修改或找回**　重新执行上面的命令即可替换账号和密码。所有管理员会话和未使用的桥接票据立即失效，已有聊天会话保留。
+### 使用 partner.yaml
+
+在实际生效的配置文件顶层添加 `admin`，与 `server`、`security` 同级。使用哈希时把 `password` 替换成 `password_hash`，只填上面生成的等号右侧的完整值。手写密码会以明文保存在该文件中。
+
+```yaml
+admin:
+  username: admin
+  password: ''
+```
+
+部署环境中任一管理员变量非空时，账号和密码都从环境读取，整组覆盖 YAML。只配置账号或同时填写密码和哈希会导致启动失败。默认容器读取配置卷中的 `/app/config/partner.yaml`。后台导出的 YAML 不含管理员配置。请单独备份受保护的原始文件。
+
+### 改密与重启
+
+- **改 .env**　执行 `docker compose up -d --force-recreate partner`。普通容器重启无法更新环境变量。
+- **改 YAML**　执行 `docker compose restart partner`。直接运行二进制时重新启动服务。
+- **升级源码**　更新后先填写配置，执行 `docker compose up -d --build partner`。旧版已创建的管理员在首次启用文件配置前仍可使用。
+- **撤销管理权限**　启用文件配置后，清空所有管理员环境变量并移除 YAML 的 `admin` 段，重新创建应用容器。管理入口会关闭，不影响聊天客户端。
+- **会话**　账号或密码改变后，原有管理会话和未使用的桥接票据失效。相同配置重启会保留会话、失败计数和冷却时间。
 - **登录保护**　密码用 Argon2id 和随机盐生成哈希，保存在 PostgreSQL，导出的配置文件不包含它。连续失败 5 次后暂停登录 30 秒，继续失败会逐步延长至最多 15 分钟。冷却状态保存在数据库。管理会话有效期为 12 小时。
 - **远程访问**　管理页面只在 HTTPS 或本机回环地址提供密码输入。外部代理须覆盖 `X-Forwarded-Proto` 并保留原始 Host。仅将后端端口开放给本机或可信内网代理。也可用 [SSH 端口转发](#远程访问)。
-- **更新源码**　仅重启旧容器不会安装新版。拉取代码后先执行 `docker compose up -d --build partner`，待健康检查通过，再设置账号。
 
 ## 首次配置模型与功能
 
@@ -155,7 +185,7 @@ docker compose exec partner /app/partner set-admin admin
 
 默认 Compose **没有挂载宿主机的 `config/partner.yaml`**，Docker 构建也排除了该文件。修改它或重新构建镜像，都不会覆盖已有配置卷中的设置。后台的人格、策略与密钥保存到实际文件；模型页保存到 PostgreSQL。首次启动从 YAML 迁入模型库，之后文件不覆盖已有模型。手工修改模型后，先重载文件，再在模型库显式导入；导出 YAML 包含当前模型库。
 
-`.env` 中只有 Compose `environment` 已声明的值才会进入应用容器。当前传入的是数据库连接、数据库密码、访问令牌和 `PARTNER_MODEL_API_KEY`；其他 `PARTNER_MODEL_*` 密钥若要通过环境变量提供，需要同时补充 Compose 的 `environment`。直接在后台保存密钥更方便。
+`.env` 中只有 Compose `environment` 已声明的值才会进入应用容器。其中包括数据库连接、数据库密码、客户端访问令牌、管理员配置和部分模型密钥。额外的模型密钥需要同步更新 Compose 的 `environment`。直接在后台保存密钥更方便。
 
 ### 配置生效规则
 

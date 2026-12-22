@@ -62,15 +62,20 @@ curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/a
 
 **先看登录页面。** 上面下载的 0.8.17 镜像仍显示令牌输入框，使用部署目录 `.env` 中的 `PARTNER_ACCESS_TOKEN` 登录。要使用独立管理员账号，请按[源码部署指南](deployment.md#设置管理员账号)构建当前版本。
 
-**看到「设置管理员账号」时**，请在部署主机的 Compose 目录运行以下命令。把最后的 `admin` 换成你想用的账号名，按提示输入两次独立密码。输入时终端不显示字符。
+**使用当前源码版时**，在部署目录的 `.env` 中填写以下两项。把最后一行的空引号替换为单引号包住的 15 至 128 个字符的独立密码。也可以[只保存密码哈希，或使用 YAML](deployment.md#设置管理员账号)。
+
+```dotenv
+PARTNER_ADMIN_USERNAME=admin
+PARTNER_ADMIN_PASSWORD=''
+```
+
+首次部署请在启动前填写。已启动的服务改完 `.env` 后执行以下命令，刷新登录页，使用刚配置的账号和密码登录。
 
 **Bash / Zsh · Fish**
 
 ```sh
-docker compose exec partner /app/partner set-admin admin
+docker compose up -d --force-recreate partner
 ```
-
-点击「已设置，前往登录」，输入账号和密码。账号已设置的部署直接登录即可。忘记密码时可在主机上重新执行同一命令，所有管理会话都会失效。
 
 ![管理后台的账号和密码登录页，包含显示密码按钮及忘记密码说明](images/setup/login.png)
 

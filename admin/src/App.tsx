@@ -66,9 +66,11 @@ export default function App() {
     } finally { setBusy(false); }
   }
   const instructions=<>
-    <p>在部署主机的项目目录执行以下命令。可以把 admin 换成自己的账号。</p>
-    <code>docker compose exec partner /app/partner set-admin admin</code>
-    <p>按提示输入两次密码，长度 15 至 128 个字符。重设后所有管理会话都会退出，聊天客户端不受影响。</p>
+    <p>在部署主机的项目目录打开 .env，填写管理员账号和 15 至 128 个字符的独立密码。</p>
+    <code>PARTNER_ADMIN_USERNAME=admin<br/>PARTNER_ADMIN_PASSWORD=</code>
+    <p>保存后重建应用容器，再刷新本页。</p>
+    <code>docker compose up -d --force-recreate partner</code>
+    <p>使用密码哈希或 partner.yaml 的部署，请修改原配置。更换账号或密码后，所有管理会话都会退出。</p>
   </>;
   return <div className="admin-app">
     <header className="admin-app-header">
@@ -86,7 +88,7 @@ export default function App() {
       :<section className="admin-login">
         <div className="account-icon"><ShieldCheck size={26}/></div>
         {phase==='setup'?<><h1>设置管理员账号</h1>{instructions}
-          <button className="button primary" onClick={()=>void check()}>已设置，前往登录</button></>
+          <button className="button primary" onClick={()=>void check()}>重新检查配置</button></>
         :phase==='offline'?<><h1>暂时无法登录</h1><p role="alert">{error}</p>
           <button className="button primary" onClick={()=>void check()}>重新连接</button></>
         :<>

@@ -26,6 +26,7 @@ for i in {1..45};do
 done
 "$engine" run -d --name "$group-app" --network "$group" -p 127.0.0.1::8000 \
     -v "$group-config:/app/config" -e PARTNER_ACCESS_TOKEN="$token" \
+    -e PARTNER_ADMIN_USERNAME=smoke -e PARTNER_ADMIN_PASSWORD="$admin_password" \
     -e PARTNER_DATABASE_URL='postgresql://partner@db:5432/partner?sslmode=disable' \
     -e POSTGRES_PASSWORD="$password" "$image" >/dev/null
 base="http://$("$engine" port "$group-app" 8000/tcp|head -1)"
@@ -40,7 +41,6 @@ fi
 for path in / /admin/; do curl -fsS "$base$path" | grep -q 'id="root"';done
 [[ $(curl -sS -o /dev/null -w '%{http_code}' "$base/api/admin/config") == 401 ]]
 [[ $(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$base/api/admin/config") == 403 ]]
-printf '%s\n' "$admin_password" | "$engine" exec -i "$group-app" /app/partner set-admin smoke
 printf '{"username":"smoke","password":"%s"}' "$admin_password" |
     curl -fsS -o /dev/null -c "$cookie_jar" -H 'Content-Type: application/json' --data-binary @- "$base/api/admin/auth/session"
 curl -fsS -o /dev/null -b "$cookie_jar" "$base/api/admin/config"

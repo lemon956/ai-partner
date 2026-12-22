@@ -2,7 +2,6 @@ package companion
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
 	"database/sql"
 	"errors"
@@ -12,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -29,38 +27,13 @@ const adminAccountSchema = `CREATE TABLE IF NOT EXISTS admin_account (
 	failures INTEGER NOT NULL DEFAULT 0,
 	last_failure TIMESTAMPTZ,
 	retry_at TIMESTAMPTZ
-)`
+);
+ALTER TABLE admin_account ADD COLUMN IF NOT EXISTS config_managed BOOLEAN NOT NULL DEFAULT FALSE`
 
 const adminLifetime = 12 * time.Hour
 
 func adminHash(password, salt []byte) []byte {
 	return argon2.IDKey(password, salt, 3, 64*1024, 1, 32)
-}
-
-// SetAdminAccount is only called from the operator CLI. Never allow the first
-// visitor (or an existing client access token) to claim a new installation.
-func (s *Store) SetAdminAccount(ctx context.Context, username string, password []byte) error {
-	if username == "" || utf8.RuneCountInString(username) > 64 || !utf8.ValidString(username) ||
-		strings.IndexFunc(username, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
-		return errors.New("管理员账号需要 1 至 64 个字符，不能含空白或控制字符")
-	}
-	if n := utf8.RuneCount(password); n < 15 || n > 128 || !utf8.Valid(password) || len(strings.TrimSpace(string(password))) == 0 || strings.EqualFold(username, string(password)) {
-		return errors.New("请使用 15 至 128 个字符的独立密码，不能与账号相同或全为空格")
-	}
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return err
-	}
-	hash := adminHash(password, salt)
-	return s.transaction(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO admin_account(username,salt,argon2id_v1) VALUES($1,$2,$3)
-			ON CONFLICT(singleton) DO UPDATE SET username=EXCLUDED.username, salt=EXCLUDED.salt,
-			argon2id_v1=EXCLUDED.argon2id_v1, failures=0,last_failure=NULL,retry_at=NULL`, username, salt, hash); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM auth_sessions WHERE kind IN ('admin','bridge')")
-		return err
-	})
 }
 
 func adminTransportAllowed(r *http.Request) bool {
@@ -139,7 +112,7 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) error {
 	var pgErr *pgconn.PgError
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return httpError{409, "请先在部署主机上设置管理员账号。"}
+		return httpError{409, "请先在部署配置文件中设置管理员账号和密码。"}
 	case errors.As(err, &pgErr) && pgErr.Code == "55P03":
 		return adminSlowDown(w, 1)
 	case err != nil:

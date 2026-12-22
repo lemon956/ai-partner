@@ -42,7 +42,7 @@ const fieldNames: Record<string, string> = {
   'server.address': '监听地址', 'server.frontend_dir': 'PC 前端目录', 'server.admin_dir':'管理后台目录', 
   'server.allowed_origins': '允许的来源', 'database.url': '数据库连接',
   'database.password': '数据库密码', 'security.access_token': '访问令牌',
-  'server.access':'安全访问设置',
+  'server.access':'安全访问设置', 'admin.account':'管理员账号或密码',
 };
 
 export default function AdminPanel({ saved }: { saved: (value: Settings) => void }) {

@@ -75,11 +75,11 @@ func TestAdminSetupResetAndSessionIsolation(t *testing.T) {
 	call("POST", "/api/auth/session", `{"mode":"admin"}`, nil, "client-only", 401)
 	call("POST", adminLoginPath, `{"mode":"admin"}`, nil, "client-only", 401)
 	call("POST", adminLoginPath, body, nil, "", 409)
-	if err := store.SetAdminAccount(ctx, "operator", []byte("short")); err == nil {
+	if err := store.syncAdminAccount(ctx, adminConfig{Username: "operator", Password: "short"}, ""); err == nil {
 		t.Fatal("weak password accepted")
 	}
 	pass := []byte("a long test-only phrase!")
-	if err := store.SetAdminAccount(ctx, "operator", pass); err != nil {
+	if err := store.syncAdminAccount(ctx, adminConfig{Username: "operator", Password: string(pass)}, ""); err != nil {
 		t.Fatal(err)
 	}
 	var salt, hash []byte
@@ -96,7 +96,12 @@ func TestAdminSetupResetAndSessionIsolation(t *testing.T) {
 	call("GET", "/api/admin/catalog", "", cookie, "", 200)
 	call("GET", "/api/admin/catalog", "", nil, cookie.Value, 403)
 	call("GET", "/api/settings", "", nil, cookie.Value, 401)
-	if err := store.SetAdminAccount(ctx, "operator", pass); err != nil {
+	if err := store.syncAdminAccount(ctx, adminConfig{Username: "operator", Password: string(pass)}, ""); err != nil {
+		t.Fatal(err)
+	}
+	call("GET", "/api/admin/catalog", "", cookie, "", 200)
+	pass = []byte("a different test-only phrase!")
+	if err := store.syncAdminAccount(ctx, adminConfig{Username: "operator", Password: string(pass)}, ""); err != nil {
 		t.Fatal(err)
 	}
 	var rotated []byte
@@ -112,7 +117,7 @@ func TestAdminSetupResetAndSessionIsolation(t *testing.T) {
 
 func TestAdminFailureCooldownPersists(t *testing.T) {
 	store := testStore(t)
-	if err := store.SetAdminAccount(context.Background(), "operator", []byte("a long test-only phrase!")); err != nil {
+	if err := store.syncAdminAccount(context.Background(), adminConfig{Username: "operator", Password: "a long test-only phrase!"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	login := func(name, pw string) *httptest.ResponseRecorder {
@@ -132,6 +137,9 @@ func TestAdminFailureCooldownPersists(t *testing.T) {
 	w := login("unknown", "bad")
 	if w.Code != 429 || w.Header().Get("Retry-After") != "30" {
 		t.Fatal(w.Code, w.Body)
+	}
+	if err := store.syncAdminAccount(context.Background(), adminConfig{Username: "operator", Password: "a long test-only phrase!"}, ""); err != nil {
+		t.Fatal(err)
 	}
 	if w := login("operator", "a long test-only phrase!"); w.Code != 429 {
 		t.Fatal(w.Code, w.Body)

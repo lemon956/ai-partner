@@ -43,7 +43,8 @@ type RuntimeDocument struct {
 	Security SecurityOptions `json:"security"`
 }
 type FileDocument struct {
-	Version int `json:"version"`
+	Admin   *adminConfig `json:"admin,omitempty"`
+	Version int          `json:"version"`
 	RuntimeDocument
 	Settings Settings          `json:"settings"`
 	Secrets  map[string]string `json:"secrets,omitempty"`
@@ -133,6 +134,9 @@ func (d *FileDocument) Validate() error {
 		}
 	}
 	effective := effectiveRuntime(*d, "")
+	if err := configuredAdmin(d.Admin).validate(effective.AccessToken); err != nil {
+		return err
+	}
 	if err := effective.Access.Validate(); err != nil {
 		return err
 	}
@@ -267,11 +271,12 @@ func (ConfigConflictError) Error() string {
 }
 
 type ConfigManager struct {
-	mu       sync.RWMutex
-	path     string
-	document FileDocument
-	revision string
-	active   Config
+	mu           sync.RWMutex
+	path         string
+	document     FileDocument
+	revision     string
+	active       Config
+	initialAdmin *adminConfig
 }
 
 // NewConfigManager only uses the PostgreSQL settings row to bootstrap a missing file.
@@ -297,7 +302,7 @@ func NewConfigManager(path string, initial Settings, active Config) (*ConfigMana
 	if err != nil {
 		return nil, errors.New("无法读取或初始化配置文件，请检查文件内容和目录权限")
 	}
-	return &ConfigManager{path: absolute, document: document, revision: digest(data), active: active}, nil
+	return &ConfigManager{path: absolute, document: document, revision: digest(data), active: active, initialAdmin: document.Admin}, nil
 }
 
 func atomicConfigWrite(path string, data []byte) error {
@@ -344,6 +349,9 @@ func (m *ConfigManager) Settings(context.Context) (Settings, error) {
 }
 
 func (m *ConfigManager) ResolveSecret(name string) string {
+	if name == "PARTNER_ADMIN_PASSWORD" || name == "PARTNER_ADMIN_PASSWORD_HASH" {
+		return ""
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return resolveSecret(m.document, name)
@@ -537,6 +545,9 @@ func (m *ConfigManager) Snapshot() AdminSnapshot {
 	if current.DatabasePassword != m.active.DatabasePassword {
 		result.PendingRestart = append(result.PendingRestart, "database.password")
 	}
+	if configuredAdmin(nil) == (adminConfig{}) && !reflect.DeepEqual(m.initialAdmin, document.Admin) {
+		result.PendingRestart = append(result.PendingRestart, "admin.account")
+	}
 	if current.AccessToken != m.active.AccessToken {
 		result.PendingRestart = append(result.PendingRestart, "security.access_token")
 	}
@@ -594,6 +605,7 @@ func (m *ConfigManager) ExportRedacted() ([]byte, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	document := cloneDocument(m.document)
+	document.Admin = nil
 	document.Secrets = nil
 	return encodeDocument(document)
 }
@@ -616,6 +628,7 @@ func (m *ConfigManager) ExportWithModels(settings Settings) ([]byte, error) {
 	document.Settings.STTProfileID = settings.STTProfileID
 	document.Settings.TTSProfileID = settings.TTSProfileID
 	document.Settings.EmbeddingProfileID = settings.EmbeddingProfileID
+	document.Admin = nil
 	document.Secrets = nil
 	return encodeDocument(document)
 }

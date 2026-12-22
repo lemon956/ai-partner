@@ -13,6 +13,12 @@ database:
   password_env: POSTGRES_PASSWORD
 security:
   access_token_env: PARTNER_ACCESS_TOKEN
+# 可在此配置管理员，或在 .env 中配置 PARTNER_ADMIN_USERNAME 和密码。
+# 将以下内容取消注释并填写，password 与 password_hash 只保留一项。
+# admin:
+#   username: admin
+#   password: ''
+#   password_hash: ''
 settings:
   companion_name: 栖伴
   user_name: ""
