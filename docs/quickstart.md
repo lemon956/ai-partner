@@ -62,7 +62,7 @@ curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/a
 
 **先看登录页面。** 上面下载的 0.8.17 镜像仍显示令牌输入框，使用部署目录 `.env` 中的 `PARTNER_ACCESS_TOKEN` 登录。要使用独立管理员账号，请按[源码部署指南](deployment.md#设置管理员账号)构建当前版本。
 
-**使用当前源码版时**，在部署目录的 `.env` 中填写以下两项。把最后一行的空引号替换为单引号包住的 15 至 128 个字符的独立密码。也可以[只保存密码哈希，或使用 YAML](deployment.md#设置管理员账号)。
+**使用当前源码版时**，在部署目录的 `.env` 中填写以下两项。把最后一行的空引号替换为单引号包住的 8 至 128 个字符的独立密码。也可以[只保存密码哈希，或使用 YAML](deployment.md#设置管理员账号)。
 
 ```dotenv
 PARTNER_ADMIN_USERNAME=admin

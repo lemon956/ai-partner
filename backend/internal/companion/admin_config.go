@@ -35,9 +35,9 @@ func configuredAdmin(file *adminConfig) adminConfig {
 }
 
 func validateAdminPassword(password []byte) error {
-	if n := utf8.RuneCount(password); n < 15 || n > 128 || !utf8.Valid(password) ||
+	if n := utf8.RuneCount(password); n < 8 || n > 128 || !utf8.Valid(password) ||
 		strings.TrimSpace(string(password)) == "" || strings.ContainsAny(string(password), "\r\n\x00") {
-		return errors.New("管理员密码应为 15 至 128 个字符，不能全为空白或包含换行")
+		return errors.New("管理员密码应为 8 至 128 个字符，不能全为空白或包含换行")
 	}
 	return nil
 }

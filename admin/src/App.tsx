@@ -66,7 +66,7 @@ export default function App() {
     } finally { setBusy(false); }
   }
   const instructions=<>
-    <p>在部署主机的项目目录打开 .env，填写管理员账号和 15 至 128 个字符的独立密码。</p>
+    <p>在部署主机的项目目录打开 .env，填写管理员账号和 8 至 128 个字符的独立密码。</p>
     <code>PARTNER_ADMIN_USERNAME=admin<br/>PARTNER_ADMIN_PASSWORD=</code>
     <p>保存后重建应用容器，再刷新本页。</p>
     <code>docker compose up -d --force-recreate partner</code>

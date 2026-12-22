@@ -72,6 +72,23 @@ func TestAdminCredentialsDoNotReachModelSecretsOrAdminExports(t *testing.T) {
 	}
 }
 
+func TestAdminPasswordLength(t *testing.T) {
+	for _, tc := range []struct {
+		length int
+		valid  bool
+	}{{7, false}, {8, true}, {128, true}, {129, false}} {
+		// Count characters, not UTF-8 bytes.
+		password := strings.Repeat("栖", tc.length)
+		account := adminConfig{Username: "operator", Password: password}
+		if err := account.validate(""); (err == nil) != tc.valid {
+			t.Errorf("config with %d characters: %v", tc.length, err)
+		}
+		if _, err := HashAdminPassword([]byte(password)); (err == nil) != tc.valid {
+			t.Errorf("hash helper with %d characters: %v", tc.length, err)
+		}
+	}
+}
+
 func TestAdminConfigRejectsAmbiguousOrInvalidSecrets(t *testing.T) {
 	const pw = "a private testing value"
 	for _, bad := range []adminConfig{
