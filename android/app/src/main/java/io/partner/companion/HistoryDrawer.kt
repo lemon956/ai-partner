@@ -6,6 +6,7 @@ import android.graphics.drawable.ColorDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
@@ -33,6 +34,54 @@ fun MainActivity.sheet(title:String,compact:Boolean=false,build:LinearLayout.(Di
     dialog.show();return dialog
 }
 
+private fun MainActivity.drawerFooter(dialog: LeftDrawer) {
+    val panel=dialog.panel
+    divider(panel)
+    val footer=row()
+    val profile=row().apply {
+        minimumHeight=dp(56)
+        setPadding(dp(4),0,dp(4),0)
+        background=ripple(Color.TRANSPARENT,24)
+        isFocusable=true
+        AppMotion.press(this)
+        setOnClickListener { if(!dialog.closing)navigate("profile") }
+    }
+    val avatar=FrameLayout(this)
+    val title=label("",16,true).apply {
+        maxLines=1
+        ellipsize=android.text.TextUtils.TruncateAt.END
+        importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    profile.addView(avatar,LinearLayout.LayoutParams(dp(40),dp(40)))
+    profile.addView(title,LinearLayout.LayoutParams(0,-2,1f).apply {leftMargin=dp(10)})
+    fun bind() {
+        val name=settings.optString("user_name").trim()
+        val display=name.ifBlank { "栖伴用户" }
+        profile.contentDescription="个人主页，$display"
+        title.text=display
+        bindProfileAvatar(avatar,name,userAvatar,40)
+    }
+    bind()
+    if(store.current().token.isNotEmpty())task({ c->runCatching {api.objectValue(c,"/me/profile")}.getOrNull() }) { value->
+        if(value!=null && dialog.isShowing && !dialog.closing) {
+            applyProfile(value)
+            bind()
+        }
+    }
+    footer.addView(profile,LinearLayout.LayoutParams(0,-2,1f))
+    val more=button("更多") { if(!dialog.closing)navigate("preferences") }.apply {
+        contentDescription="更多"
+        val grid=Glyph("grid",Palette.ink).apply {setBounds(0,0,dp(19),dp(19))}
+        setCompoundDrawables(grid,null,null,null)
+        compoundDrawablePadding=dp(7)
+        setTextColor(Palette.ink)
+        background=ripple(Palette.inset,22)
+        setPadding(dp(14),0,dp(14),0)
+    }
+    footer.addView(more,LinearLayout.LayoutParams(-2,-2).apply {leftMargin=dp(8)})
+    panel.addView(footer,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10)})
+}
+
 fun MainActivity.showHistoryDrawer(preloaded:List<JSONObject>?=null) {
     if(historyDialog?.isShowing==true)return
     val connection=store.current();val dialog=LeftDrawer(this);historyDialog=dialog;val panel=dialog.panel
@@ -42,6 +91,7 @@ fun MainActivity.showHistoryDrawer(preloaded:List<JSONObject>?=null) {
     val search=input("搜索机器人").apply {contentDescription="搜索机器人与通话记录";background=rounded(Palette.inset,24)}
     panel.addView(search,LinearLayout.LayoutParams(-1,dp(50)).apply {topMargin=dp(10);bottomMargin=dp(8)})
     val list=column();panel.addView(ScrollView(this).apply {isVerticalScrollBarEnabled=false;addView(list)},LinearLayout.LayoutParams(-1,0,1f))
+    drawerFooter(dialog)
     fun render(){
         list.removeAllViews();val query=search.text.toString().trim()
         val filtered=entries.filter {if(kind=="companions")!it.has("kind")&&it.optString("name").contains(query,true) else it.optString("kind")=="call"&&(it.optString("companion_name")+it.optString("title")).contains(query,true)}
@@ -66,9 +116,30 @@ fun MainActivity.showHistoryDrawer(preloaded:List<JSONObject>?=null) {
             result.onSuccess {entries=it;render()}.onFailure {list.removeAllViews();emptyState("暂时无法加载","请检查后端版本与连接。","leaf",list,"重新加载"){load()}}
         }
     }
-    fun renderTypes(){types.removeAllViews();listOf("companions" to "机器人","call" to "通话记录").forEach {(id,text)->types.addView(chip(text,kind==id){kind=id;search.setText("");renderTypes();load()},LinearLayout.LayoutParams(0,dp(48),1f).apply {if(id=="companions")rightMargin=dp(8)})}}
+    fun renderTypes(){
+        types.removeAllViews()
+        listOf("companions" to "机器人","call" to "通话记录").forEach {(id,text)->
+            val tab=chip(text,kind==id) {
+                kind=id
+                search.setText("")
+                renderTypes()
+                load()
+            }.apply {
+                setPadding(dp(8),dp(4),dp(8),dp(4))
+                minimumHeight=dp(48)
+            }
+            types.addView(tab,LinearLayout.LayoutParams(0,-2,1f).apply {
+                if(id=="companions")rightMargin=dp(8)
+            })
+        }
+    }
     search.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){render()};override fun afterTextChanged(s:Editable?){} })
-    dialog.setOnDismissListener {if(historyDialog===dialog)historyDialog=null};renderTypes();dialog.show();load()
+    dialog.setOnDismissListener {if(historyDialog===dialog)historyDialog=null}
+    renderTypes()
+    panel.isFocusableInTouchMode=true
+    panel.requestFocus()
+    dialog.show()
+    load()
 }
 fun callRecordSummary(item:JSONObject):String {
     val status=mapOf("connecting" to "未接通","connected" to "通话中","ended" to "已结束","failed" to "未接通")[item.optString("call_status")] ?: "通话记录"

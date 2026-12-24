@@ -28,7 +28,8 @@ export function projectDraft(base:ConfigDraft,local:ConfigDraft,paths:string[]):
 export function scopeChanged(base:ConfigDraft,local:ConfigDraft,paths:string[]):boolean{return paths.some(path=>!equal(at(base,path),at(local,path)));}
 export function scopePaths(tab:string,tool:ToolSection='search'):string[]{
  switch(tab){
-  case 'companion':return ['settings.robots','settings.user_name','settings.persona','settings.followup'];
+  case 'profile':return ['settings.user_name'];
+  case 'companion':return ['settings.robots','settings.persona','settings.followup'];
   case 'voice':return ['settings.voice'];case 'memory':return ['settings.memory'];case 'usage':return ['settings.usage'];
   case 'access':return ['runtime.server.access','runtime.server.gateway'];
   case 'system':return ['runtime.server.address','runtime.server.frontend_dir','runtime.server.admin_dir','runtime.server.allowed_origins','runtime.database','runtime.security'];

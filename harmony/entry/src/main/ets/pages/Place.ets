@@ -1,14 +1,16 @@
+import { colorsFor } from './Theme'
 import { geoLocationManager } from '@kit.LocationKit'
 import { Device } from '../core/Device'
 import { Obj, str, obj, num } from '../core/Wire'
 import { Point, Tile, tiles, maxZoom, mapBase, mapCredit, sources } from '../core/MapMath'
 import { b64, message } from '../core/Api'
-import { Glyph, Action, ink, paper, muted, tint, toast, accent } from './Kit'
+import { Glyph, Action, toast } from './Kit'
 import { copy } from '../core/Media'
 import { http } from '@kit.NetworkKit'
 
 @Component
 struct MapTile {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   device: Device=AppStorage.get<Device>('device')!
   tile: Tile=new Tile('',0,0)
   @State url: string=''
@@ -34,13 +36,14 @@ struct MapTile {
   build() {
     Stack() {
       if (this.url) { Image(this.url).width(256).height(256).objectFit(ImageFit.Fill).onError(()=>this.error=true) }
-      if (this.error) { Text('地图加载失败').fontSize(13).fontColor(muted) }
+      if (this.error) { Text('地图加载失败').fontSize(13).fontColor(colorsFor(this.skyTheme).muted) }
     }.width(256).height(256).position({x:this.tile.left,y:this.tile.top})
   }
 }
 
 @Component
 export struct Place {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   device: Device=AppStorage.get<Device>('device')!
   action: Obj={}
   maps: Obj={}
@@ -125,24 +128,24 @@ export struct Place {
           this.dx=0;this.dy=0;this.draw(this.zoom)
         }).onActionCancel(()=>{this.dx=0;this.dy=0})
       ),this.full?GestureMask.Normal:GestureMask.IgnoreInternal)
-      if (this.error) { Text(this.error).fontColor(ink).padding(8).backgroundColor(paper) }
+      if (this.error) { Text(this.error).fontColor(colorsFor(this.skyTheme).ink).padding(8).backgroundColor(colorsFor(this.skyTheme).paper) }
       if (!this.full) {
         Column() {
           Row({space:4}) {
-            SymbolGlyph($r('sys.symbol.location_up')).fontSize(14).fontColor([accent])
-            Text(this.title).fontSize(14).fontWeight(FontWeight.Medium).fontColor(ink).maxLines(1)
+            SymbolGlyph($r('sys.symbol.location_up')).fontSize(14).fontColor([colorsFor(this.skyTheme).accent])
+            Text(this.title).fontSize(14).fontWeight(FontWeight.Medium).fontColor(colorsFor(this.skyTheme).ink).maxLines(1)
               .textOverflow({overflow:TextOverflow.Ellipsis}).constraintSize({maxWidth:'82%'})
-          }.padding({left:8,right:10,top:5,bottom:5}).backgroundColor(paper).borderRadius(12).margin({left:8,top:8})
+          }.padding({left:8,right:10,top:5,bottom:5}).backgroundColor(colorsFor(this.skyTheme).paper).borderRadius(12).margin({left:8,top:8})
           Blank()
-          Text(mapCredit(this.source,this.maps)).fontSize(10).fontColor(muted).backgroundColor(paper)
+          Text(mapCredit(this.source,this.maps)).fontSize(10).fontColor(colorsFor(this.skyTheme).muted).backgroundColor(colorsFor(this.skyTheme).paper)
         }.alignItems(HorizontalAlign.Start).width('100%').height('100%').onClick(()=>this.open(this.point))
           .accessibilityGroup(true).accessibilityText(this.title+'，点击展开地图')
       } else {
         Column() {
           Row() {
             Glyph({icon:$r('sys.symbol.chevron_left'),label:'返回',press:this.close})
-            Text(this.title).fontColor(ink).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis}).layoutWeight(1)
-            Button(sources[this.source]).height(48).fontSize(14).fontColor(ink).backgroundColor(Color.Transparent)
+            Text(this.title).fontColor(colorsFor(this.skyTheme).ink).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis}).layoutWeight(1)
+            Button(sources[this.source]).height(48).fontSize(14).fontColor(colorsFor(this.skyTheme).ink).backgroundColor(Color.Transparent)
               .constraintSize({maxWidth:'48%'}).onClick(this.pickSource)
           }.width('100%').alignItems(VerticalAlign.Center).backgroundBlurStyle(BlurStyle.COMPONENT_THICK).borderRadius(24)
           Blank()
@@ -153,15 +156,15 @@ export struct Place {
           }.width(48).backgroundBlurStyle(BlurStyle.COMPONENT_THICK).borderRadius(24)
           Row({space:8}) {
             Column() {
-              Text(this.label).fontColor(ink).fontSize(14).copyOption(CopyOptions.LocalDevice)
-              Text(mapCredit(this.source,this.maps)).fontSize(11).fontColor(muted)
+              Text(this.label).fontColor(colorsFor(this.skyTheme).ink).fontSize(14).copyOption(CopyOptions.LocalDevice)
+              Text(mapCredit(this.source,this.maps)).fontSize(11).fontColor(colorsFor(this.skyTheme).muted)
             }.layoutWeight(1).alignItems(HorizontalAlign.Start).padding(10).constraintSize({minHeight:48})
               .backgroundBlurStyle(BlurStyle.COMPONENT_THICK).borderRadius(16)
             Action({title:'打开地图应用',strong:true,press:()=>this.external()})
           }.width('100%').alignItems(VerticalAlign.Center).margin({top:12})
         }.width('100%').height('100%').alignItems(HorizontalAlign.End).padding(12).hitTestBehavior(HitTestMode.Transparent)
       }
-    }.width('100%').height(this.full?'100%':124).backgroundColor(tint).borderRadius(this.full?0:16).clip(true)
+    }.width('100%').height(this.full?'100%':124).backgroundColor(colorsFor(this.skyTheme).tint).borderRadius(this.full?0:16).clip(true)
     .geometryTransition(this.sharedKey,{follow:!this.full})
     .onAreaChange((_,area)=>{this.w=Number(area.width);this.h=Number(area.height);this.draw(this.zoom)})
   }

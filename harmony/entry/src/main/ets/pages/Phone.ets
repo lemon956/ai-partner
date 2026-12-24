@@ -32,7 +32,7 @@ struct VoiceWave {
   build() {
     Row({space:2}) {
       ForEach(this.indices,(i:number)=>{
-        Column().width(2).height(3+this.bars[i]*12).borderRadius(2).backgroundColor('#ACE9D0')
+        Column().width(2).height(3+this.bars[i]*12).borderRadius(2).backgroundColor('#CBD4DF')
           .animation({duration:80,curve:Curve.Linear})
       },(i:number)=>String(i))
     }.height(16).alignItems(VerticalAlign.Center).accessibilityLevel('no')
@@ -186,12 +186,12 @@ export struct Phone {
     Column({space:5}) {
       Button({type:ButtonType.Circle}) {
         if(icon!==null) {
-          SymbolGlyph(icon).fontColor([active?'#102B25':Color.White]).fontSize(23)
+          SymbolGlyph(icon).fontColor([active?'#12151A':Color.White]).fontSize(23)
         } else {
           Rect().width(17).height(17).radius(4).fill(Color.Transparent).stroke(Color.White).strokeWidth(2)
         }
       }.width(this.compact||this.sceneWidth<360?48:50).height(this.compact||this.sceneWidth<360?48:50)
-        .backgroundColor(end?'#FA5866':active?'#DDF8EB':'#20D3E7EF')
+        .backgroundColor(end?'#FA5866':active?'#E7ECF3':'#20D3E7EF')
         .accessibilityText(label).enabled(available).onClick(click)
       if(!this.compact) {
         Text(label).fontColor('#EEF7F9').fontSize(12).textAlign(TextAlign.Center).width('100%')
@@ -208,11 +208,11 @@ export struct Phone {
           if(this.sceneWidth>=360){
             Circle().width(7).height(7).fill(this.failed?'#FF786E':this.elapsed<0?'#FFCF88':'#9CF8CD')
           }
-          if(this.elapsed>=0){Text(this.time()).fontSize(13).fontColor('#C1F6DF')}
+          if(this.elapsed>=0){Text(this.time()).fontSize(13).fontColor('#E7ECF3')}
           if(this.motion && !this.failed && this.elapsed>=0 && !this.muted && this.sceneWidth>399) {
             VoiceWave({meter:this.meter})
           }
-          Text(this.failed?'通话未能继续':this.phase).fontSize(this.sceneWidth<360?12:13).fontColor('#DDF8EB')
+          Text(this.failed?'通话未能继续':this.phase).fontSize(this.sceneWidth<360?12:13).fontColor('#E7ECF3')
             .maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis}).layoutWeight(1)
         }.width('100%')
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -221,15 +221,15 @@ export struct Phone {
           Button({type:ButtonType.Circle}){
             Stack(){
               Path().commands('M3 8V5Q3 3 5 3H8 M16 3H19Q21 3 21 5V8 M3 16V19Q3 21 5 21H8 M16 21H19Q21 21 21 19V16')
-                .width(24).height(24).stroke('#DDF8EB').strokeWidth(1.8).fill(Color.Transparent)
-              Circle().width(7).height(7).stroke('#DDF8EB').strokeWidth(1.8).fill(Color.Transparent)
+                .width(24).height(24).stroke('#E7ECF3').strokeWidth(1.8).fill(Color.Transparent)
+              Circle().width(7).height(7).stroke('#E7ECF3').strokeWidth(1.8).fill(Color.Transparent)
             }
-          }.width(48).height(48).backgroundColor(this.shot==='auto'?Color.Transparent:'#3368DEBF')
+          }.width(48).height(48).backgroundColor(this.shot==='auto'?Color.Transparent:'#3397ADC8')
             .accessibilityText('通话镜头').onClick(()=>this.chooseCamera().catch(failure))
         }
         Button({type:ButtonType.Circle}) {
-          SymbolGlyph($r('sys.symbol.message')).fontColor([this.captions?'#C0FFE6':Color.White]).fontSize(21)
-        }.width(48).height(48).backgroundColor(this.captions?'#3866E4C2':Color.Transparent)
+          SymbolGlyph($r('sys.symbol.message')).fontColor([this.captions?'#FFFFFF':Color.White]).fontSize(21)
+        }.width(48).height(48).backgroundColor(this.captions?'#488FA4BE':Color.Transparent)
           .accessibilityText(this.captions?'隐藏字幕':'显示字幕').onClick(()=>{
             this.captions=!this.captions
             if(this.captions)setTimeout(():void=>{this.captionScroll.scrollEdge(Edge.Bottom)},30)
@@ -240,9 +240,9 @@ export struct Phone {
           }.width(48).height(48).backgroundColor(Color.Transparent).accessibilityText('切换通话形象').onClick(()=>this.switchPortrait())
         }
         if(this.device.allowed('bluetooth') && canIUse('SystemCapability.Multimedia.AVSession.AVCast')) {
-          AVCastPicker({normalColor:Color.White,activeColor:'#A3E8CC'}).width(48).height(48).accessibilityText('系统音频设备')
+          AVCastPicker({normalColor:Color.White,activeColor:'#CBD4DF'}).width(48).height(48).accessibilityText('系统音频设备')
         }
-      }.padding(3).borderRadius(29).backgroundColor('#AF102329').border({width:1,color:'#24FFFFFF'})
+      }.padding(3).borderRadius(29).backgroundColor('#AF1A1F26').border({width:1,color:'#24FFFFFF'})
     }.width('100%').alignItems(VerticalAlign.Center).padding({left:20,right:16,top:this.compact?4:barPadding+4})
   }
   @Builder
@@ -254,7 +254,7 @@ export struct Phone {
             if(this.failed) {
               Text(this.phase).fontSize(16).fontColor(Color.White).textAlign(TextAlign.Center)
             } else {
-              if(this.user){Text(this.user).fontColor('#B9DDD8').fontSize(14).textAlign(TextAlign.Center)
+              if(this.user){Text(this.user).fontColor('#C2C9D2').fontSize(14).textAlign(TextAlign.Center)
                 .textShadow({radius:6,color:Color.Black,offsetY:1})}
               if(this.reply){Text(this.reply).fontColor(Color.White).fontSize(18).fontWeight(FontWeight.Medium)
                 .textAlign(TextAlign.Center).textShadow({radius:6,color:Color.Black,offsetY:1})}
@@ -307,9 +307,9 @@ export struct Phone {
         },(mode:string)=>mode)
       } else {
         Stack() {
-          Circle().width(this.compact?82:124).height(this.compact?82:124).fill('#244B40')
-          SymbolGlyph($r('sys.symbol.leaf')).fontColor(['#CCF3D7']).fontSize(this.compact?36:50)
-          if (this.elapsed<0 && !this.failed) { LoadingProgress().color('#D4F3E1').width(124).height(124) }
+          Circle().width(this.compact?82:124).height(this.compact?82:124).fill('#373F4A')
+          SymbolGlyph($r('sys.symbol.leaf')).fontColor(['#E7ECF3']).fontSize(this.compact?36:50)
+          if (this.elapsed<0 && !this.failed) { LoadingProgress().color('#F1F4F8').width(124).height(124) }
         }.scale({x:this.arrival,y:this.arrival}).translate({y:this.compact?-18:-48})
           .onAppear(()=>this.getUIContext().animateTo({duration:this.motion?450:0,curve:Curve.EaseOut},()=>this.arrival=1))
       }
@@ -321,6 +321,6 @@ export struct Phone {
       }.width('100%').position({x:0,y:'100%'}).markAnchor({y:'100%'})
     }.width('100%').height('100%').onAreaChange((_,area)=>{
       this.sceneHeight=Number(area.height);this.sceneWidth=Number(area.width);this.compact=this.sceneHeight<500
-    }).linearGradient({angle:160,colors:[['#203D35',0],['#081B1A',1]]})
+    }).linearGradient({angle:160,colors:[['#2D333C',0],['#12151A',1]]})
   }
 }

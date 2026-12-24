@@ -1,15 +1,14 @@
 .memory-lab .paper-start {
   padding:26px 30px; gap:22px;
-  background:linear-gradient(110deg,#e0efe5,#f1f5e9);
 }
 .paper-start>div:first-child {min-width:0;flex:1 1 320px}
 .memory-lab .paper-start label {width:min(100%,320px)}
 .memory-lab .paper-start select {
-  font-size:18px;font-weight:550;border-color:#cadfd1;background-color:#ffffffdb;
+  font-size:18px;font-weight:550;border-color:var(--border);background-color:#ffffffdb;
   padding:10px 14px;cursor:pointer
 }
 .memory-lab .paper-start p {margin:12px 0 6px}
-.paper-start :is(a,span) {font-size:12px;color:#39694d;display:inline-flex;align-items:center;gap:3px;text-underline-offset:3px}
+.paper-start :is(a,span) {font-size:12px;color:var(--accent-text);display:inline-flex;align-items:center;gap:3px;text-underline-offset:3px}
 .paper-action {display:grid;justify-items:center;gap:8px}
 .memory-lab .paper-action .lab-run {min-width:156px;min-height:48px;font-size:15px;gap:10px}
 .memory-lab .paper-action small {font-size:12px}
@@ -20,16 +19,16 @@
 .memory-lab .paper-preview details {padding-top:0}
 .memory-lab .paper-preview summary {
   display:grid;grid-template-columns:minmax(7em,auto) minmax(0,1fr) auto auto;
-  align-items:center;gap:16px;list-style:none;padding:15px 0;color:#274938
+  align-items:center;gap:16px;list-style:none;padding:15px 0;color:var(--text-primary)
 }
 .paper-preview summary::-webkit-details-marker {display:none}
-.paper-preview summary span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#65796c}
+.paper-preview summary span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-muted)}
 .paper-preview summary strong {font-size:14px}
 .paper-preview summary:hover strong {color:#208457}
 .paper-preview details[open] svg {transform:rotate(180deg)}
 .paper-preview details[open] summary span {visibility:hidden}
 .paper-preview>small {border-top:1px solid var(--lab-line);padding-top:16px}
-.memory-lab .paper-history {margin:0 0 14px;padding:16px 20px 6px;background:#f5f8f4;border-radius:14px}
+.memory-lab .paper-history {margin:0 0 14px;padding:16px 20px 6px;background:var(--bg-inset);border-radius:14px}
 .paper-history p {margin:4px 0}
 .paper-history .bench-question {margin-top:10px;gap:3px}
 .memory-lab .paper-report-head {gap:8px;padding-top:0}
@@ -49,7 +48,7 @@
 .memory-lab .paper-bars .lab-caption {padding:0 8px 8px;gap:4px}
 .memory-lab .paper-bars button {
   display:grid;width:100%;grid-template-columns:6.5em minmax(48px,1fr) 5em;
-  align-items:center;text-align:left;gap:12px;min-height:36px;color:#345844
+  align-items:center;text-align:left;gap:12px;min-height:36px;color:var(--text-secondary)
 }
 .memory-lab .paper-bars [aria-pressed=true] {background:var(--lab-wash)}
 .paper-bars button>span:last-child {text-align:right}
@@ -81,11 +80,11 @@ details[open]>summary .paper-missed {display:none}
 .memory-lab .exam-page .paper-start strong {font-size:21px}
 .memory-lab .exam-page .paper-start>div>button {padding-left:0}
 .exam-page .exam-shelves>details[open]>summary>span {visibility:visible}
-.exam-preview a {color:#2d674c;font-size:13px;text-underline-offset:3px}
+.exam-preview a {color:var(--accent-text);font-size:13px;text-underline-offset:3px}
 .memory-lab .exam-preview {background:#f6f9f5;border-radius:16px;padding:8px 16px 12px;margin:0 0 12px}
 .memory-lab .exam-preview .paper-preview {padding:10px 18px}
 .memory-lab .exam-shelves details[open] details:not([open]) summary svg {transform:none}
-.memory-lab .exam-progress progress {width:100%;height:10px;border:0;accent-color:#347454}
+.memory-lab .exam-progress progress {width:100%;height:10px;border:0;accent-color:var(--accent-text)}
 .memory-lab .exam-bars button {grid-template-columns:7.2em minmax(45px,1fr) 5.6em 4.1em}
 .exam-bars button span:nth-child(3),.exam-bars b {text-align:right}
 .exam-bars b {font-weight:550}

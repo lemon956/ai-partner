@@ -2,7 +2,7 @@
   "color": [
     {
       "name": "canvas",
-      "value": "#F5F8F5"
+      "value": "#FFFFFF"
     },
     {
       "name": "surface",
@@ -10,27 +10,27 @@
     },
     {
       "name": "ink",
-      "value": "#162C25"
+      "value": "#202427"
     },
     {
       "name": "muted",
-      "value": "#53675E"
+      "value": "#61666C"
     },
     {
       "name": "accent",
-      "value": "#176049"
+      "value": "#30353B"
     },
     {
       "name": "tint",
-      "value": "#DCF1E5"
+      "value": "#ECEEF1"
     },
     {
       "name": "sent_bubble",
-      "value": "#C6EAD6"
+      "value": "#F1F3F4"
     },
     {
       "name": "line",
-      "value": "#DCE6DF"
+      "value": "#DFE3E4"
     },
     {
       "name": "danger",
@@ -38,7 +38,71 @@
     },
     {
       "name": "switch_off",
-      "value": "#78847F"
+      "value": "#737B80"
+    },
+    {
+      "name": "primary_action",
+      "value": "#222629"
+    },
+    {
+      "name": "control_surface",
+      "value": "#F4F6F6"
+    },
+    {
+      "name": "composer_edge",
+      "value": "#DFE3E4"
+    },
+    {
+      "name": "sky_canvas",
+      "value": "#F3F8FD"
+    },
+    {
+      "name": "sky_surface",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "sky_ink",
+      "value": "#142F48"
+    },
+    {
+      "name": "sky_muted",
+      "value": "#415B74"
+    },
+    {
+      "name": "sky_accent",
+      "value": "#154E86"
+    },
+    {
+      "name": "sky_tint",
+      "value": "#DCEEFF"
+    },
+    {
+      "name": "sky_sent_bubble",
+      "value": "#2B6CAF"
+    },
+    {
+      "name": "sky_sent_ink",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "sky_line",
+      "value": "#D5E2EE"
+    },
+    {
+      "name": "sky_primary_action",
+      "value": "#2367A6"
+    },
+    {
+      "name": "sky_leaf",
+      "value": "#43673C"
+    },
+    {
+      "name": "sky_pinned",
+      "value": "#E8F1E1"
+    },
+    {
+      "name": "chart",
+      "value": "#505966"
     }
   ]
 }

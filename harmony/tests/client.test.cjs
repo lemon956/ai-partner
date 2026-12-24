@@ -193,9 +193,13 @@ for (const theme of ['base','dark']) test(theme+' theme contrast on canvas, bubb
     const components=c.value.slice(1).match(/../g).map(n=>parseInt(n,16)/255).map(x=>x<=0.04045?x/12.92:((x+.055)/1.055)**2.4)
     return [c.name,components[0]*.2126+components[1]*.7152+components[2]*.0722]
   }))
-  for (const [fg,bg] of [['ink','canvas'],['ink','tint'],['ink','surface'],['ink','sent_bubble'],['accent','sent_bubble'],['muted','surface'],['muted','canvas'],['accent','tint'],['accent','surface'],['danger','canvas']]) {
+  for (const [fg,bg] of [['ink','canvas'],['ink','tint'],['ink','surface'],['ink','sent_bubble'],['accent','sent_bubble'],['muted','surface'],['muted','canvas'],['accent','tint'],['accent','surface'],['primary_action','surface'],['ink','control_surface'],['muted','control_surface'],['danger','canvas']]) {
     const [hi,lo]=[luminosity[fg],luminosity[bg]].sort((a,b)=>b-a)
     assert.ok((hi+.05)/(lo+.05)>=4.5,fg+' on '+bg)
+  }
+  for (const [fg,bg] of [['ink','canvas'],['ink','surface'],['muted','canvas'],['muted','surface'],['accent','tint'],['sent_ink','sent_bubble'],['primary_action','surface'],['leaf','pinned']]) {
+    const [hi,lo]=[luminosity['sky_'+fg],luminosity['sky_'+bg]].sort((a,b)=>b-a)
+    assert.ok((hi+.05)/(lo+.05)>=4.5,'sky '+fg+' on '+bg)
   }
   for (const track of ['switch_off','accent']) for (const bg of ['canvas','surface']) {
     const [hi,lo]=[luminosity[track],luminosity[bg]].sort((a,b)=>b-a)

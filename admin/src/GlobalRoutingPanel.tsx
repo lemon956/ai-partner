@@ -254,7 +254,7 @@ export default function GlobalRoutingPanel({ base, value, busy, change, openMode
             >
               <option value="">关闭 · 只用条件和策略</option>
               {g.classifier && !classifiers.some((x) => x.id === g.classifier) && (
-                <option value={g.classifier}>不可用，请更换</option>
+                <option value={g.classifier} disabled>{base.models.find(m=>!m.enabled&&g.classifier?.startsWith(m.id+'.'))?.name?.concat('（已暂停）')||'不可用，请更换'}</option>
               )}
               {['chat', 'embedding'].map((cap) => {
                 const options = classifiers.filter((c) => c.cap === cap);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRouter, makeMember, addMember, removeMember, makeRouteOperation } from '../src/router-config.ts';
-import { projectCatalog, discardCatalogPage } from '../src/catalog-draft.ts';
+import { projectCatalog, rebaseCatalog } from '../src/catalog-draft.ts';
 import { effectiveBinding, routerChoices, catalogBindingsIssue, bindModel } from '../../shared/model-invocations.ts';
 import type { ModelCatalog } from '../../shared/contracts.ts';
 
@@ -61,7 +61,7 @@ test('saving router page preserves ordinary model edits as local drafts', () => 
   assert.equal(saved.models.length, 0);
   assert.equal(saved.routers![0].name, '新名');
   assert.deepEqual(projectCatalog(cat, draft, 'models').routers, cat.routers);
-  assert.deepEqual(discardCatalogPage(cat, draft, 'routers').models, draft.models);
+  assert.deepEqual(rebaseCatalog(saved, draft, {...saved, revision:cat.revision+1}).draft.models, draft.models);
 });
 test('first non-stream member selects the compatible contract, never doubles the embedding space', () => {
   const { draft } = makeRouter('向量');
@@ -83,7 +83,7 @@ test('global policy saves independently and retains the original manual binding'
   assert.equal(saved.global_routing?.enabled, true);
   assert.deepEqual(saved.bindings, cat.bindings);
   assert.equal(projectCatalog(cat, draft, 'bindings').global_routing, undefined);
-  assert.equal(discardCatalogPage(cat, draft, 'routers').global_routing, undefined);
+  assert.equal(cat.global_routing, undefined);
   assert.equal(withMode(draft.bindings.chat, 'auto').model_id, 'chat-1');
   assert.equal(routingMode('embedding', { model_id: 'fixed' }), 'fixed');
   assert.equal(routingMode('chat', { router_id: 'local', model_id: '' }), 'fixed');
@@ -116,7 +116,7 @@ test('route order is an isolated list of model library IDs and can return to aut
   assert.deepEqual(ids, [a, b]);
   assert.deepEqual(orderFor(saved.global_routing!, 'chat'), { memory: [a] });
   assert.equal(orderFor({ enabled: true, orders: { chat: [a] } }, 'chat'), undefined);
-  assert.equal(discardCatalogPage(cat, draft, 'routers').models[0].name, '尚未保存');
+  assert.equal(rebaseCatalog(saved, draft, {...saved, revision:cat.revision+1}).draft.models[0].name, '尚未保存');
 });
 
 test('classifier choices require a complete text or vector response from a permitted and enabled service', () => {

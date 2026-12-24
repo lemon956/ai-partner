@@ -150,9 +150,17 @@ func (s *Server) companionSettings(ctx context.Context, id string, settings Sett
 	}
 	if settings.Robots != nil {
 		for _, robot := range settings.Robots {
-			if robot.ID == c.CompanionID && !robot.Enabled {
+			if robot.ID != c.CompanionID {
+				continue
+			}
+			if !robot.Enabled {
 				return settings, httpError{422, "此机器人已停用，已有记录可以查看；请在后台机器人管理中重新启用"}
 			}
+			// Resolve on each chat or call turn, including conversations without a snapshot.
+			if robot.UserName != "" {
+				settings.UserName = robot.UserName
+			}
+			break
 		}
 	}
 	var identity companionIdentity

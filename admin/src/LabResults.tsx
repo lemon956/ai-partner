@@ -103,7 +103,7 @@ export default function LabResults({reports,clear,edit}:{reports:Report[];clear:
       {Object.entries(r.models).map(([role,name])=><p key={role}>{roles[role]}　{name}</p>)}
       {r.usage.length>0?<div className="lab-scroll"><table><thead><tr><th>模型</th><th>用途</th><th>输入</th><th>输出</th><th>总量</th><th>估算费用</th><th>状态</th></tr></thead>
         <tbody>{r.usage.map((u,i)=><tr key={i}><td>{u.model}</td><td>{roles[u.purpose]||u.purpose}</td><td>{u.input_tokens??'—'}</td><td>{u.output_tokens??'—'}</td><td>{u.total_tokens??'—'}</td><td>{u.estimated_cost==null?'未知':u.currency+' '+u.estimated_cost.toPrecision(5)}</td><td>{u.status==='completed'?'完成':'未完成'}</td></tr>)}</tbody></table></div>:<p>未记录到模型用量。</p>}
-      <p>费用按后台单价估算。未返回用量或缺少单价时标为未知。</p></details>
+      <p>费用按调用时的官方报价估算。未返回用量或缺少单价时标为未知。</p></details>
     <p>通过仅代表长期记忆片段符合条件，回答是否自然、准确仍需人工核对。报告仅保留在当前页面，最多 8 份，刷新后清空。</p>
   </div>;
 }

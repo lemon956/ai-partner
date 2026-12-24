@@ -565,6 +565,8 @@ func (s *grpcTTS) Run(ctx context.Context, input <-chan string, emit func([]byte
 		}
 		g.close()
 	}()
+	emit, savePCM := meteredPCM(g.meter, emit)
+	defer savePCM()
 	rate, channels := g.v.providerAudio(24000)
 	converter := newProtocolPCM(rate, 24000, channels, 1)
 	received := 0

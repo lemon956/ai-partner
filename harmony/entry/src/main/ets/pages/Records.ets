@@ -1,7 +1,8 @@
+import { colorsFor } from './Theme'
 import { Device } from '../core/Device'
 import { Obj, obj, str, id, num, dateText } from '../core/Wire'
 import { uuid, message } from '../core/Api'
-import { Glyph, Action, OptionRow, Segments, toast, confirm, failure, ink, muted, accent, tint, paper } from './Kit'
+import { Glyph, Action, OptionRow, Segments, toast, confirm, failure } from './Kit'
 import { i18n } from '@kit.LocalizationKit'
 import { gutter, barPadding, headerHeight, panelStyle } from './Kit'
 
@@ -17,8 +18,10 @@ function stateLabel(item: Obj): string {
 
 @Component
 export struct Records {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   device: Device=AppStorage.get<Device>("device")!
   memory: boolean=false
+  back: ()=>void=()=>{}
   @StorageLink('showNotices') @Watch('openNotices') feed: boolean=false
   private openNotices(): void {
     if (!this.memory && this.feed) { this.tab=1;this.feed=false;this.load() }
@@ -206,30 +209,30 @@ export struct Records {
   @Builder
   dateFields(label: string, date: Date, start: boolean) {
     Row() {
-      Text(label).fontColor(muted).layoutWeight(1)
+      Text(label).fontColor(colorsFor(this.skyTheme).muted).layoutWeight(1)
       Action({title:date.getFullYear()+'年'+dateText(date.toISOString()).split(' ')[0],press:()=>this.when(date,start,false)})
       Action({title:dateText(date.toISOString()).split(' ')[1],press:()=>this.when(date,start,true)})
     }.width('100%')
   }
   @Builder
   scopeOptions() {
-    Text('谁可以使用').fontColor(muted)
+    Text('谁可以使用').fontColor(colorsFor(this.skyTheme).muted)
     ForEach(scopeNames,(label:string,i:number)=>{
       OptionRow({title:(this.scopeIndex===i?'✓  ':'')+label,press:()=>{this.scopeIndex=i}})
     })
     if (this.scopeIndex>0) {
-      Text('指定机器人').fontColor(muted)
+      Text('指定机器人').fontColor(colorsFor(this.skyTheme).muted)
       ForEach(this.bots,(bot:Obj)=>{
         OptionRow({title:(this.owner===id(bot)?'✓  ':'')+str(bot,'name'),press:()=>{this.owner=id(bot)}})
       })
     }
-    Text('私密内容仅在直接问到时使用。范围调整会影响历史版本和关联经历。').fontColor(muted).fontSize(14)
+    Text('私密内容仅在直接问到时使用。范围调整会影响历史版本和关联经历。').fontColor(colorsFor(this.skyTheme).muted).fontSize(14)
   }
   @Builder
   editor() {
     if (this.memory) {
       if (str(this.item,'kind')==='episode') {
-        Text('修正后以新内容为准，旧的情景描述和感受将移除。').fontColor(muted)
+        Text('修正后以新内容为准，旧的情景描述和感受将移除。').fontColor(colorsFor(this.skyTheme).muted)
       } else { Segments({labels:kindNames,selected:this.kind,pick:i=>this.kind=i}) }
       if (!id(this.item)) { this.scopeOptions() }
       TextArea({placeholder:'希望记住什么？',text:this.text}).height(144).maxLength(2000).onChange(t=>this.text=t)
@@ -237,26 +240,26 @@ export struct Records {
       TextInput({placeholder:'日程标题',text:this.text}).onChange(t=>this.text=t)
       this.dateFields('开始',this.start,true)
       this.dateFields('结束',this.end,false)
-      Text('时区 · '+this.zone).fontColor(muted).fontSize(14)
+      Text('时区 · '+this.zone).fontColor(colorsFor(this.skyTheme).muted).fontSize(14)
       TextInput({placeholder:'地点',text:this.location}).onChange(t=>this.location=t)
       TextArea({placeholder:'备注',text:this.description}).onChange(t=>this.description=t)
       Row() {
-        Text('提前提醒（分钟，0 为准时）').fontColor(muted).layoutWeight(1)
+        Text('提前提醒（分钟，0 为准时）').fontColor(colorsFor(this.skyTheme).muted).layoutWeight(1)
         TextInput({text:this.minutes}).width(100).type(InputType.Number).onChange(t=>this.minutes=t)
       }
       if (this.choices.length>1) {
         ForEach(this.choices,(c:Obj)=>{
           Action({title:(id(c)===this.target?'✓  ':'')+str(c,'name'),press:()=>this.target=id(c)})
         })
-      } else { Text(this.target?'使用系统日历提醒':'请先连接日历').fontColor(muted) }
+      } else { Text(this.target?'使用系统日历提醒':'请先连接日历').fontColor(colorsFor(this.skyTheme).muted) }
     }
     Action({title:'保存',strong:true,press:()=>this.save()})
   }
   @Builder
   detail() {
-    Text(str(this.item,'content') || str(this.item,'title')).fontColor(ink).fontSize(21).copyOption(CopyOptions.LocalDevice)
+    Text(str(this.item,'content') || str(this.item,'title')).fontColor(colorsFor(this.skyTheme).ink).fontSize(21).copyOption(CopyOptions.LocalDevice)
     if (this.memory) {
-      if (this.item['episode']) { Text(this.episodeText()).fontColor(muted) }
+      if (this.item['episode']) { Text(this.episodeText()).fontColor(colorsFor(this.skyTheme).muted) }
       OptionRow({title:'记忆使用范围',detail:this.ownerLabel(),press:()=>this.mode='scope'})
       OptionRow({title:str(this.item,'use_policy')==='quiet'?'恢复主动提及':'别主动提',press:()=>this.update('PATCH',{use_policy:str(this.item,'use_policy')==='quiet'?'normal':'quiet'},'/visibility')})
       OptionRow({title:this.item['sensitive']?'取消敏感标记':'标为敏感',press:()=>this.update('PATCH',{sensitive:!this.item['sensitive']},'/visibility')})
@@ -268,15 +271,15 @@ export struct Records {
       Action({title:'遗忘并保留聊天记录',destructive:true,press:()=>this.update('DELETE')})
       OptionRow({title:'预览彻底删除范围',press:()=>this.purge().catch(failure)})
     } else if (this.tab===0) {
-      Text(dateText(str(this.item,'starts_at'))+' — '+dateText(str(this.item,'ends_at'))).fontColor(ink)
-      Text([str(this.item,'location'),str(this.item,'description'),stateLabel(this.item),str(this.item,'sync_error')].filter((s:string)=>s.length>0).join('\n')).fontColor(muted)
+      Text(dateText(str(this.item,'starts_at'))+' — '+dateText(str(this.item,'ends_at'))).fontColor(colorsFor(this.skyTheme).ink)
+      Text([str(this.item,'location'),str(this.item,'description'),stateLabel(this.item),str(this.item,'sync_error')].filter((s:string)=>s.length>0).join('\n')).fontColor(colorsFor(this.skyTheme).muted)
       if (str(this.item,'sync_state')==='failed') { Action({title:'重试同步',press:()=>this.update('POST',{},'/retry')}) }
       if (str(this.item,'status')!=='cancelled') {
         Action({title:'修改日程',press:()=>this.open(this.item,'edit').catch(failure)})
         Action({title:'从系统日历取消',destructive:true,press:()=>this.update('DELETE',{version:num(this.item,'version')})})
       }
     } else if (this.tab===1) {
-      Text(str(this.item,'body')).fontColor(ink)
+      Text(str(this.item,'body')).fontColor(colorsFor(this.skyTheme).ink)
       if (!this.item['read']) { Action({title:'标记已读',press:()=>this.update('POST',{},'/read')}) }
       if (str(this.item,'origin')!=='user') { Action({title:'重试失败投递',press:()=>this.update('POST',{},'/retry')}) }
     } else {
@@ -290,7 +293,7 @@ export struct Records {
     Scroll() {
       Column({space:12}) {
         Row() {
-          Text(this.memory?'我们的记忆':['系统日历','通知记录','生活事件'][this.tab]).fontSize(17).fontColor(muted).layoutWeight(1)
+          Text(this.memory?'我们的记忆':['系统日历','通知记录','生活事件'][this.tab]).fontSize(17).fontColor(colorsFor(this.skyTheme).muted).layoutWeight(1)
           Glyph({icon:$r('sys.symbol.xmark'),label:'关闭',press:()=>this.sheet=false})
         }.width('100%').alignItems(VerticalAlign.Center)
         if (this.mode==='edit') { this.editor() }
@@ -298,19 +301,19 @@ export struct Records {
           this.scopeOptions()
           Action({title:'保存范围',press:()=>this.saveScope()})
         } else if (this.mode==='jobs') {
-          Text('已整理 '+num(this.data,'completed')+' 条　失败 '+num(this.data,'failed')+' 条').fontColor(ink)
+          Text('已整理 '+num(this.data,'completed')+' 条　失败 '+num(this.data,'failed')+' 条').fontColor(colorsFor(this.skyTheme).ink)
           Action({title:'重试失败任务',press:()=>this.update('POST',{},'','/memory-jobs/retry')})
         } else if (this.mode==='source') {
-          Text(str(this.item,'source_content','尚无来源记录')).fontColor(ink)
-          Text('置信度 '+num(this.item,'confidence').toFixed(2)+' · 稳定周期 '+this.stability+' 天').fontColor(muted)
-          if (!this.source.length) { Text('暂无召回记录').fontColor(muted) }
+          Text(str(this.item,'source_content','尚无来源记录')).fontColor(colorsFor(this.skyTheme).ink)
+          Text('置信度 '+num(this.item,'confidence').toFixed(2)+' · 稳定周期 '+this.stability+' 天').fontColor(colorsFor(this.skyTheme).muted)
+          if (!this.source.length) { Text('暂无召回记录').fontColor(colorsFor(this.skyTheme).muted) }
           ForEach(this.source,(s:Obj)=>{
-            Text(dateText(str(s,'created_at'))+'  匹配 '+num(s,'relevance').toFixed(2)+'  衰减 '+num(s,'decay').toFixed(2)+'  得分 '+num(s,'score').toFixed(2)).fontColor(ink)
+            Text(dateText(str(s,'created_at'))+'  匹配 '+num(s,'relevance').toFixed(2)+'  衰减 '+num(s,'decay').toFixed(2)+'  得分 '+num(s,'score').toFixed(2)).fontColor(colorsFor(this.skyTheme).ink)
           })
         } else if (this.mode==='priority') {
-          Text('重要性 '+this.priority.toFixed(2)).fontColor(ink)
+          Text('重要性 '+this.priority.toFixed(2)).fontColor(colorsFor(this.skyTheme).ink)
           Slider({value:this.priority,min:0,max:1,step:0.01}).onChange(v=>this.priority=v)
-          Text('稳定周期（天）').fontColor(muted)
+          Text('稳定周期（天）').fontColor(colorsFor(this.skyTheme).muted)
           TextInput({text:this.stability}).type(InputType.Number).onChange(t=>this.stability=t)
           Action({title:'保存优先级',press:()=>this.policy(!!this.item['pinned'])})
         } else { this.detail() }
@@ -328,12 +331,14 @@ export struct Records {
   build() {
     Column({space:10}) {
       Row({space:4}) {
-        Text(this.memory?'记忆':'日程').fontColor(ink).fontSize(26).fontWeight(FontWeight.Bold).layoutWeight(1)
+        Glyph({icon:$r('sys.symbol.chevron_left'),label:'返回',press:this.back})
+        Text(this.memory?'记忆':'日程').fontColor(colorsFor(this.skyTheme).ink).fontSize(21).fontWeight(FontWeight.Medium)
+          .maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis}).layoutWeight(1)
         if (this.memory) { Glyph({icon:$r('sys.symbol.clock'),label:'记忆整理',press:()=>this.open({},'jobs').catch(failure)}) }
         if (this.memory || this.tab===0) { Glyph({label:'新建',press:()=>this.open({},'edit').catch(failure)}) }
       }.width('100%').constraintSize({minHeight:headerHeight}).alignItems(VerticalAlign.Center)
       if (this.memory) {
-        Search({value:this.search,placeholder:'搜索记忆'}).backgroundColor(paper).height(48)
+        Search({value:this.search,placeholder:'搜索记忆'}).backgroundColor(colorsFor(this.skyTheme).controlSurface).height(48)
           .onChange(t=>{this.search=t;if (!t) this.load()}).onSubmit(()=>this.load())
       }
       Segments({labels:this.memory?['当前记忆','全部','待确认']:['日历','通知记录','生活事件'],selected:this.tab,pick:i=>{this.tab=i;this.load()}})
@@ -343,7 +348,7 @@ export struct Records {
       if (this.error) {
         OptionRow({title:'重新加载',detail:this.error,press:()=>this.load()})
       } else if (this.loading) { LoadingProgress().width(36) }
-      else if (!this.items.length) { Text(this.memory?'这里还没有记忆':'这里还没有记录').fontColor(muted).margin({top:72}) }
+      else if (!this.items.length) { Text(this.memory?'这里还没有记忆':'这里还没有记录').fontColor(colorsFor(this.skyTheme).muted).margin({top:72}) }
       else {
         Refresh({refreshing:$$this.refreshing}) {
           List({space:6}) {

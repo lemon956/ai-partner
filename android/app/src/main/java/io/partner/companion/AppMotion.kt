@@ -29,10 +29,4 @@ object AppMotion {
         fun scale(to:Float,duration:Long)=AnimatorSet().apply {playTogether(ObjectAnimator.ofFloat(view,View.SCALE_X,to),ObjectAnimator.ofFloat(view,View.SCALE_Y,to));this.duration=duration;interpolator=enter}
         view.stateListAnimator=StateListAnimator().apply {addState(intArrayOf(android.R.attr.state_pressed,android.R.attr.state_enabled),scale(.97f,90));addState(intArrayOf(),scale(1f,140))}
     }
-    fun indicator(view:View,selected:Boolean,animate:Boolean){
-        view.animate().cancel()
-        if(!animate||!enabled()){view.scaleX=1f;view.scaleY=1f;return}
-        view.scaleX=if(selected).92f else 1.04f;view.scaleY=if(selected).92f else 1.04f
-        view.animate().scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(enter).start()
-    }
 }

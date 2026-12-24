@@ -17,7 +17,7 @@ class UsageChart(context:Context,private val points:List<UsagePoint>,private val
     private val density=resources.displayMetrics.density
     private fun d(value:Float)=value*density
     private val text=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=Palette.muted;textSize=d(11f)*resources.configuration.fontScale;typeface=Typeface.create("sans-serif",Typeface.NORMAL) }
-    private val fill=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Palette.accent }
+    private val fill=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Palette.chart }
     private val grid=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Palette.line;strokeWidth=d(1f) }
     private var touched=-1
     init { contentDescription=points.joinToString("；") { it.label+"："+(it.value?.let(format) ?: "未知")+(if(it.partial)"，部分用量未知" else "") };isFocusable=true }
@@ -34,7 +34,7 @@ class UsageChart(context:Context,private val points:List<UsagePoint>,private val
             points.forEachIndexed { i,p ->
                 val y=d(32f+i*42f);text.color=Palette.ink
                 canvas.drawText(TextUtils.ellipsize(p.label,text,d(102f),TextUtils.TruncateAt.END).toString(),0f,y+d(4f),text)
-                if(p.value!=null) {fill.color=if(i==touched)Palette.accentText else Palette.accent;canvas.drawRoundRect(left,y-d(9f),left+max(d(1f),(p.value/maximum*span).toFloat()),y+d(9f),d(5f),d(5f),fill)}
+                if(p.value!=null) {fill.color=if(i==touched)Palette.accentText else Palette.chart;canvas.drawRoundRect(left,y-d(9f),left+max(d(1f),(p.value/maximum*span).toFloat()),y+d(9f),d(5f),d(5f),fill)}
                 text.color=Palette.muted;canvas.drawText((if(p.partial)"≥" else "")+(p.value?.let(format) ?: "未知"),end+d(8f),y+d(4f),text)
             }
             canvas.drawText("0",left,height-d(1f),text);text.textAlign=Paint.Align.RIGHT;canvas.drawText(format(maximum),left+span,height-d(1f),text);text.textAlign=Paint.Align.LEFT
@@ -44,7 +44,7 @@ class UsageChart(context:Context,private val points:List<UsagePoint>,private val
             text.textAlign=Paint.Align.CENTER
             points.forEachIndexed { i,p ->
                 val x=left+step*(i+.5f)
-                if(p.value!=null) {fill.color=if(i==touched)Palette.accentText else Palette.accent;val barHeight=(p.value/maximum*(bottom-top)).toFloat();canvas.drawRoundRect(x-step*.28f,bottom-max(d(1f),barHeight),x+step*.28f,bottom,d(4f),d(4f),fill)}
+                if(p.value!=null) {fill.color=if(i==touched)Palette.accentText else Palette.chart;val barHeight=(p.value/maximum*(bottom-top)).toFloat();canvas.drawRoundRect(x-step*.28f,bottom-max(d(1f),barHeight),x+step*.28f,bottom,d(4f),d(4f),fill)}
                 else canvas.drawText("—",x,bottom-d(6f),text)
                 if(i%max(1,(points.size+5)/6)==0 || i==points.lastIndex)canvas.drawText(p.label.takeLast(5),x,bottom+d(22f),text)
             };text.textAlign=Paint.Align.LEFT

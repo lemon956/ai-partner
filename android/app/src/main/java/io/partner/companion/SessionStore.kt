@@ -13,6 +13,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 data class Connection(val base: String, val token: String, val revision: Long)
 
+data class SavedService(val base:String,val label:String,val connected:Boolean)
+
 class SessionStore(context: Context) {
     val preferences = context.getSharedPreferences("partner-client", Context.MODE_PRIVATE)
     private var revision = 0L
@@ -20,33 +22,90 @@ class SessionStore(context: Context) {
     private var cachedEnvelope = ""
     private var cachedToken = ""
     private val alias = "partner-device-session-v1"
-    private fun key(): SecretKey {
+    private val deviceKey=lazy {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return (store.getKey(alias, null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+        (store.getKey(alias, null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
-    @Synchronized fun current(): Connection {
-        val base = preferences.getString("server", "") ?: ""
-        val token = runCatching {
-            if (Instant.parse(preferences.getString("expires", "1970-01-01T00:00:00Z")).isBefore(Instant.now())) return@runCatching ""
-            val envelope=preferences.getString("credential", "").orEmpty()
+    private fun readRecord(data:org.json.JSONObject):Connection {
+        val base=data.optString("base")
+        val token=runCatching {
+            if(!Instant.parse(data.optString("expires")).isAfter(Instant.now())) return@runCatching ""
+            val envelope=data.optString("credential")
             if(base==cachedBase && envelope==cachedEnvelope && cachedToken.isNotEmpty())return@runCatching cachedToken
-            val raw = Base64.decode(envelope, Base64.NO_WRAP)
-            if (raw.size < 29) return@runCatching ""
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw.copyOfRange(0, 12))); updateAAD(base.toByteArray()) }
-            String(cipher.doFinal(raw.copyOfRange(12, raw.size)), Charsets.UTF_8).also { cachedBase=base;cachedEnvelope=envelope;cachedToken=it }
+            val raw=Base64.decode(envelope,Base64.NO_WRAP)
+            if(raw.size<29)return@runCatching ""
+            val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.DECRYPT_MODE,deviceKey.value,GCMParameterSpec(128,raw.copyOfRange(0,12)))
+                updateAAD(base.toByteArray())
+            }
+            String(cipher.doFinal(raw.copyOfRange(12,raw.size)),Charsets.UTF_8).also {
+                cachedBase=base;cachedEnvelope=envelope;cachedToken=it
+            }
         }.getOrDefault("")
-        return Connection(base, token, revision)
+        return Connection(base,token,revision)
     }
-    @Synchronized fun remember(base: String, token: String, expires: String) {
-        require(token.matches(Regex("ps_[a-f0-9]{64}")) && Instant.parse(expires).isAfter(Instant.now())) { "设备凭据无效" }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()); updateAAD(base.toByteArray()) }
-        val encrypted = cipher.doFinal(token.toByteArray())
-        check(preferences.edit().putString("server", base).putString("expires", expires).putString("credential", Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)).commit()) { "无法保存设备登录" }
+    // Keep the original active record readable by background workers and older installs.
+    private fun active()=obj("base" to preferences.getString("server",""),"label" to preferences.getString("service.label",""),
+        "credential" to preferences.getString("credential",""),"expires" to preferences.getString("expires",""))
+    private fun others()=runCatching {org.json.JSONArray(preferences.getString("services","[]")).objects()}.getOrDefault(emptyList())
+    @Synchronized fun current()=readRecord(active())
+    @Synchronized fun services():List<SavedService> {
+        val active=active()
+        return (listOf(active)+others()).filter {it.optString("base").isNotBlank()}.distinctBy {it.optString("base")}.map {
+            SavedService(it.getString("base"),it.optString("label"),it===active&&current().token.isNotEmpty())
+        }
+    }
+    @Synchronized fun saved(base:String):Connection {
+        if(active().optString("base")==base)return current()
+        return others().find { it.optString("base")==base }?.let {readRecord(it)} ?: Connection(base,"",revision)
+    }
+    @Synchronized fun renameService(base:String,label:String) {
+        val edit=preferences.edit()
+        if(active().optString("base")==base) edit.putString("service.label",label.trim())
+        else {
+            val list=others()
+            val item=list.firstOrNull {it.optString("base")==base} ?: error("地址已移除")
+            item.put("label",label.trim())
+            edit.putString("services",org.json.JSONArray(list).toString())
+        }
+        check(edit.commit()){"无法保存服务名称"}
+    }
+    @Synchronized fun forget(base:String) {
+        val edit=preferences.edit()
+        if(base==active().optString("base")){
+            check(current().token.isBlank()){"请先退出当前服务"}
+            edit.remove("server").remove("credential").remove("expires").remove("service.label")
+        }
+        check(edit.putString("services",org.json.JSONArray(others().filterNot {it.optString("base")==base}).toString()).commit())
+        if(cachedBase==base){cachedEnvelope="";cachedToken=""}
+    }
+    private fun activate(record:org.json.JSONObject) {
+        val base=record.getString("base")
+        val rest=(listOf(active())+others()).filter {it.optString("base").isNotEmpty()&&it.optString("base")!=base}.distinctBy {it.optString("base")}
+        check(preferences.edit().putString("server",base).putString("expires",record.getString("expires"))
+            .putString("credential",record.getString("credential")).putString("service.label",record.optString("label"))
+            .putString("services",org.json.JSONArray(rest).toString()).commit()){"无法保存设备登录"}
         revision++
     }
-    @Synchronized fun disconnect() { check(preferences.edit().remove("credential").remove("expires").commit()) { "设备无法清理本机登录，请检查存储空间。" }; revision++ }
+    @Synchronized fun selectVerified(candidate:Connection) {
+        val record=others().firstOrNull {it.optString("base")==candidate.base} ?: error("服务已移除")
+        check(candidate.token.isNotEmpty() && candidate==readRecord(record)){"登录状态已变化，请重新验证"}
+        activate(record)
+    }
+    @Synchronized fun remember(base: String, token: String, expires: String,label:String="") {
+        require(token.matches(Regex("ps_[a-f0-9]{64}")) && Instant.parse(expires).isAfter(Instant.now())) { "设备凭据无效" }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, deviceKey.value); updateAAD(base.toByteArray()) }
+        val encrypted = cipher.doFinal(token.toByteArray())
+        activate(obj("base" to base,"label" to label.trim(),"expires" to expires,"credential" to Base64.encodeToString(cipher.iv+encrypted,Base64.NO_WRAP)))
+    }
+    @Synchronized fun disconnect() {
+        check(preferences.edit().remove("credential").remove("expires").commit()) { "设备无法清理本机登录，请检查存储空间。" }
+        cachedToken="";cachedEnvelope="";revision++
+    }
     fun enabled(name: String, default: Boolean = true) = preferences.getBoolean(name, default)
+    val skyTheme get()=preferences.getString("appearance.theme",null)=="sky"
+    val showScenery get()=skyTheme && enabled("appearance.scenery")
     fun fontSize() = preferences.getInt("fontSize", 16).coerceIn(14, 24)
 }

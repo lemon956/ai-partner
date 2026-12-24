@@ -58,7 +58,18 @@ fun MainActivity.showComposer() {
         val hint=row();hint.addView(caption("正在创作图片"),LinearLayout.LayoutParams(0,-2,1f));hint.addView(iconButton("close","退出图片生成",size=48) { imageMode=false;showComposer() });composerDock.addView(hint)
     }
     if(media.isRecording())composerDock.addView(caption("正在录音 · 再点麦克风结束并转写").apply { setTextColor(Palette.danger) })
-    val inputRow=row().apply { gravity=android.view.Gravity.BOTTOM;setPadding(dp(5),dp(5),dp(5),dp(5));background=rounded(Palette.surface,22);elevation=0f }
+    val inputRow=row().apply {
+        gravity=android.view.Gravity.BOTTOM
+        setPadding(dp(5),dp(5),dp(5),dp(5))
+        background=rounded(Palette.surface,22).apply {
+            if(!Palette.dark) setStroke(dp(1),Palette.line)
+        }
+        if(!Palette.dark) {
+            elevation=dp(2).toFloat()
+            outlineAmbientShadowColor=Palette.muted
+            outlineSpotShadowColor=Palette.muted
+        }
+    }
     inputRow.addView(iconButton(if(voiceInputMode)"keyboard" else "mic",if(voiceInputMode)"切换键盘输入" else "切换按住说话",tint=Palette.muted) {
         if(voiceInputMode){voiceInputMode=false;showComposer();composer?.requestFocus()}
         else if(store.current().token.isEmpty())confirm("连接你的个人空间","连接后即可发送语音消息，文字草稿会保留。") {navigate("connection")}
@@ -153,15 +164,17 @@ fun MainActivity.renderMessages() {
     val list=messageList ?: return
     val previous=scroll.scrollY
     list.removeAllViews();messageTexts.clear()
+    scroll.background=null
     if(messages.isEmpty()&&pendingVoice==null&&permissionRequests.isEmpty()&&!shareInbox.hasPending) {
         val welcome=column().apply {setPadding(dp(4),dp(if(resources.configuration.screenHeightDp<700)24 else 48),dp(4),dp(24))}
-        welcome.addView(icon("leaf",Palette.accent,40))
+        welcome.addView(icon("leaf",Palette.highlight,40))
         welcome.addView(label("今天，想聊些什么？",27,true).apply {setPadding(0,dp(24),0,dp(8))})
         welcome.addView(caption("一点近况，或一个没想清楚的念头。"))
         listOf("今天发生了一件小事", "有件事，想一起想想", "我想让你记住一个偏好").forEach { prompt ->
-            welcome.addView(button(prompt) {draft=prompt;composer?.setText(prompt);composer?.setSelection(prompt.length);composer?.requestFocus()}.apply {gravity=android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL;background=ripple(Palette.surface,14);setTextColor(Palette.ink)},LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(12)})
+            welcome.addView(button(prompt) {draft=prompt;composer?.setText(prompt);composer?.setSelection(prompt.length);composer?.requestFocus()}.apply {gravity=android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL;background=ripple(Palette.secondaryControl,14);setTextColor(Palette.ink)},LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(12)})
         }
         list.addView(welcome,LinearLayout.LayoutParams(-1,-2))
+        if(store.showScenery)scroll.background=Scenery(this,true)
         return
     }
     val actionsBySource=nativeActions.byTurn(toolEvents)
@@ -175,12 +188,13 @@ fun MainActivity.renderMessages() {
         val status=message.optString("status")
         val lane=row().apply {gravity=if(user)android.view.Gravity.END else android.view.Gravity.START}
         val bubble=column().apply {
-            if(user){background=rounded(Palette.soft,18);setPadding(dp(16),dp(10),dp(16),dp(10))}else setPadding(0,dp(4),0,0)
+            if(user){background=rounded(Palette.sentBubble,18);setPadding(dp(16),dp(10),dp(16),dp(10))}else setPadding(0,dp(4),0,0)
             setOnLongClickListener {showMessageActions(message);true}
         }
         if(!user&&(index==0||messages[index-1].optString("role")=="user")) {
             bubble.addView(caption(companionDisplayName()).apply {setPadding(0,0,0,dp(8));textSize=12f})
         }
+        val messageInk=if(user)Palette.sentInk else Palette.ink
         val audio=message.optJSONObject("audio")
         val hasImages=message.optJSONArray("images")?.length()?.let {it>0} ?: false
         val files=message.optJSONArray("attachments")?.objects().orEmpty()
@@ -189,8 +203,8 @@ fun MainActivity.renderMessages() {
             val seconds=kotlin.math.ceil(audio.optInt("duration_ms")/1000.0).toInt()
             bubble.addView(button(if(seconds>0)"${seconds}″" else "语音回复"){media.playMessage(id)}.apply {
                 contentDescription="语音消息，${if(seconds>0)"${seconds}秒，" else ""}点击播放，长按更多操作"
-                background=ripple(if(user)Palette.soft else Palette.surface,16);setTextColor(Palette.ink)
-                val voiceIcon=Glyph(if(media.isPlaying(id))"stop" else "volume",Palette.ink).apply {setBounds(0,0,dp(22),dp(22))};compoundDrawablePadding=dp(12)
+                background=ripple(if(user)Palette.sentBubble else Palette.secondaryControl,16);setTextColor(messageInk)
+                val voiceIcon=Glyph(if(media.isPlaying(id))"stop" else "volume",messageInk).apply {setBounds(0,0,dp(22),dp(22))};compoundDrawablePadding=dp(12)
                 setCompoundDrawables(if(user)null else voiceIcon,null,if(user)voiceIcon else null,null)
                 minimumWidth=dp((120+seconds.coerceAtMost(30)*3).coerceAtMost(220));setOnLongClickListener {showMessageActions(message);true}
                 accessibilityDelegate=object:android.view.View.AccessibilityDelegate(){override fun onInitializeAccessibilityNodeInfo(host:android.view.View,info:android.view.accessibility.AccessibilityNodeInfo){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK,"语音选项"))}}
@@ -199,6 +213,7 @@ fun MainActivity.renderMessages() {
         val content=if(!transcript||id in expandedTranscripts)message.optString("content")else ""
         val value=content.ifEmpty {if(status=="streaming"&&!hasImages&&audio==null&&files.isEmpty())"···" else ""}
         val text=label(value,store.fontSize()).apply {
+            setTextColor(messageInk)
             layoutParams=LinearLayout.LayoutParams(-2,-2);setTextIsSelectable(true)
             maxWidth=(messageWidth()*(if(user).76f else 1f)).toInt()
             setLineSpacing(dp(6).toFloat(),1f)
@@ -208,7 +223,7 @@ fun MainActivity.renderMessages() {
         if(value.isNotEmpty()||audio==null&&!hasImages&&files.isEmpty()){bubble.addView(text);messageTexts[id]=text}
         message.optJSONArray("images")?.objects()?.forEach {image ->bubble.addView(media.preview(image).apply {background=rounded(Palette.surface,16);clipToOutline=true;contentDescription="查看回复图片"},LinearLayout.LayoutParams((messageWidth()*(if(user).76f else .9f)).toInt(),-2).apply {topMargin=dp(8)})}
         files.forEach {file->bubble.addView(attachmentView(file),LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(8)});if(file.optString("kind")=="video_job")media.watchVideo(file.optString("id"))}
-        if(status=="interrupted"||status=="failed")bubble.addView(caption(if(status=="failed")"回复未完成" else "已停止回复").apply {if(status=="failed")setTextColor(Palette.danger)})
+        if(status=="interrupted"||status=="failed")bubble.addView(caption(if(status=="failed")"回复未完成" else "已停止回复").apply {if(user&&Palette.sky)setTextColor(Palette.sentInk) else if(status=="failed")setTextColor(Palette.danger)})
         val endOfTurn=messages.getOrNull(index+1)?.optString("role")!="assistant"
         if(!user && endOfTurn)nativeActions.renderTurn(bubble,source,actionsBySource[source].orEmpty(),source==latestUser)
         if(!user&&audio==null&&!hasImages&&status!="streaming"&&index==messages.lastIndex) {
@@ -221,7 +236,7 @@ fun MainActivity.renderMessages() {
     pendingVoice?.let {voice->
         val lane=row().apply {gravity=android.view.Gravity.END};val group=column()
         val seconds=kotlin.math.ceil(voice.optInt("duration_ms")/1000.0).toInt()
-        group.addView(button("${seconds}″"){media.playPendingVoice(voice)}.apply {contentDescription="语音消息，${seconds}秒，点击播放";background=ripple(Palette.soft,18);minimumWidth=dp((120+seconds.coerceAtMost(30)*3).coerceAtMost(220));val glyph=Glyph("volume",Palette.ink).apply {setBounds(0,0,dp(22),dp(22))};setCompoundDrawables(null,null,glyph,null);compoundDrawablePadding=dp(12)})
+        group.addView(button("${seconds}″"){media.playPendingVoice(voice)}.apply {contentDescription="语音消息，${seconds}秒，点击播放";background=ripple(Palette.sentBubble,18);setTextColor(Palette.sentInk);minimumWidth=dp((120+seconds.coerceAtMost(30)*3).coerceAtMost(220));val glyph=Glyph("volume",Palette.sentInk).apply {setBounds(0,0,dp(22),dp(22))};setCompoundDrawables(null,null,glyph,null);compoundDrawablePadding=dp(12)})
         if(!sending){group.addView(caption("发送未完成"));val actions=row();actions.addView(chip("重试发送",false){sendMessage("chat",true)});actions.addView(chip("丢弃",false){pendingVoice=null;showChatWithoutReload()});group.addView(actions)}
         lane.addView(group);list.addView(lane,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(16);bottomMargin=dp(12)})
     }

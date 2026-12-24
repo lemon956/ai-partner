@@ -143,7 +143,7 @@ export default function PurposeBindings({
                 {showSelector && (
                   <details open={!auto} key={String(auto)} className="routing-manual">
                     {auto ? (
-                      <summary>原手动设置 · {chosen?.name || '未指定'}</summary>
+                      <summary>原手动设置 · {chosen?.name || '未指定'}{chosen?.enabled===false?'（已暂停）':''}</summary>
                     ) : (
                       <summary>模型与调用方式</summary>
                     )}
@@ -205,7 +205,7 @@ export default function PurposeBindings({
                         </option>
                         {missing && (
                           <option value={binding.model_id} disabled>
-                            当前模型不可用，请替换
+                            {chosen?.enabled===false?chosen.name+'（已暂停）':'当前模型不可用，请替换'}
                           </option>
                         )}
                         {binding.router_id && !route && (
@@ -243,7 +243,8 @@ export default function PurposeBindings({
                         {catalog.routers?.find((r) => r.id === inherited.router_id)?.name}
                       </p>
                     )}
-                    {chosen && (
+                    {chosen?.enabled===false && <p className="hint">{global && (auto||mode==='prefer')?'调度时跳过此模型。':'在模型库中启用即可恢复此绑定。'}</p>}
+                    {chosen?.enabled && (
                       <InvocationSelect
                         label="调用方式"
                         value={selectedBindingChoice(role, chosen, binding)}

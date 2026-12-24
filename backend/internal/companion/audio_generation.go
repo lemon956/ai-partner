@@ -9,6 +9,7 @@ import (
 	"errors"
 	"mime"
 	"strings"
+	"unicode/utf8"
 )
 
 // Audio generation accepts a description, never a transcript for a TTS voice.
@@ -46,7 +47,10 @@ func (p *CompatibleProvider) GenerateAudio(ctx context.Context, v Profile, promp
 	}
 	ctx, cancel := operationContext(ctx, v)
 	defer cancel()
-	return adapter.GenerateAudio(ctx, p, v, prompt)
+	ctx, capture := captureMedia(ctx, v, map[string]float64{"input_characters": float64(utf8.RuneCountInString(prompt))})
+	audio, err := adapter.GenerateAudio(ctx, p, v, prompt)
+	capture.complete(audioMeasurement(audio.Data, false), err)
+	return audio, err
 }
 
 func generateAudioHTTP(ctx context.Context, p *CompatibleProvider, v Profile, prompt string) (ReplyAudio, error) {

@@ -37,9 +37,9 @@ fun MainActivity.renderMemoryItems(parent:LinearLayout,items:List<JSONObject>,qu
     }
     val core=items.filter {it.optBoolean("pinned")};val recent=items.filterNot {it.optBoolean("pinned")}
     fun item(memory:JSONObject,pinned:Boolean) {
-        val block=column().apply {setPadding(dp(if(pinned)16 else 4),dp(16),dp(if(pinned)16 else 4),dp(16));background=ripple(if(pinned)Palette.soft else android.graphics.Color.TRANSPARENT,16);isClickable=true;isFocusable=true;contentDescription=memory.optString("content");setOnClickListener {showMemoryDetail(memory)}}
+        val block=column().apply {setPadding(dp(if(pinned)16 else 4),dp(16),dp(if(pinned)16 else 4),dp(16));background=ripple(if(pinned)Palette.pinnedSurface else android.graphics.Color.TRANSPARENT,16);isClickable=true;isFocusable=true;contentDescription=memory.optString("content");setOnClickListener {showMemoryDetail(memory)}}
         val heading=row();heading.addView(caption(memoryKind(memory.optString("kind"))+" · "+accessLabel(memory)).apply {textSize=12f},LinearLayout.LayoutParams(0,-2,1f))
-        if(pinned)heading.addView(icon("star",Palette.accent,18))
+        if(pinned)heading.addView(icon("star",Palette.highlight,18))
         block.addView(heading)
         block.addView(label(memory.optString("content"),17,pinned).apply {maxLines=4;ellipsize=TextUtils.TruncateAt.END;setPadding(0,dp(8),0,dp(8))})
         val date=displayDate(memory.optString("updated_at")).take(10)

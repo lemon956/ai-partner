@@ -29,9 +29,7 @@ class MainActivity : Activity() {
     lateinit var scroll: ScrollView
     lateinit var root: LinearLayout
     lateinit var topBar:LinearLayout
-    lateinit var bottomNavigation:LinearLayout
     lateinit var composerDock:LinearLayout
-    var keyboardVisible=false
     var chatScrollY=0
     var followChat=true
     var latestButton:Button?=null
@@ -43,6 +41,7 @@ class MainActivity : Activity() {
     var sendingVoice=false
     var preserveDraftForTurn=false
     val expandedTranscripts=mutableSetOf<String>()
+    var serviceEditorBase=""
     var page = "connection"
     var pageVersion = 0
     var selected = ""
@@ -58,6 +57,7 @@ class MainActivity : Activity() {
     val toolEvents = mutableListOf<JSONObject>()
     val messageTexts = mutableMapOf<String,TextView>()
     var settings = JSONObject()
+    var userAvatar=""
     var capabilities = JSONObject()
     var stream: Call? = null
     var sending = false
@@ -94,9 +94,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        Palette.configure(resources.configuration)
         wideLayout=resources.configuration.screenWidthDp>=600
         store = SessionStore(this)
+        Palette.configure(resources.configuration,store.skyTheme)
         media = NativeMedia(this)
         nativeActions=NativeDeviceActions(this)
         shareInbox=ShareInbox(this)
@@ -118,24 +118,29 @@ class MainActivity : Activity() {
         shareInbox.launchHandled=state?.getBoolean("share_handled")?:false
         if(ShareInbox.accepts(intent)&&!shareInbox.launchHandled)main.post {handleIncomingShare(intent)}
     }
+    fun applyAppearance() {
+        val position=scroll.scrollY
+        Palette.configure(resources.configuration,store.skyTheme)
+        buildScaffold()
+        navigate("app_settings")
+        scroll.post { if(page=="app_settings")scroll.scrollTo(0,position) }
+    }
     private fun buildScaffold() {
-        root = LinearLayout(this).apply { orientation = if(wideLayout)LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; setBackgroundColor(Palette.canvas) }
-        val mainPane=if(wideLayout)column().also {root.addView(it,LinearLayout.LayoutParams(0,-1,1f))}else root
+        root = column().apply { setBackgroundColor(Palette.canvas) }
+        if(store.showScenery)root.background=Scenery(this,false)
         root.setOnApplyWindowInsetsListener { view,insets ->
             val bars=insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.ime())
-            view.setPadding(bars.left,bars.top,bars.right,bars.bottom);applyKeyboardVisibility(insets.isVisible(android.view.WindowInsets.Type.ime()));insets
+            view.setPadding(bars.left,bars.top,bars.right,bars.bottom);insets
         }
         setContentView(root)
         topBar=row().apply { minimumHeight=dp(64);setPadding(dp(12),dp(6),dp(12),dp(6));contentDescription="页面工具栏" }
-        mainPane.addView(topBar,LinearLayout.LayoutParams(-1,-2))
+        root.addView(topBar,LinearLayout.LayoutParams(-1,-2))
         scroll = ScrollView(this).apply { isFillViewport = true;isVerticalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_IF_CONTENT_SCROLLS }
         body = column().apply { setPadding(dp(pageInset()),dp(8),dp(pageInset()),dp(20)) }
         scroll.addView(body)
-        mainPane.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
         composerDock=column().apply { setPadding(dp(if(wideLayout)pageInset() else 16),dp(8),dp(if(wideLayout)pageInset() else 16),dp(10));contentDescription="聊天输入区" }
-        mainPane.addView(composerDock,LinearLayout.LayoutParams(-1,-2))
-        bottomNavigation=LinearLayout(this).apply { orientation=if(wideLayout)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;gravity=if(wideLayout)Gravity.TOP else Gravity.CENTER;setPadding(dp(8),dp(if(wideLayout)24 else 8),dp(8),dp(8));setBackgroundColor(Palette.surface);contentDescription="主导航" }
-        if(wideLayout)root.addView(bottomNavigation,0,LinearLayout.LayoutParams(dp(88),-1)) else root.addView(bottomNavigation,LinearLayout.LayoutParams(-1,dp(80)))
+        root.addView(composerDock,LinearLayout.LayoutParams(-1,-2))
         val appearances=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         window.insetsController?.setSystemBarsAppearance(if(Palette.dark)0 else appearances,appearances)
         scroll.setOnScrollChangeListener { _,_,y,_,_ ->
@@ -147,7 +152,7 @@ class MainActivity : Activity() {
         val position=scroll.scrollY
         draft=composer?.text?.toString() ?: draft
         composer=null;latestButton=null
-        Palette.configure(config);wideLayout=config.screenWidthDp>=600
+        Palette.configure(config,store.skyTheme);wideLayout=config.screenWidthDp>=600
         buildScaffold();navigate(page)
         if(page=="chat"&&!followChat)scroll.post {scroll.scrollTo(0,position)}
     }
@@ -181,20 +186,21 @@ class MainActivity : Activity() {
         if(destination!="call_settings")voiceprintCalibrationCancel?.invoke()
         val previous=page
         if(page=="privacy"&&destination!="privacy")privacyRows.clear()
-        if(destination=="privacy"&&page!="privacy"&&foreground)privacyReturnDestination=if(page in listOf("chat","agenda","calendar_settings","calendar_devices","app_settings","preferences"))page else "preferences"
+        if(destination=="privacy"&&page!="privacy"&&foreground)privacyReturnDestination=if(page in listOf("chat","agenda","calendar_settings","calendar_devices","app_settings","preferences","profile"))page else "preferences"
         historyDialog?.dismiss()
         if(page=="chat") { NativeDraftStore.save(this);draft=composer?.text?.toString() ?: draft;chatScrollY=scroll.scrollY }
         if(destination!="chat") { stopCall(); media.cancelRecording() }
+        scroll.background=null
         page=destination; pageVersion++; composer=null; messageList=null; body.removeAllViews();body.gravity=Gravity.TOP;body.setPadding(dp(pageInset()),dp(8),dp(pageInset()),dp(20))
         composerDock.removeAllViews();composerDock.visibility=if(page=="chat")View.VISIBLE else View.GONE
         if(destination!="chat")getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken,0)
         updateChrome()
-        when(destination) { "chat"->{ showChat();if(!store.enabled("autoScroll"))scroll.post { scroll.scrollTo(0,chatScrollY) } }; "memory"->showMemories(); "agenda"->showAgenda(agendaTab); "usage"->showUsage(); "preferences"->showPreferences();"app_settings"->showAppSettings(); "share_target"->shareInbox.showTargets();"call_settings"->showCallSettings();"privacy"->showPrivacySettings();"calendar_settings"->showCalendarSettings();"calendar_devices"->showOtherCalendarDevices();else->showConnection() }
-        if(foreground&&previous!=destination)AppMotion.page(scroll,forward=!(previous=="calendar_devices"&&destination=="calendar_settings"||previous in listOf("privacy","calendar_settings","app_settings","connection","usage")&&destination !in listOf("privacy","calendar_devices")),secondary=previous in secondaryPages||destination in secondaryPages)
+        when(destination) { "chat"->{ showChat();if(!store.enabled("autoScroll"))scroll.post { scroll.scrollTo(0,chatScrollY) } }; "memory"->showMemories(); "agenda"->showAgenda(agendaTab); "usage"->showUsage(); "preferences"->showPreferences();"profile"->showProfile();"app_settings"->showAppSettings(); "share_target"->shareInbox.showTargets();"call_settings"->showCallSettings();"privacy"->showPrivacySettings();"calendar_settings"->showCalendarSettings();"calendar_devices"->showOtherCalendarDevices();"service_editor"->showConnectionForm(serviceEditorBase);else->showConnection() }
+        if(foreground&&previous!=destination)AppMotion.page(scroll,forward=!(destination=="chat"||destination=="preferences"&&previous!="chat"||previous=="calendar_devices"&&destination=="calendar_settings"||previous in listOf("privacy","calendar_settings","app_settings","connection","usage")&&destination !in listOf("privacy","calendar_devices")),secondary=previous in secondaryPages||destination in secondaryPages)
     }
-    private val secondaryPages=setOf("connection","usage","privacy","app_settings","calendar_settings","calendar_devices","share_target","call_settings")
+    private val secondaryPages=setOf("service_editor","profile","preferences","memory","agenda","connection","usage","privacy","app_settings","calendar_settings","calendar_devices","share_target","call_settings")
     fun handleBackNavigation(){
-        when {page=="share_target"->navigate("chat");page=="call_settings"->navigate("preferences");page=="calendar_devices"->navigate("calendar_settings");page=="calendar_settings"->navigate("app_settings");page=="app_settings"->navigate("preferences");page=="privacy"->navigate(privacyReturnDestination);page=="connection"||page=="usage"->navigate("preferences");page=="agenda"&&agendaTab=="life"->showAgenda("calendar");page!="chat"->navigate("chat");else->finish()}
+        when {page=="share_target"->navigate("chat");page=="call_settings"->navigate("preferences");page=="calendar_devices"->navigate("calendar_settings");page=="calendar_settings"->navigate("app_settings");page=="app_settings"->navigate("preferences");page=="privacy"->navigate(privacyReturnDestination);page=="service_editor"->navigate("connection");page=="connection"||page=="usage"->navigate("profile");page=="agenda"&&agendaTab=="life"->showAgenda("calendar");page=="memory"||page=="agenda"->navigate("preferences");page!="chat"->navigate("chat");else->finish()}
     }
     fun <T> task(work:(Connection)->T, completed:(()->Unit)?=null, success:(T)->Unit = {}) {
         val c=store.current(); val version=pageVersion
@@ -216,8 +222,8 @@ class MainActivity : Activity() {
     fun confirm(title:String, text:String, action:()->Unit) { AlertDialog.Builder(this).setTitle(title).setMessage(text).setNegativeButton("取消",null).setPositiveButton("确定") { _,_->action() }.show() }
     fun alert(title:String,text:String) { if(!isDestroyed) AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("知道了",null).show() }
     fun toast(text:String) = Toast.makeText(this,text,Toast.LENGTH_SHORT).show()
-    fun pageInset():Int = if(wideLayout)maxOf(UiSpace.section,(resources.configuration.screenWidthDp-88-760)/2) else UiSpace.page
-    fun messageWidth():Int = dp((resources.configuration.screenWidthDp-(if(wideLayout)88 else 0)-2*pageInset()).coerceAtLeast(200))
+    fun pageInset():Int = if(wideLayout)maxOf(UiSpace.section,(resources.configuration.screenWidthDp-760)/2) else UiSpace.page
+    fun messageWidth():Int = dp((resources.configuration.screenWidthDp-2*pageInset()).coerceAtLeast(200))
     fun dp(value:Int) = (value*resources.displayMetrics.density).toInt()
     fun column() = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
     fun row() = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
@@ -231,37 +237,41 @@ class MainActivity : Activity() {
     fun choose(title:String,items:List<String>,selected:(Int)->Unit) { AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _,i->selected(i) }.setNegativeButton("取消",null).show() }
     fun needConnection():Boolean { if(store.current().token.isNotEmpty())return false;emptyState("连接你的个人空间","连接后，记忆与日程会在这里与你相伴。",actionTitle="连接服务") { navigate("connection") };return true }
 
-    fun applyKeyboardVisibility(visible:Boolean) { keyboardVisible=visible;if(::bottomNavigation.isInitialized)bottomNavigation.visibility=if(page=="chat"&&visible)View.GONE else View.VISIBLE }
     fun setToolbar(title:String,actions:List<Pair<String,Pair<String,()->Unit>>> = emptyList()) {
         topBar.removeAllViews()
-        if(page in secondaryPages||page=="agenda"&&agendaTab=="life")topBar.addView(iconButton("back",when(page){"calendar_settings"->"返回应用设置";"calendar_devices"->"返回日历管理";"privacy"->when(privacyReturnDestination){"chat"->"返回聊天";"calendar_settings"->"返回日历管理";"calendar_devices"->"返回已授权设备";"agenda"->"返回日程";"app_settings"->"返回应用设置";else->"返回我的"};"agenda"->"返回日程";"share_target"->"返回聊天";"call_settings"->"返回我的";else->"返回我的"}){handleBackNavigation()})
-        topBar.addView(label(title,if(page=="chat")19 else 23,true).apply { setPadding(dp(8),0,0,0) },LinearLayout.LayoutParams(0,-2,1f))
+        if(page in secondaryPages) {
+            val target=when(page) {
+                "calendar_settings" -> "应用设置"
+                "calendar_devices" -> "日历管理"
+                "privacy" -> when(privacyReturnDestination) {
+                    "chat" -> "聊天"
+                    "calendar_settings" -> "日历管理"
+                    "calendar_devices" -> "已授权设备"
+                    "agenda" -> "日程"
+                    "profile" -> "个人主页"
+                    "app_settings" -> "应用设置"
+                    else -> "更多"
+                }
+                "agenda" -> if(agendaTab=="life") "日程" else "更多"
+                "service_editor" -> "个人服务"
+                "connection","usage" -> "个人主页"
+                "profile","preferences","share_target" -> "聊天"
+                else -> "更多"
+            }
+            topBar.addView(iconButton("back","返回$target"){handleBackNavigation()})
+        }
+        topBar.addView(label(title,if(page=="chat")19 else 23,true).apply { setPadding(dp(8),0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f))
         actions.forEach { (glyph,value) -> topBar.addView(iconButton(glyph,value.first,action=value.second),LinearLayout.LayoutParams(dp(48),dp(48)).apply {leftMargin=dp(8)}) }
     }
     fun updateChrome() {
         topBar.removeAllViews()
         if(page=="chat") {
-            topBar.addView(iconButton("menu","打开机器人与通话记录") { showHistoryDrawer() })
+            topBar.addView(iconButton("menu","打开侧边栏") { showHistoryDrawer() })
             val identity=column();identity.addView(label(companionDisplayName(),22,true).apply {maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END});if(sending)identity.addView(caption("对方正在输入中…").apply {contentDescription="对方正在输入中";textSize=12f;setPadding(0,0,0,0)});topBar.addView(identity,LinearLayout.LayoutParams(0,-2,1f).apply {leftMargin=dp(8);rightMargin=dp(8)})
-            topBar.addView(iconButton("phone","实时语音通话",Palette.soft,Palette.accentText) { startVoiceCall() }.apply { isEnabled=!sending&&!callConnecting;alpha=if(sending||callConnecting).4f else 1f })
-        } else setToolbar(when(page){"memory"->"我们的记忆";"agenda"->"日程";"preferences"->"我的";"connection"->"连接服务";"privacy"->"隐私设置";"app_settings"->"应用设置";"calendar_settings"->"日历管理";"calendar_devices"->"其他已授权设备";"share_target"->"发送给机器人";"call_settings"->"通话设置";else->"用量与费用"})
-        val entries=listOf(Triple("chat","chat","陪伴"),Triple("memory","memory","记忆"),Triple("agenda","calendar","日程"),Triple("preferences","person","我的"))
-        if(bottomNavigation.childCount==0)entries.forEach {(id,glyph,title)->
-            val item=column().apply {gravity=Gravity.CENTER;contentDescription=title;isClickable=true;isFocusable=true;background=ripple();setOnClickListener {if(page==id&&(id!="agenda"||agendaTab=="calendar"))return@setOnClickListener;performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);if(id=="agenda")agendaTab="calendar";navigate(id)};accessibilityDelegate=object:View.AccessibilityDelegate(){override fun onInitializeAccessibilityNodeInfo(host:View,info:android.view.accessibility.AccessibilityNodeInfo){super.onInitializeAccessibilityNodeInfo(host,info);info.className="android.widget.Button";info.isSelected=host.isSelected}}}
-            val indicator=FrameLayout(this);indicator.addView(icon(glyph,Palette.muted,24),FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER))
-            item.addView(indicator,LinearLayout.LayoutParams(dp(56),dp(32)))
-            item.addView(caption(title).apply {gravity=Gravity.CENTER;textSize=12f;setPadding(0,dp(4),0,0)})
-            bottomNavigation.addView(item,if(wideLayout)LinearLayout.LayoutParams(-1,dp(76)).apply {bottomMargin=dp(8)}else LinearLayout.LayoutParams(0,-1,1f))
-        }
-        entries.forEachIndexed {index,(id,glyph,_)->
-            val item=bottomNavigation.getChildAt(index) as LinearLayout
-            val active=page==id||id=="preferences"&&page in listOf("connection","usage","privacy","app_settings","calendar_settings","calendar_devices")
-            val changed=item.isSelected!=active;item.isSelected=active
-            val indicator=item.getChildAt(0) as FrameLayout;indicator.background=ripple(if(active)Palette.soft else Color.TRANSPARENT,16)
-            (indicator.getChildAt(0) as ImageView).setImageDrawable(Glyph(glyph,if(active)Palette.accentText else Palette.muted))
-            (item.getChildAt(1) as TextView).apply {setTextColor(if(active)Palette.accentText else Palette.muted);typeface=Typeface.create(if(active)"sans-serif-medium" else "sans-serif",Typeface.NORMAL)}
-            if(changed)AppMotion.indicator(indicator,active,true)
-        }
-        applyKeyboardVisibility(keyboardVisible)
+            topBar.addView(iconButton("phone","实时语音通话",
+                if(Palette.dark||Palette.sky) Palette.soft else Color.TRANSPARENT,
+                if(Palette.dark||Palette.sky) Palette.accentText else Palette.accent
+            ) { startVoiceCall() }.apply { isEnabled=!sending&&!callConnecting;alpha=if(sending||callConnecting).4f else 1f })
+        } else setToolbar(when(page){"memory"->"我们的记忆";"agenda"->"日程";"preferences"->"更多";"profile"->"个人主页";"connection"->"连接服务";"privacy"->"隐私设置";"app_settings"->"应用设置";"calendar_settings"->"日历管理";"calendar_devices"->"其他已授权设备";"share_target"->"发送给机器人";"call_settings"->"通话设置";else->"用量与费用"})
     }
 }

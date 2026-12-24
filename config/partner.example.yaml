@@ -45,11 +45,16 @@ settings:
       paths: {}
       base_url: ""
       api_key_env: PARTNER_MODEL_API_KEY
+      # Optional. Match the provider to its official HTTPS endpoint.
+      # billing: {provider: deepseek, quota: true}  # Reuses the inference key.
+      # billing: {provider: ark, quota: true, access_ref: PARTNER_BILLING_ARK_AK, key_ref: PARTNER_BILLING_ARK_SK}
       enabled: true
   profiles:
     - id: default
       endpoint_id: primary-api
       name: 文字模型
+      # Use the underlying official model name for deployment aliases.
+      # billing_targets: {"*": {listing: doubao-seed-2-0-pro}}
       model: ""
       stream_usage: true # Disable only if a compatible gateway rejects stream_options.include_usage.
       capabilities: [chat]
@@ -187,9 +192,7 @@ settings:
     max_per_day: 1
     cooldown_hours: 24
   usage:
-    prices: [] # No configured price means unknown cost, never an assumed free quota.
-    # Example price: {model_id: default, currency: CNY, input_per_million: 1, output_per_million: 2, cached_per_million: 0.2, unit_price: 0}
-    # Optional non-token unit: characters / audio_seconds / images / requests, with unit_price.
+    # Official price sources are configured per endpoint, never as manual prices.
     limits: []
     # Example: {id: monthly-total, period: month, scope: all, target: "", tokens: 1000000, cost: 0, currency: CNY}
     # scope: all / model / provider. provider target is the configured endpoint ID.

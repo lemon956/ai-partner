@@ -12,6 +12,7 @@ import (
 )
 
 type Profile struct {
+	BillingTargets      map[string]BillingTarget `json:"billing_targets,omitempty"`
 	route               *routePlan
 	Kind                string                    `json:"kind,omitempty"`
 	Operations          map[string]ModelOperation `json:"operations,omitempty"`
@@ -181,6 +182,10 @@ func (s *Settings) Validate() error {
 	if err := s.validateRouters(ids); err != nil {
 		return err
 	}
+	return s.bindingValidationView().validateRoleBindings()
+}
+
+func (s Settings) validateRoleBindings() error {
 	if err := s.validateGlobalRouting(); err != nil {
 		return err
 	}

@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, LoaderCircle, Plus, RefreshCw, Save, Trash2, Pencil, Search, Undo2 } from 'lucide-react';
-import { api, type Capability, type ModelCatalog, type ModelEndpoint, type ModelProfile, type ModelRole, type ServiceAdapter, type ServiceOptions } from './api';
+import { ChevronDown, Plus, RefreshCw, Trash2, Pencil, Search } from 'lucide-react';
+import { api, type ModelCatalog, type ModelEndpoint, type ModelProfile, type ModelRole, type ServiceAdapter, type ServiceOptions } from './api';
 import ModelDiagnostics from './ModelDiagnostics';
 import ConnectionParameters from './ConnectionParameters';
+import {BillingConnection,ModelBilling} from './Pricing';
 import DynamicAuthFields from './DynamicAuthFields';
 import {modelCredentialReferences,modelAuthNames,selectModelAuth} from '../../shared/model-auth.ts';
 import ProtocolCompatibilityPanel from './ProtocolCompatibilityPanel';
@@ -10,22 +11,34 @@ import ModelOperationsEditor from './ModelOperationsEditor';
 import GlobalRoutingPanel from './GlobalRoutingPanel';
 import {purposeGroup} from './global-routing';
 import PurposeBindings from './PurposeBindings';
-import {catalogBindingsIssue,modelInvocationUsers} from '../../shared/model-invocations.ts';
+import {catalogBindingsIssue,effectiveBinding,modelInvocationUsers} from '../../shared/model-invocations.ts';
 import {blankOperation,operationModelName,operationsIssue,usesConnection,compatibleProtocols} from './model-operations';
+import SaveControl from './SaveControl';
 import CatalogDialog from './CatalogDialog';
 import ArkModelsDialog from './ArkModelsDialog';
 import {capabilityNames,modelRoleOrder,modelRoleDefinitions,modelConfigPageNames,invocationDefinitions} from '../../shared/model-framework.ts';
-import { catalogPageSecretReferences,discardCatalogPage, endpointDependents, mergeCatalog, projectCatalog, rebaseCatalog, speechConfigurationIssue,synchronizeCatalogEditor } from './catalog-draft';
+import { catalogPageSecretReferences, endpointDependents, mergeCatalog, projectCatalog, rebaseCatalog, speechConfigurationIssue,synchronizeCatalogEditor } from './catalog-draft';
 
-const roles:[ModelRole,string,Capability][]=modelRoleOrder.map(role=>[role,modelRoleDefinitions[role].name,modelRoleDefinitions[role].capability]);
+function modelSwitchHint(catalog:ModelCatalog,model:ModelProfile){
+  const global=catalog.global_routing?.enabled;
+  const fixed=modelRoleOrder.filter(role=>{
+    const binding=catalog.bindings[role];
+    if(global&&role!=='embedding'&&(!binding?.mode||binding.mode==='prefer'))return false;
+    return effectiveBinding(catalog,role).model_id===model.id;
+  }).map(role=>modelRoleDefinitions[role].name);
+  if(model.enabled)return '暂停后保留配置和用途绑定，保存后生效。';
+  if(fixed.length)return '暂停期间将无法使用'+fixed.join('、')+'。';
+  return global?'路由将跳过此模型，原有设置保留。':'暂停期间不再发起新调用，原有设置保留。';
+}
 const suffix = () => crypto.randomUUID().slice(0, 8);
 const pathNames: Record<string, string> = { models:'模型目录', chat: '文字与图片理解', image: '图片生成', image_edit: '图片编辑', stt: '录音转文字', tts: '文字转语音', embedding: '向量嵌入', rerank: '重排',stt_stream:'实时语音转文字',tts_stream:'实时语音合成' };
 const roleDescriptions=Object.fromEntries(modelRoleOrder.map(role=>[role,modelRoleDefinitions[role].description])) as Record<ModelRole,string>;
 
-export default function ModelCatalogPanel({ navigate, secretField, beforeSave, saved, fileRevision, blocked, page, secretsDirty, discardSecrets, dirtyChanged, keyReferences = [],pendingSecrets=[],secretDraft={},restoreSecretDraft }: {
+export default function ModelCatalogPanel({ active=true, navigate, secretField, beforeSave, saved, fileRevision, blocked, page, secretsDirty, discardSecrets, dirtyChanged, keyReferences = [],billingReferences=[],pendingSecrets=[],secretDraft={},restoreSecretDraft }: {
 	 pendingSecrets?:string[]; secretDraft?:Record<string,string|null>; restoreSecretDraft:(value:Record<string,string|null>)=>void;
+  active?:boolean;
   navigate:(page:'models'|'bindings')=>void;
-  keyReferences?: string[];
+  keyReferences?: string[]; billingReferences?:string[];
   dirtyChanged?:(dirty:boolean)=>void;
   page: 'apis' | 'models' | 'routers' | 'bindings' | 'protocols'; secretsDirty: boolean; discardSecrets:(names?:string[])=>void;
   secretField: (name: string, label: string) => ReactNode;
@@ -34,8 +47,6 @@ export default function ModelCatalogPanel({ navigate, secretField, beforeSave, s
   const [base, setBase] = useState<ModelCatalog | null>(null);
   const [catalogDraft, setCatalogDraft] = useState<ModelCatalog | null>(null);
   const [editingDraft,setEditingDraft] = useState<ModelCatalog|null>(null);
-  const [editorStart,setEditorStart] = useState<ModelCatalog|null>(null);
-  const [editorVersion,setEditorVersion] = useState(0);
   const [secretCheckpoint,setSecretCheckpoint] = useState<Record<string,string|null>|null>(null);
   const draft=editingDraft??catalogDraft;
   const setDraft=(value:ModelCatalog|null)=>editingDraft?setEditingDraft(value):setCatalogDraft(value);
@@ -87,8 +98,8 @@ export default function ModelCatalogPanel({ navigate, secretField, beforeSave, s
   const updateModel = (id: string, patch: Partial<ModelProfile>) => setDraft({ ...draft, models: draft.models.map(m => m.id === id ? { ...m, ...patch } : m) });
   const activeAPI=draft.endpoints.find(e=>e.id===apiID)??draft.endpoints[0];
   const activeModel=draft.models.find(m=>m.id===modelID)??draft.models[0];
-  const beginEditor=(kind:'apis'|'models'|'protocols',value:ModelCatalog)=>{setEditingDraft(structuredClone(value));setEditorStart(structuredClone(value));setSecretCheckpoint({...secretDraft});setEditor(kind);setError('');setNotice('');};
-  const finishEditor=()=>{setEditor(null);setEditingDraft(null);setEditorStart(null);setSecretCheckpoint(null);setOperationError('');setCompatibilityError('');setConnectionPending(false);};
+  const beginEditor=(kind:'apis'|'models'|'protocols',value:ModelCatalog)=>{setEditingDraft(structuredClone(value));setSecretCheckpoint({...secretDraft});setEditor(kind);setError('');setNotice('');};
+  const finishEditor=()=>{setEditor(null);setEditingDraft(null);setSecretCheckpoint(null);setOperationError('');setCompatibilityError('');setConnectionPending(false);};
   const cancelEditor=()=>{if(secretCheckpoint)restoreSecretDraft(secretCheckpoint);finishEditor();setError('');setNotice('');};
   const editAPI=(id:string,value=draft)=>{setAPIID(id);beginEditor('apis',value);};
   const editModel=(id:string,value=draft)=>{setModelID(id);beginEditor('models',value);};
@@ -145,14 +156,15 @@ export default function ModelCatalogPanel({ navigate, secretField, beforeSave, s
     try { adopt(await api<ModelCatalog>('/admin/catalog/import', 'POST', { revision: draft.revision, file_revision: fileRevision })); saved(); setNotice('已校验并导入文件中的 API、普通模型、路由模型与功能绑定。'); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
-  const undo=()=>{if(editingDraft&&editorStart){setEditingDraft(structuredClone(editorStart));if(secretCheckpoint)restoreSecretDraft(secretCheckpoint);setEditorVersion(v=>v+1);setOperationError('');setCompatibilityError('');setConnectionPending(false);}else{if(base)setDraft(discardCatalogPage(base,draft,page));if(['apis','protocols'].includes(page))discardSecrets(pageSecretRefs);}setError('');setNotice('已撤销当前修改。');};
-  const saveBar=<div className="catalog-save-area"><div className="save-status"><strong>{pageDirty?'有未保存的修改':pageName+'已同步'}</strong><p>{saveReason|| (page==='apis'?'保存服务及其新增预设模型，其他模型修改保留在草稿。':'只保存当前分类，其他分类的草稿保留。')}</p></div><div className="catalog-save-actions"><button type="button" className="button secondary" disabled={busy||!pageDirty} onClick={undo}><Undo2 size={16}/><span>撤销修改</span></button><button type="button" className="button primary" disabled={!!saveReason} title={saveReason||undefined} onClick={()=>void save()}>{busy?<LoaderCircle size={16} className="spin"/>:<Save size={16}/>}<span>保存{pageName}</span></button></div></div>;
-  const feedback=<>{error && <p className="form-error" role="alert">{error}</p>}{newer&&<div className="admin-conflict"><p>模型库发生了并行修改，草稿已保留。同步后请检查再保存。</p><button type="button" className="button secondary" onClick={()=>{if(editingDraft&&catalogDraft&&editorStart){const synced=synchronizeCatalogEditor(base!,catalogDraft,editingDraft,editorStart,newer);setCatalogDraft(synced.outside);setEditingDraft(synced.edited);setEditorStart(synced.checkpoint);}else setDraft(mergeCatalog(base!,draft,newer).value);setBase(newer);setNewer(null);setError('');setNotice('已保留草稿并同步，请检查后保存。');}}>保留草稿并同步模型库</button></div>}{notice && <p className="catalog-notice" role="status">{notice}</p>}</>;
+  const saveBar=<SaveControl name={pageName} dirty={pageDirty} busy={busy} reason={saveReason}
+    error={error} inDialog={!!editor} save={()=>void save()}
+    hint={page==='apis'?'保存服务及其新增预设模型，其他模型修改保留在草稿。':'只保存当前分类，其他分类的草稿保留。'}/>;
+  const feedback=<>{error && <p className="form-error" role="alert">{error}</p>}{newer&&<div className="admin-conflict"><p>模型库发生了并行修改，草稿已保留。同步后请检查再保存。</p><button type="button" className="button secondary" onClick={()=>{if(editingDraft&&catalogDraft){const synced=synchronizeCatalogEditor(base!,catalogDraft,editingDraft,newer);setCatalogDraft(synced.outside);setEditingDraft(synced.edited);}else setDraft(mergeCatalog(base!,draft,newer).value);setBase(newer);setNewer(null);setError('');setNotice('已保留草稿并同步，请检查后保存。');}}>保留草稿并同步模型库</button></div>}{notice && <p className="catalog-notice" role="status">{notice}</p>}</>;
   return <div className="catalog-panel">
 	{showArk&&base&&<ArkModelsDialog catalog={base} pendingSecrets={pendingSecrets} capacity={64-draft.models.length} blocked={blocked||busy} close={()=>setShowArk(false)} imported={(value,count)=>{const remaining=rebaseCatalog(base,draft,value);setBase(remaining.base);setDraft(remaining.draft);setNewer(remaining.conflicts.length?value:null);saved();setNotice(`已添加 ${count} 个模型，其他草稿与用途分配已保留。`);}}/>}
     {!editor&&feedback}
     {issue&&!editor&&<div className="catalog-warning" role="alert"><strong>{issue.model.name}：连接配置不匹配</strong><p>{issue.message}</p>{page==='apis'&&<button type="button" className="button secondary" onClick={()=>editAPI(issue.model.endpoint_id)}>修复此服务连接</button>}</div>}
-    {page==='protocols'&&<ProtocolCompatibilityPanel secretField={secretField} profiles={draft.protocol_compatibilities||[]} listedProfiles={listed.protocol_compatibilities||[]} editing={editor==='protocols'} editingKey={editorVersion} dirty={editorDirty} begin={profiles=>beginEditor('protocols',{...draft,protocol_compatibilities:profiles})} close={cancelEditor} drivers={drivers} changed={profiles=>setDraft({...draft,protocol_compatibilities:profiles})} invalid={setCompatibilityError} footer={saveBar} busy={busy} feedback={feedback}/>}
+    {page==='protocols'&&<ProtocolCompatibilityPanel secretField={secretField} profiles={draft.protocol_compatibilities||[]} listedProfiles={listed.protocol_compatibilities||[]} editing={editor==='protocols'} dirty={editorDirty} begin={profiles=>beginEditor('protocols',{...draft,protocol_compatibilities:profiles})} close={cancelEditor} drivers={drivers} changed={profiles=>setDraft({...draft,protocol_compatibilities:profiles})} invalid={setCompatibilityError} footer={saveBar} busy={busy} feedback={feedback}/>}
     {page==='routers'&&base&&<GlobalRoutingPanel base={base} value={draft.global_routing} busy={busy||blocked}
       change={global_routing=>setDraft({...draft,global_routing})}
       openModels={()=>navigate('models')}
@@ -178,7 +190,8 @@ export default function ModelCatalogPanel({ navigate, secretField, beforeSave, s
         {e.auth&&e.auth.type!=='none'&&e.auth.type!=='aws_sigv4'&&<label>密钥前缀<input value={e.auth.prefix||''} placeholder={e.auth.type==='bearer'?'Bearer（默认）':'可留空，例如 Token '} onChange={event=>updateAPI(e.id,{auth:{...e.auth!,prefix:event.target.value}})}/></label>}
         <label>密钥引用名称<input list="catalog-key-references" value={e.auth?.secret_ref||e.api_key_env} placeholder="选择已有引用，或填写新的引用名称" onChange={event=>updateAPI(e.id,{api_key_env:event.target.value,auth:{...(e.auth||{type:'bearer'}),secret_ref:event.target.value}})}/><span className="hint">地址和鉴权由连接维护；协议与调用方式在每个模型操作中选择。豆包语音需使用语音专用 Key。</span></label><datalist id="catalog-key-references">{[...new Set([...keyReferences,...draft.endpoints.flatMap(modelCredentialReferences)].filter(Boolean))].map(name=><option key={name} value={name}/>)}</datalist>
         {e.auth&&<DynamicAuthFields auth={e.auth} changed={auth=>updateAPI(e.id,{auth})} secretField={secretField}/>}
-        <ConnectionParameters key={editorVersion} headers={e.headers||{}} query={e.query||{}} pendingChanged={setConnectionPending} changed={patch=>updateAPI(e.id,patch)}/><details className="advanced-fields"><summary>兼容旧配置的信息</summary><p className="hint">旧默认协议：{e.adapter}。原有路径会在迁移中保留；新配置请在模型操作中维护协议和路径。</p></details>
+        <BillingConnection endpoint={e} endpoints={draft.endpoints} configured={ref=>secretDraft[ref]===undefined?billingReferences.includes(ref):!!secretDraft[ref]} secretField={secretField} change={billing=>updateAPI(e.id,{billing})}/>
+        <ConnectionParameters headers={e.headers||{}} query={e.query||{}} pendingChanged={setConnectionPending} changed={patch=>updateAPI(e.id,patch)}/><details className="advanced-fields"><summary>兼容旧配置的信息</summary><p className="hint">旧默认协议：{e.adapter}。原有路径会在迁移中保留；新配置请在模型操作中维护协议和路径。</p></details>
         <div className="catalog-row"><label className="catalog-check"><input type="checkbox" checked={e.enabled} onChange={event => updateAPI(e.id, { enabled: event.target.checked })} />启用此 API</label>
           <span className="hint">删除请在关闭编辑后使用列表中的删除按钮。</span>
         </div>
@@ -188,25 +201,30 @@ export default function ModelCatalogPanel({ navigate, secretField, beforeSave, s
     {page === 'models' && <>
 	<div className="catalog-actions"><button type="button" className="button secondary" disabled={busy||blocked} onClick={()=>setShowArk(true)}>火山探测与批量添加</button></div>
       <div className="catalog-toolbar"><label className="catalog-search"><Search size={17}/><input aria-label="搜索模型" placeholder="搜索模型名称、ID 或服务" value={query} onChange={event=>setQuery(event.target.value)}/></label><button type="button" className="button primary" disabled={!base?.endpoints.length||draft.models.length>=64} onClick={()=>{const id=`model-${suffix()}`;editModel(id,{...draft,models:[...draft.models,{id,endpoint_id:base!.endpoints[0].id,name:'新的模型',kind:'generation',operations:{chat:blankOperation('chat',base!.endpoints[0].id)},model:'',enabled:true,adapter:'explicit',base_url:'',api_key_env:'',capabilities:['chat'],temperature:0.7,max_output_tokens:2048,context_window:32768,embedding_version:'1',voice:'',language:'',response_format:'mp3'}]});}}><Plus size={16}/>添加模型</button></div>
-      <div className="catalog-table-wrap"><table className="catalog-table"><thead><tr><th>模型</th><th>默认服务连接</th><th>能力</th><th>状态</th><th>操作</th></tr></thead><tbody>{listed.models.filter(m=>`${m.name} ${operationModelName(m)} ${endpoint(m.endpoint_id)?.name||''}`.toLowerCase().includes(query.trim().toLowerCase())).map(m => <tr key={m.id}><td><button type="button" className="model-select" onClick={()=>editModel(m.id)}>{m.name}</button><small>{operationModelName(m) || '尚未填写模型或资源标识'}</small></td><td>{endpoint(m.endpoint_id)?.name || 'API 已移除'}</td><td>{m.capabilities.map(c => capabilityNames[c]).join('、')}</td><td><span className={`catalog-state ${m.enabled?'enabled':''}`}>{m.enabled ? '启用' : '停用'}</span></td><td><div className="catalog-table-actions"><button type="button" className="text-button" aria-label={`编辑模型 ${m.name}`} onClick={()=>editModel(m.id)}><Pencil size={15}/>编辑</button><button type="button" className="text-button danger" aria-label={`删除模型 ${m.name}`} disabled={busy} onClick={()=>setDeleting({kind:'models',id:m.id})}><Trash2 size={15}/>删除</button></div></td></tr>)}</tbody></table>{!listed.models.some(m=>`${m.name} ${operationModelName(m)} ${endpoint(m.endpoint_id)?.name||''}`.toLowerCase().includes(query.trim().toLowerCase()))&&<p className="catalog-empty">没有找到匹配的模型。</p>}</div>
-      {editor==='models'&&draft.models.filter(m=>m.id===activeModel?.id).map(m => <CatalogDialog key={m.id} title={`编辑模型 · ${m.name||'新的模型'}`} description="保存后可在模型路由和功能模型中使用。" busy={busy} dirty={editorDirty} close={cancelEditor} footer={saveBar}>
+      <div className="catalog-table-wrap"><table className="catalog-table"><thead><tr><th>模型</th><th>默认服务连接</th><th>能力</th><th>状态</th><th>操作</th></tr></thead><tbody>{listed.models.filter(m=>`${m.name} ${operationModelName(m)} ${endpoint(m.endpoint_id)?.name||''}`.toLowerCase().includes(query.trim().toLowerCase())).map(m => <tr key={m.id}><td><button type="button" className="model-select" onClick={()=>editModel(m.id)}>{m.name}</button><small>{operationModelName(m) || '尚未填写模型或资源标识'}</small></td><td>{endpoint(m.endpoint_id)?.name || 'API 已移除'}</td><td>{m.capabilities.map(c => capabilityNames[c]).join('、')}</td><td><span className={`catalog-state ${m.enabled?'enabled':''}`}>{m.enabled ? '已启用' : '已暂停'}</span></td><td><div className="catalog-table-actions"><button type="button" className="text-button" aria-label={`编辑模型 ${m.name}`} onClick={()=>editModel(m.id)}><Pencil size={15}/>编辑</button><button type="button" className="text-button danger" aria-label={`删除模型 ${m.name}`} disabled={busy} onClick={()=>setDeleting({kind:'models',id:m.id})}><Trash2 size={15}/>删除</button></div></td></tr>)}</tbody></table>{!listed.models.some(m=>`${m.name} ${operationModelName(m)} ${endpoint(m.endpoint_id)?.name||''}`.toLowerCase().includes(query.trim().toLowerCase()))&&<p className="catalog-empty">没有找到匹配的模型。</p>}</div>
+      {editor==='models'&&draft.models.filter(m=>m.id===activeModel?.id).map(m => <CatalogDialog key={m.id} title={`编辑模型 · ${m.name||'新的模型'}`}
+        description={modelSwitchHint(projected??draft,m)} busy={busy} dirty={editorDirty} close={cancelEditor} footer={saveBar}
+        headerAction={<button type="button" role="switch" aria-label="启用模型" aria-checked={m.enabled} className="catalog-model-switch"
+          disabled={busy} onClick={()=>updateModel(m.id,{enabled:!m.enabled})}>
+          {m.enabled?'已启用':'已暂停'}<span aria-hidden="true"/>
+        </button>}>
         {feedback}
         {!m.operations&&speechConfigurationIssue(endpoint(m.endpoint_id),m)&&<div className="catalog-warning" role="alert"><p>{speechConfigurationIssue(endpoint(m.endpoint_id),m)}</p><p>请先在“服务连接与密钥”修复连接，再核对本模型的资源 ID。</p></div>}
         <fieldset className="profile-fields" disabled={busy}><legend>模型信息</legend>
         <label>显示名称<input maxLength={64} value={m.name} onChange={event=>updateModel(m.id,{name:event.target.value})}/></label>
-        <ModelOperationsEditor key={editorVersion} inUse={base?modelInvocationUsers(base,m.id):{}} model={m} endpoints={base?.endpoints||[]} options={options} names={capabilityNames} invalid={setOperationError} changed={patch=>updateModel(m.id,patch)}/>
-        <div className="catalog-row"><label className="catalog-check"><input type="checkbox" checked={m.enabled} onChange={event => updateModel(m.id, { enabled: event.target.checked })} />启用模型</label><span className="hint">删除请在关闭编辑后使用列表中的删除按钮。</span></div><p className="hint">{roles.filter(([role])=>draft.bindings[role]?.model_id===m.id).map(([,name])=>name).join('、')||'尚未绑定用途'}</p>
+        <ModelOperationsEditor inUse={base?modelInvocationUsers(base,m.id):{}} model={m} endpoints={base?.endpoints||[]} options={options} names={capabilityNames} invalid={setOperationError} changed={patch=>updateModel(m.id,patch)}/>
+        <ModelBilling model={m} endpoints={base?.endpoints||[]} change={billing_targets=>updateModel(m.id,{billing_targets})}/>
         <ModelDiagnostics protocols={options?.adapters||[]} key={`${m.id}:${base?.revision}`} model={m} names={capabilityNames} endpoints={base?.endpoints||[]} disabled={dirty || blocked || busy || !m.enabled} />
       </fieldset></CatalogDialog>)}
     </>}
     {page === 'bindings' && base&&<PurposeBindings catalog={base} bindings={draft.bindings} protocols={options?.adapters||[]} rules={options?.role_invocations} group={bindingGroup} groupChanged={setBindingGroup} busy={busy} changed={(role,binding)=>setDraft({...draft,bindings:{...draft.bindings,[role]:binding}})}/>}
-    {saveBar}
-    {deleting&&deletedItem&&<CatalogDialog compact title={`删除${deleting.kind==='apis'?'服务':'模型'} · ${deletedItem.name}`} description="先从草稿移除，点击保存后生效；撤销修改可以恢复。" busy={busy} close={()=>setDeleting(null)} footer={<div className="catalog-delete-actions"><button type="button" className="button secondary" onClick={()=>setDeleting(null)}>取消</button><button type="button" className="button danger" disabled={deletionBlocked||busy} onClick={remove}><Trash2 size={16}/>{dependencies?.models.length?'移除服务及关联模型':'从草稿移除'}</button></div>}>
+    {active && !editor && saveBar}
+    {deleting&&deletedItem&&<CatalogDialog compact title={`删除${deleting.kind==='apis'?'服务':'模型'} · ${deletedItem.name}`} description="确认后从草稿移除，保存当前页面后生效。" busy={busy} close={()=>setDeleting(null)} footer={<div className="catalog-delete-actions"><button type="button" className="button secondary" onClick={()=>setDeleting(null)}>取消</button><button type="button" className="button danger" disabled={deletionBlocked||busy} onClick={remove}><Trash2 size={16}/>{dependencies?.models.length?'移除服务及关联模型':'从草稿移除'}</button></div>}>
       {dependencies&&<><p>此服务关联 {dependencies.models.length} 个模型，移除服务时会一起移除。</p><ul>{dependencies.models.map(m=><li key={m.id}>{m.name}</li>)}</ul><p className="hint">已保存的密钥保留，共用此密钥的其他服务不受影响。</p></>}
       {routedRoles.length>0&&<div className="catalog-warning" role="alert"><strong>指定顺序中仍在使用</strong><p>请先到「模型路由」调整{routedRoles.map(role=>modelRoleDefinitions[role].name).join('、')}的顺序并保存。</p></div>}
-      {referencedRoles.length>0&&<div className="catalog-warning" role="alert"><strong>请先替换功能模型</strong><p>正在使用：{referencedRoles.map(role=>roles.find(([id])=>id===role)?.[1]||role).join('、')}。到“功能模型”改用其他模型并保存后，再删除。</p></div>}
+      {referencedRoles.length>0&&<div className="catalog-warning" role="alert"><strong>请先替换功能模型</strong><p>正在使用：{referencedRoles.map(role=>modelRoleDefinitions[role as ModelRole]?.name||role).join('、')}。到“功能模型”改用其他模型并保存后，再删除。</p></div>}
       {deleting.kind==='apis'&&draft.endpoints.length===1&&<p className="form-error" role="alert">至少保留一个服务连接，请先添加替代服务。</p>}
     </CatalogDialog>}
-    <details className="advanced-fields"><summary>同步与文件导入</summary><p className="hint">版本 {base?.revision}。刷新和导入前，请先保存或放弃模型草稿。</p><div className="catalog-actions"><button type="button" className="button secondary" disabled={busy||dirty||blocked} onClick={()=>void load()}><RefreshCw size={16}/>刷新模型目录</button><button type="button" className="button secondary" disabled={busy||dirty||blocked} onClick={()=>void importFile()}>从 YAML 导入模型目录</button></div></details>
+    <details className="advanced-fields"><summary>同步与文件导入</summary><p className="hint">版本 {base?.revision}。刷新和导入前，请先保存各页的模型草稿。</p><div className="catalog-actions"><button type="button" className="button secondary" disabled={busy||dirty||blocked} onClick={()=>void load()}><RefreshCw size={16}/>刷新模型目录</button><button type="button" className="button secondary" disabled={busy||dirty||blocked} onClick={()=>void importFile()}>从 YAML 导入模型目录</button></div></details>
   </div>;
 }

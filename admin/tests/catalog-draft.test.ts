@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ModelCatalog, ModelEndpoint, ModelProfile } from '../../shared/contracts.ts';
-import { catalogPageSecretReferences,discardCatalogPage, endpointDependents, mergeCatalog, projectCatalog, rebaseCatalog, speechConfigurationIssue,synchronizeCatalogEditor } from '../src/catalog-draft.ts';
+import { catalogPageSecretReferences, endpointDependents, mergeCatalog, projectCatalog, rebaseCatalog, speechConfigurationIssue,synchronizeCatalogEditor } from '../src/catalog-draft.ts';
 
 function fixture(): ModelCatalog {
   const endpoints = [{ id:'api', name:'原服务', adapter:'compatible', base_url:'https://example.com/v1', api_key_env:'PARTNER_MODEL_TEST', enabled:true }] satisfies ModelEndpoint[];
@@ -23,19 +23,30 @@ test('saving a preset service also persists its models while leaving unrelated e
   assert.equal(next.base.models[0].name,'原模型');assert.equal(next.draft.models[0].name,'未保存的模型名');
   assert.equal(next.base.models.length,2);assert.deepEqual(projectCatalog(next.base,next.draft,'apis'),next.base);
 });
-test('removing an unused service commits its model removal and undo restores both',()=>{
+test('removing an unused service commits its model removal without mutating the saved service',()=>{
   const base=withPreset(fixture()),draft=structuredClone(base);
   draft.endpoints=draft.endpoints.filter(e=>e.id!=='preset-api');draft.models=draft.models.filter(m=>m.endpoint_id!=='preset-api');
   const scoped=projectCatalog(base,draft,'apis');assert.equal(scoped.endpoints.length,1);assert.equal(scoped.models.length,1);
-  const restored=discardCatalogPage(base,draft,'apis');assert.deepEqual(restored,base);
+  assert.equal(base.endpoints.length,2);assert.equal(base.models.length,2);
 });
-test('undoing a new preset removes its models but retains independent model drafts',()=>{
-  const base=fixture(),draft=withPreset(base);draft.models[0].name='保留修改';
-  const restored=discardCatalogPage(base,draft,'apis');assert.equal(restored.endpoints.length,1);assert.equal(restored.models.length,1);assert.equal(restored.models[0].name,'保留修改');
+test('saving bindings keeps new service and model drafts out of the request',()=>{
+  const base=fixture(),draft=withPreset(base);draft.bindings.memory={model_id:''};
+  const request=projectCatalog(base,draft,'bindings');
+  assert.deepEqual(request.endpoints,base.endpoints);assert.deepEqual(request.models,base.models);
+  const saved={...request,revision:2};
+  const next=rebaseCatalog(request,draft,saved);
+  assert.deepEqual(next.draft.endpoints,draft.endpoints);assert.deepEqual(next.draft.models,draft.models);
+  assert.deepEqual(projectCatalog(next.base,next.draft,'bindings'),saved);
 });
-test('undoing model edits keeps models belonging to an unsaved service preset',()=>{
-  const base=fixture(),draft=withPreset(base);draft.models[0].name='应撤销';
-  const restored=discardCatalogPage(base,draft,'models');assert.equal(restored.models[0].name,'原模型');assert.equal(restored.models.length,2);assert.equal(restored.endpoints.length,2);
+test('saving an edited model keeps a pending connection change until its own save',()=>{
+  const base=fixture(),draft=structuredClone(base);
+  draft.endpoints[0].name='新连接';draft.models[0].name='新模型';
+  const request=projectCatalog(base,draft,'models');
+  const saved={...request,revision:2};
+  const next=rebaseCatalog(request,draft,saved);
+  assert.deepEqual(projectCatalog(next.base,next.draft,'models'),saved);
+  const connection=projectCatalog(next.base,next.draft,'apis');
+  assert.equal(connection.endpoints[0].name,'新连接');assert.equal(connection.models[0].name,'新模型');
 });
 test('model-only saves do not persist edited service connections or bindings',()=>{
   const base=fixture(),draft=structuredClone(base);draft.endpoints[0].name='未保存服务';draft.models[0].name='新模型名';draft.bindings.memory={model_id:''};
@@ -64,7 +75,7 @@ test('provider hostnames and resource names do not impose frontend compatibility
   assert.equal(speechConfigurationIssue({...native,base_url:'https://openspeech.bytedance.com/api/v3'}),'');
 });
 
-test('callback and connection secret saves or undo use their own page references',()=>{
+test('callback and connection secret saves use their own page references',()=>{
  const base=fixture(),draft=structuredClone(base);
  draft.protocol_compatibilities=[{id:'jobs',name:'jobs',driver:'generic.http_job',version:1,task:{callback:{public_base_url:'https://public.example',secret_ref:'PARTNER_MODEL_CALLBACK',signature_header:'signature',timestamp_header:'timestamp',canonical:'{{timestamp}}.{{body}}'}}}];
  assert.deepEqual(catalogPageSecretReferences(base,draft,'protocols'),['PARTNER_MODEL_CALLBACK']);
@@ -79,18 +90,26 @@ test('discarding a synchronized editor keeps remote updates and unrelated page d
  const base=withPreset(fixture()),outside=structuredClone(base),edited=structuredClone(base),remote=structuredClone(base);
  outside.endpoints[0].name='Other unsaved connection';edited.endpoints[0].name='Other unsaved connection';
  edited.models[0].name='Current editor change';remote.models[1].name='Remote model update';remote.revision=2;
- const next=synchronizeCatalogEditor(base,outside,edited,outside,remote);
+ const next=synchronizeCatalogEditor(base,outside,edited,remote);
  assert.equal(next.outside.models[0].name,'原模型');assert.equal(next.outside.models[1].name,'Remote model update');
  assert.equal(next.outside.endpoints[0].name,'Other unsaved connection');
  assert.equal(next.edited.models[0].name,'Current editor change');assert.equal(next.edited.models[1].name,'Remote model update');
- assert.equal(next.checkpoint.models[0].name,'原模型');assert.equal(next.checkpoint.models[1].name,'Remote model update');
  assert.equal(next.outside.revision,2);
 });
 
 test('synchronizing while adding never publishes an unsaved item into the outside list',()=>{
  const base=fixture(),edited=withPreset(base),remote=structuredClone(base);remote.models[0].name='Remote updated';remote.revision=2;
- const before=JSON.stringify(base),next=synchronizeCatalogEditor(base,base,edited,edited,remote);
+ const before=JSON.stringify(base),next=synchronizeCatalogEditor(base,base,edited,remote);
  assert.equal(next.outside.models.length,1);assert.equal(next.outside.endpoints.length,1);
- assert.equal(next.edited.models.length,2);assert.equal(next.checkpoint.models.length,2);
- assert.equal(next.checkpoint.models[0].name,'Remote updated');assert.equal(JSON.stringify(base),before);
+ assert.equal(next.edited.models.length,2);
+ assert.equal(next.edited.models[0].name,'Remote updated');assert.equal(JSON.stringify(base),before);
+});
+
+test('billing credentials stay in the connection save scope',()=>{
+ const base=fixture(),draft=structuredClone(base);
+ draft.endpoints[0].billing={provider:'ark',quota:true,access_ref:'PARTNER_BILLING_AK',key_ref:'PARTNER_BILLING_SK'};
+ assert.deepEqual(catalogPageSecretReferences(base,draft,'apis'),['PARTNER_MODEL_TEST','PARTNER_BILLING_AK','PARTNER_BILLING_SK']);
+ assert.deepEqual(catalogPageSecretReferences(base,draft,'models'),[]);
+ draft.endpoints[0].billing={provider:'deepseek',quota:true};
+ assert.deepEqual(catalogPageSecretReferences(base,draft,'apis'),['PARTNER_MODEL_TEST']);
 });

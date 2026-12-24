@@ -64,3 +64,22 @@ test('saving a biography preserves an independent robot enablement and binding d
  const result=rebaseCommitted(base,local,committed,{});
  assert.equal(result.draft.settings.robots![0].biography_id,'new-bio');assert.equal(result.draft.settings.robots![0].name,'青岚的新名字');assert.equal(result.draft.settings.biographies!.profiles.length,1);
 });
+test('personal name and robot settings have separate save scopes',()=>{
+ const base={settings:{user_name:'林初', persona:'原风格'}} as unknown as ConfigDraft;
+ const local=structuredClone(base);local.settings.user_name='南风';local.settings.persona='新风格';
+ assert.deepEqual(projectDraft(base,local,scopePaths('profile')).settings,{user_name:'南风',persona:'原风格'});
+ assert.equal(projectDraft(base,local,scopePaths('companion')).settings.user_name,'林初');
+ const mobile=structuredClone(base);mobile.settings.user_name='青禾';
+ assert.deepEqual(mergeDraft(base,local,mobile).conflicts,['settings.user_name']);
+});
+test('a robot nickname saves separately from the default name and other robots',()=>{
+ const base={settings:{user_name:'青禾',robots:[{id:'a',name:'林栖'},{id:'b',name:'小芽'}]}} as unknown as ConfigDraft;
+ const draft=structuredClone(base);
+ draft.settings.user_name='未保存的默认称呼';
+ draft.settings.robots![0].user_name='小禾';
+ const saved=projectDraft(base,draft,scopePaths('companion'));
+ assert.equal(saved.settings.user_name,'青禾');
+ assert.equal(saved.settings.robots![0].user_name,'小禾');
+ assert.equal(saved.settings.robots![1].user_name,undefined);
+ assert.equal(projectDraft(base,draft,scopePaths('profile')).settings.robots![0].user_name,undefined);
+});

@@ -1,13 +1,8 @@
+import { colorsFor } from './Theme'
 import { promptAction, LengthMetrics } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { message } from '../core/Api'
 
-export const ink: Resource=$r('app.color.ink')
-export const muted: Resource=$r('app.color.muted')
-export const accent: Resource=$r('app.color.accent')
-export const tint: Resource=$r('app.color.tint')
-export const paper: Resource=$r('app.color.surface')
-export const canvas: Resource=$r('app.color.canvas')
 export const danger: Resource=$r('app.color.danger')
 export const gutter: number=20
 export const headerHeight: number=56
@@ -27,41 +22,45 @@ export function toast(text: string): void { activeUI?.getPromptAction().showToas
 export function failure(error: Error): void { toast(message(error)) }
 export async function confirm(title: string, text: string, label: string='继续'): Promise<boolean> {
   try {
+    const colors=colorsFor(AppStorage.get<boolean>('skyTheme')??false)
     const result=await activeUI!.getPromptAction().showDialog({title:title,message:text,buttons:[
-      {text:'取消',color:muted},{text:label,color:accent}]})
+      {text:'取消',color:colors.muted},{text:label,color:colors.accent}]})
     return result.index===1
   } catch (_) { return false }
 }
 export async function choose(title: string, options: string[]): Promise<number> {
   try {
-    const buttons: [promptAction.Button,promptAction.Button?,promptAction.Button?,promptAction.Button?,promptAction.Button?,promptAction.Button?]=[{text:options[0],color:accent}]
-    for (let i=1;i<Math.min(6,options.length);i++) buttons.push({text:options[i],color:accent})
+    const colors=colorsFor(AppStorage.get<boolean>('skyTheme')??false)
+    const buttons: [promptAction.Button,promptAction.Button?,promptAction.Button?,promptAction.Button?,promptAction.Button?,promptAction.Button?]=[{text:options[0],color:colors.accent}]
+    for (let i=1;i<Math.min(6,options.length);i++) buttons.push({text:options[i],color:colors.accent})
     const result=await activeUI!.getPromptAction().showActionMenu({title:title,buttons:buttons})
     return result.index
   } catch (_) { return -1 }
 }
 @Component
 export struct Glyph {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   icon: Resource=$r('sys.symbol.plus')
   label: string=''
   press: ()=>void=()=>{}
   @Prop solid: boolean=false
   build() {
     Button({type:ButtonType.Circle}) {
-      SymbolGlyph(this.icon).fontSize(22).fontColor([this.solid?paper:ink])
-    }.width(48).height(48).backgroundColor(this.solid?accent:Color.Transparent)
+      SymbolGlyph(this.icon).fontSize(22).fontColor([this.solid?colorsFor(this.skyTheme).paper:colorsFor(this.skyTheme).ink])
+    }.width(48).height(48).backgroundColor(this.solid?colorsFor(this.skyTheme).primaryAction:Color.Transparent)
     .accessibilityText(this.label).onClick(this.press)
   }
 }
 @Component
 export struct BackTitle {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   @Prop title: string=''
   label: string='返回'
   back: ()=>void=()=>{}
   build() {
     Row() {
       Glyph({icon:$r('sys.symbol.chevron_left'),label:this.label,press:this.back})
-      Text(this.title).fontSize(21).fontColor(ink).fontWeight(FontWeight.Medium).maxLines(1)
+      Text(this.title).fontSize(21).fontColor(colorsFor(this.skyTheme).ink).fontWeight(FontWeight.Medium).maxLines(1)
         .layoutWeight(1).textAlign(TextAlign.Center).textOverflow({overflow:TextOverflow.Ellipsis})
       Stack().width(48)
     }.width('100%').alignItems(VerticalAlign.Center).constraintSize({minHeight:headerHeight})
@@ -69,18 +68,20 @@ export struct BackTitle {
 }
 @Component
 export struct Action {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   @Prop title: string=''
   press: ()=>void=()=>{}
   @Prop strong: boolean=false
   @Prop destructive: boolean=false
   build() {
     Button(this.title).fontSize(15).fontWeight(FontWeight.Medium).height(48)
-    .backgroundColor(this.strong?accent:Color.Transparent)
-    .fontColor(this.strong?paper:(this.destructive?danger:accent)).onClick(this.press)
+    .backgroundColor(this.strong?colorsFor(this.skyTheme).primaryAction:Color.Transparent)
+    .fontColor(this.strong?colorsFor(this.skyTheme).paper:(this.destructive?danger:colorsFor(this.skyTheme).accent)).onClick(this.press)
   }
 }
 @Component
 export struct OptionRow {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   @Prop marked: boolean=false
   @Prop title: string=''
   @Prop detail: string=''
@@ -89,18 +90,19 @@ export struct OptionRow {
   build() {
     Row({space:12}) {
       Column({space:5}) {
-        Text(this.title).fontSize(17).fontColor(this.destructive?danger:ink)
-        if (this.detail) { Text(this.detail).fontSize(13).fontColor(this.marked?accent:muted) }
+        Text(this.title).fontSize(17).fontColor(this.destructive?danger:colorsFor(this.skyTheme).ink)
+        if (this.detail) { Text(this.detail).fontSize(13).fontColor(this.marked?colorsFor(this.skyTheme).leaf:colorsFor(this.skyTheme).muted) }
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       Stack() {
-        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([this.marked?accent:muted])
-      }.width(24).height(24).borderRadius(12).backgroundColor(this.marked?tint:Color.Transparent)
+        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([this.marked?colorsFor(this.skyTheme).leaf:colorsFor(this.skyTheme).muted])
+      }.width(24).height(24).borderRadius(12).backgroundColor(this.marked?colorsFor(this.skyTheme).pinned:Color.Transparent)
     }.alignItems(VerticalAlign.Center).padding({top:14,bottom:14}).width('100%').constraintSize({minHeight:56})
     .onClick(this.press).accessibilityGroup(true)
   }
 }
 @Component
 export struct Segments {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   labels: string[]=[]
   @Prop selected: number=0
   pick: (i:number)=>void=()=>{}
@@ -109,7 +111,7 @@ export struct Segments {
       Row({space:4}) {
         ForEach(this.labels,(label:string,i:number)=>{
           Button(label).height(48).fontSize(15).fontWeight(i===this.selected?FontWeight.Bold:FontWeight.Regular)
-            .fontColor(i===this.selected?accent:muted).backgroundColor(i===this.selected?tint:Color.Transparent)
+            .fontColor(i===this.selected?colorsFor(this.skyTheme).accent:colorsFor(this.skyTheme).muted).backgroundColor(i===this.selected?colorsFor(this.skyTheme).tint:Color.Transparent)
             .onClick(()=>this.pick(i))
         })
       }

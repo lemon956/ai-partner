@@ -1,0 +1,21 @@
+.billing-box {
+  display:grid; min-width:0; gap:12px; border-radius:16px;
+  padding:16px; background:color-mix(in srgb,currentColor 3%,transparent);
+  overflow-wrap:anywhere;
+}
+.billing-box :is(p,h3) {margin:0}
+.billing-box small,.bill-detail small {display:block; font-size:12px; line-height:1.6; opacity:.78}
+.billing-box .admin-section-heading h3 {margin:0}
+.billing-box summary,.bill-detail summary {cursor:pointer; font-weight:600; padding-block:5px}
+.billing-box .admin-section-heading {margin:0; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:12px}
+.billing-balances {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px}
+.billing-balances article {display:grid; gap:8px; padding:14px; border-radius:12px; background:var(--surface,#fff)}
+.quote-operation {display:grid; gap:10px; padding-block:14px; border-top:1px solid color-mix(in srgb,currentColor 10%,transparent)}
+.quote-operation:first-of-type {margin-top:10px}
+.quote-rates {display:grid; gap:8px; font-size:13px; font-variant-numeric:tabular-nums}
+.quote-rates span,.bill-detail span {display:block; line-height:1.7}
+.bill-detail {font-size:12px;text-align:left}
+.bill-note {display:block;max-width:100%;white-space:normal;line-height:1.6;font-size:13px}
+.usage-table .bill-note {min-width:10em;max-width:20em;opacity:.8}
+.bill-detail[open] {width:min(340px,66vw); white-space:normal; overflow-wrap:anywhere}
+.bill-detail :is(b,.quote-rates) {display:block; margin-block:6px}

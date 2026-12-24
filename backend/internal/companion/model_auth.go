@@ -150,6 +150,18 @@ func (p *CompatibleProvider) modelKeyConfigured(v Profile) bool {
 }
 
 func endpointCredentialReferences(e ModelEndpoint) []string {
+	refs := inferenceReferences(e)
+	if b := e.Billing; b != nil {
+		for _, name := range []string{b.AccessRef, b.KeyRef} {
+			if name != "" {
+				refs = append(refs, name)
+			}
+		}
+	}
+	return refs
+}
+
+func inferenceReferences(e ModelEndpoint) []string {
 	if e.Auth != nil {
 		return e.Auth.SecretReferences()
 	}

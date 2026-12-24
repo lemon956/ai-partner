@@ -9,6 +9,7 @@ import (
 type RobotProfile struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
+	UserName      string `json:"user_name,omitempty"`
 	Enabled       bool   `json:"enabled"`
 	BiographyID   string `json:"biography_id"`
 	PortraitFrame string `json:"portrait_frame,omitempty"`
@@ -47,6 +48,10 @@ func (s *Settings) validateRobots() error {
 	for i := range s.Robots {
 		r := &s.Robots[i]
 		r.Name = strings.TrimSpace(r.Name)
+		r.UserName = strings.TrimSpace(r.UserName)
+		if r.UserName != "" && !validUserName(r.UserName) {
+			return fmt.Errorf("机器人 %s 的专属称呼最多 48 个字符，不能包含换行或控制字符", r.Name)
+		}
 		if len(r.ID) > 72 || !profileIDPattern.MatchString(strings.TrimPrefix(r.ID, "bio_")) || seen[r.ID] || !validLength(r.Name, 1, 48) || !validLength(r.Persona, 0, 10000) {
 			return fmt.Errorf("机器人编号须唯一，名称为 1–48 字，交流习惯最多 10000 字")
 		}

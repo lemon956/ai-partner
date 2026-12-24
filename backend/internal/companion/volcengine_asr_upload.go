@@ -22,6 +22,7 @@ import (
 // It is a separate operation from URL-based file tasks and JSON-event live ASR.
 func (p *CompatibleProvider) saucTranscribe(ctx context.Context, v Profile, audio []byte, name string) (text string, resultErr error) {
 	meter := p.meter(ctx, v)
+	meter.measurePCM(audio)
 	defer func() { meter.err = resultErr; meter.finish() }()
 	if len(audio) == 0 || len(audio) > maxAudioBytes {
 		return "", ProviderError("录音为空或超过 20 MiB。")
@@ -315,6 +316,17 @@ func saucPacketOptions(extra map[string]any) (int, time.Duration, error) {
 }
 
 func saucWAVInfo(data []byte) (rate, channels, bits int, err error) {
+	return readPCMInfo(data, nil)
+}
+
+func (m *usageMeter) measurePCM(data []byte) {
+	var size int64
+	rate, channels, bits, err := readPCMInfo(data, &size)
+	if err == nil && size > 0 {
+		m.record.Units["audio_seconds"] = float64(size*8) / float64(rate*channels*bits)
+	}
+}
+func readPCMInfo(data []byte, payloadSize *int64) (rate, channels, bits int, err error) {
 	bad := ProviderError("WAV 录音头无效或不受支持，请使用 PCM WAV 录音。")
 	if len(data) < 12 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WAVE" || uint64(binary.LittleEndian.Uint32(data[4:8]))+8 > uint64(len(data)) {
 		return 0, 0, 0, bad
@@ -340,6 +352,9 @@ func saucWAVInfo(data []byte) (rate, channels, bits int, err error) {
 		}
 		if string(data[offset:offset+4]) == "data" && size > 0 {
 			validData = true
+			if payloadSize != nil {
+				*payloadSize += int64(size)
+			}
 		}
 		offset = end + size%2
 	}

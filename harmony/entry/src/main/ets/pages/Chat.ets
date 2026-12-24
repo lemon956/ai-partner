@@ -1,3 +1,4 @@
+import { colorsFor } from './Theme'
 import { DraftCache } from '../core/Drafts'
 import { curves } from '@kit.ArkUI'
 import { closeAfterDrag, revealFraction } from './DrawerMotion'
@@ -13,7 +14,7 @@ import { Place } from './Place'
 import { Point } from '../core/MapMath'
 import { feedback } from '../core/Haptics'
 import { BackTitle, panelStyle, barPadding, gutter, headerHeight } from './Kit'
-import { Glyph, Action, Segments, OptionRow, toast, failure, confirm, choose, ink, muted, accent, tint, danger, paper, canvas } from './Kit'
+import { Glyph, Action, Segments, OptionRow, toast, failure, confirm, choose, danger } from './Kit'
 
 class Draft {
   text: string=''
@@ -24,8 +25,11 @@ class Draft {
 }
 @Component
 export struct Chat {
+  @StorageProp('skyTheme') skyTheme: boolean=false
+  @StorageProp('skyScenery') skyScenery: boolean=true
   device: Device=AppStorage.get<Device>('device')!
   prefs: Obj={}
+  @Link identity: Obj
   caps: Obj={}
   initialBots: Obj[]=[]
   settings: (route:string)=>void=()=>{}
@@ -238,9 +242,16 @@ export struct Chat {
     this.bots=bots
     this.bot=bots.find(b=>id(b)===id(this.bot)) || this.bot
   }
+  private async refreshIdentity(revision: number): Promise<void> {
+    try {
+      const data=await this.device.api.get('/me/profile')
+      if (this.alive && revision===this.historyRevision && this.layer==='drawer') this.identity=data
+    } catch (_) { /* Keep the last known profile when offline. */ }
+  }
   private async openDrawer(index: number=0): Promise<void> {
     if (this.recording || this.busy || this.closing) return
     const rev=++this.historyRevision
+    this.refreshIdentity(rev)
     this.drawerTab=index
     this.drawerSearch=''
     this.history=[]
@@ -263,13 +274,15 @@ export struct Chat {
     const spring=dragged?curves.springMotion(0.25,0.94):curves.springMotion(0.32,1)
     this.getUIContext().animateTo({curve:spring},()=>{this.reveal=1})
   }
-  private dismissDrawer(): void {
+  private dismissDrawer(destination: string=''): void {
     if (this.closing || this.layer!=='drawer') return
     this.historyRevision++
     this.closing=true
     const finish=():void=>{
       this.closing=false
-      if (this.alive && this.layer==='drawer') this.layer=''
+      if (!this.alive || this.layer!=='drawer') return
+      this.layer=''
+      if (destination) this.settings(destination)
     }
     if (!this.device.store.enabled('motion') || this.reveal===0) { finish();return }
     this.getUIContext().animateTo({duration:185,curve:Curve.EaseIn,onFinish:finish},()=>{this.reveal=0})
@@ -650,6 +663,38 @@ export struct Chat {
   private sharedFiles(): string[] {return (this.shared()['files']||[]) as string[]}
   private localFile(uri: string): Obj {return {uri:uri,name:fileName(uri),content_type:mimeOf(fileName(uri))}}
   @Builder
+  drawerFooter() {
+    Column({space:10}) {
+      Divider().color(colorsFor(this.skyTheme).line)
+      Row({space:8}) {
+        Button({type:ButtonType.Normal}) {
+          Row({space:10}) {
+            Stack() {
+              if (str(this.identity,'user_avatar')) {
+                Image('data:image/jpeg;base64,'+str(this.identity,'user_avatar')).width(40).height(40).objectFit(ImageFit.Cover).borderRadius(20)
+              } else if (str(this.identity,'user_name').trim()) {
+                Text(Array.from(str(this.identity,'user_name').trim())[0]).fontSize(18)
+                  .fontColor(colorsFor(this.skyTheme).accent).fontWeight(FontWeight.Medium)
+              } else {
+                SymbolGlyph($r('sys.symbol.person')).fontSize(20).fontColor([colorsFor(this.skyTheme).accent])
+              }
+            }.width(40).height(40).borderRadius(20).backgroundColor(colorsFor(this.skyTheme).tint)
+            Text(str(this.identity,'user_name').trim() || '栖伴用户').fontSize(16).fontWeight(FontWeight.Medium)
+              .fontColor(colorsFor(this.skyTheme).ink).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis}).layoutWeight(1)
+          }.width('100%').alignItems(VerticalAlign.Center)
+        }.layoutWeight(1).constraintSize({minHeight:56}).padding({left:4,right:4}).backgroundColor(Color.Transparent).borderRadius(24)
+          .accessibilityText('个人主页，'+(str(this.identity,'user_name').trim() || '栖伴用户')).onClick(()=>this.dismissDrawer('home'))
+        Button({type:ButtonType.Normal}) {
+          Row({space:7}) {
+            SymbolGlyph($r('sys.symbol.square_grid_2x2')).fontSize(18).fontColor([colorsFor(this.skyTheme).ink])
+            Text('更多').fontSize(15).fontColor(colorsFor(this.skyTheme).ink).fontWeight(FontWeight.Medium)
+          }.alignItems(VerticalAlign.Center)
+        }.constraintSize({minHeight:48}).padding({left:14,right:14}).borderRadius(24)
+          .backgroundColor(colorsFor(this.skyTheme).controlSurface).accessibilityText('更多').onClick(()=>this.dismissDrawer('more'))
+      }.width('100%').alignItems(VerticalAlign.Center)
+    }.width('100%')
+  }
+  @Builder
   drawer() {
     Stack({alignContent:Alignment.Start}) {
       Column().width('100%').height('100%').backgroundColor('#510A1B15').opacity(this.reveal)
@@ -657,31 +702,35 @@ export struct Chat {
       Column({space:12}) {
         Row() {
           Text('最近联系').fontSize(23).fontWeight(FontWeight.Bold)
-            .fontColor(ink).layoutWeight(1).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
+            .fontColor(colorsFor(this.skyTheme).ink).layoutWeight(1).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
           Glyph({icon:$r('sys.symbol.xmark'),label:'关闭',press:()=>this.dismissDrawer()})
         }.width('100%').alignItems(VerticalAlign.Center).constraintSize({minHeight:headerHeight})
         Segments({labels:['机器人','通话记录'],selected:this.drawerTab,pick:i=>this.openDrawer(i)})
         Search({value:this.drawerSearch,placeholder:'搜索'}).onChange(v=>this.drawerSearch=v).height(48)
-        if (this.historyError) {Text(this.historyError).fontColor(danger)}
-        if (!this.list().length) {Text('暂无记录').fontColor(muted).padding(20)}
         List() {
+          if (this.historyError) {
+            ListItem() { Text(this.historyError).fontColor(danger) }
+          } else if (!this.list().length) {
+            ListItem() { Text('暂无记录').fontColor(colorsFor(this.skyTheme).muted).padding(20) }
+          }
           ForEach(this.list(),(item:Obj)=>{
             ListItem() {
               Row({space:10}) {
                 Column({space:5}) {
                   Text(this.drawerTab===0?str(item,'name'):str(item,'companion_name','通话'))
-                    .fontSize(18).fontWeight(FontWeight.Medium).fontColor(ink).maxLines(1)
-                  Text(this.drawerLabel(item)).fontColor(muted).fontSize(13).maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
+                    .fontSize(18).fontWeight(FontWeight.Medium).fontColor(colorsFor(this.skyTheme).ink).maxLines(1)
+                  Text(this.drawerLabel(item)).fontColor(colorsFor(this.skyTheme).muted).fontSize(13).maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
                 }.layoutWeight(1).alignItems(HorizontalAlign.Start).onClick(()=>this.historyAction(item).catch(failure)).constraintSize({minHeight:48})
                 if (this.drawerTab===1) {
                   Glyph({icon:$r('sys.symbol.trash'),label:'删除通话记录',press:()=>this.erase(item).catch(failure)})
                 }
               }.width('100%').alignItems(VerticalAlign.Center).padding({top:12,bottom:12,left:12})
-                .backgroundColor(this.drawerTab===0 && id(item)===id(this.bot)?tint:Color.Transparent).borderRadius(18)
+                .backgroundColor(this.drawerTab===0 && id(item)===id(this.bot)?colorsFor(this.skyTheme).tint:Color.Transparent).borderRadius(18)
             }
           })
-        }.layoutWeight(1)
-      }.width('86%').constraintSize({maxWidth:360}).height('100%').backgroundColor(paper)
+        }.layoutWeight(1).width('100%')
+        this.drawerFooter()
+      }.width('86%').constraintSize({maxWidth:360}).height('100%').backgroundColor(colorsFor(this.skyTheme).paper)
         .padding({left:gutter,right:gutter,top:barPadding,bottom:16})
       .borderRadius({topRight:28,bottomRight:28}).translate({x:((this.reveal-1)*100)+'%'})
       .onAreaChange((_,area)=>{this.drawerWidth=Number(area.width)||360})
@@ -701,42 +750,42 @@ export struct Chat {
       Scroll() {
         Column({space:12}) {
           if (this.shared()['error']) {Text(str(this.shared(),'error')).fontColor(danger)}
-          if (this.shared()['text']) {Text(str(this.shared(),'text')).fontColor(ink).maxLines(5)}
+          if (this.shared()['text']) {Text(str(this.shared(),'text')).fontColor(colorsFor(this.skyTheme).ink).maxLines(5)}
           ForEach(this.sharedFiles(),(uri:string)=>{
             Row({space:10}) {
               if (mimeOf(fileName(uri)).startsWith('image/')) {Image(uri).width(64).height(64).borderRadius(12)}
-              else { SymbolGlyph($r('sys.symbol.folder')).fontSize(24).fontColor([accent]) }
-              Text(fileName(uri)).fontSize(15).fontColor(ink).layoutWeight(1)
-              Text('预览').fontColor(accent)
+              else { SymbolGlyph($r('sys.symbol.folder')).fontSize(24).fontColor([colorsFor(this.skyTheme).accent]) }
+              Text(fileName(uri)).fontSize(15).fontColor(colorsFor(this.skyTheme).ink).layoutWeight(1)
+              Text('预览').fontColor(colorsFor(this.skyTheme).accent)
             }.width('100%').constraintSize({minHeight:56}).onClick(()=>this.showPreview(this.localFile(uri)))
           })
           if (!this.shared()['error']) {
-            Text('选择后直接发送').fontSize(14).fontColor(muted)
+            Text('选择后直接发送').fontSize(14).fontColor(colorsFor(this.skyTheme).muted)
             ForEach(this.bots.filter((b:Obj)=>!b['archived']),(b:Obj)=>{
               OptionRow({title:str(b,'name'),detail:str(b,'description'),press:()=>this.shareTo(b).catch(failure)})
             })
           }
         }.width('100%').alignItems(HorizontalAlign.Start)
       }.layoutWeight(1)
-    }.padding({left:gutter,right:gutter,top:barPadding,bottom:16}).width('100%').height('100%').backgroundColor(canvas)
+    }.padding({left:gutter,right:gutter,top:barPadding,bottom:16}).width('100%').height('100%').backgroundColor(colorsFor(this.skyTheme).canvas)
   }
   @Builder
   callRecord() {
     Column({space:16}) {
       BackTitle({title:str(this.callInfo,'companion_name')+' · 通话记录',label:'返回通话记录',back:()=>this.back()})
-      Text(dateText(str(this.callInfo,'created_at'))+'  '+this.callSummary(this.callInfo)).fontSize(14).fontColor(muted)
-      if (!this.transcript.length) {Text('没有通话字幕').fontColor(muted)}
+      Text(dateText(str(this.callInfo,'created_at'))+'  '+this.callSummary(this.callInfo)).fontSize(14).fontColor(colorsFor(this.skyTheme).muted)
+      if (!this.transcript.length) {Text('没有通话字幕').fontColor(colorsFor(this.skyTheme).muted)}
       List({space:16}) {
         ForEach(this.transcript,(line:Obj)=>{
           ListItem() {
             Column({space:6}) {
-              Text(str(line,'role')==='user'?'你':str(this.callInfo,'companion_name')).fontColor(muted).fontSize(13)
-              Text(str(line,'content')).fontSize(this.font).fontColor(ink).copyOption(CopyOptions.LocalDevice)
+              Text(str(line,'role')==='user'?'你':str(this.callInfo,'companion_name')).fontColor(colorsFor(this.skyTheme).muted).fontSize(13)
+              Text(str(line,'content')).fontSize(this.font).fontColor(colorsFor(this.skyTheme).ink).copyOption(CopyOptions.LocalDevice)
             }.alignItems(HorizontalAlign.Start)
           }
         })
       }.layoutWeight(1)
-    }.width('100%').height('100%').padding({left:gutter,right:gutter,top:barPadding,bottom:16}).backgroundColor(canvas)
+    }.width('100%').height('100%').padding({left:gutter,right:gutter,top:barPadding,bottom:16}).backgroundColor(colorsFor(this.skyTheme).canvas)
   }
   @Builder
   actionChip(a: Obj,key: string) {
@@ -746,22 +795,22 @@ export struct Chat {
       }.width(242).constraintSize({maxWidth:'92%'})
     } else if (this.locating && this.locating===str(a,'action_id')) {
       Row({space:8}) {
-        LoadingProgress().width(18).height(18).color(accent)
-        Text(this.acting?'正在定位…':'等待确认位置分享').fontSize(14).fontColor(muted)
+        LoadingProgress().width(18).height(18).color(colorsFor(this.skyTheme).accent)
+        Text(this.acting?'正在定位…':'等待确认位置分享').fontSize(14).fontColor(colorsFor(this.skyTheme).muted)
       }.constraintSize({minHeight:48})
     } else {
       Row({space:8}) {
         SymbolGlyph(['location','maps'].includes(str(a,'permission'))?$r('sys.symbol.location_up'):$r('sys.symbol.lock'))
-          .fontSize(19).fontColor([accent])
+          .fontSize(19).fontColor([colorsFor(this.skyTheme).accent])
         Column({space:3}) {
-          Text(str(a,'title') || names[str(a,'permission')]+'权限').fontSize(15).fontWeight(FontWeight.Medium).fontColor(ink)
+          Text(str(a,'title') || names[str(a,'permission')]+'权限').fontSize(15).fontWeight(FontWeight.Medium).fontColor(colorsFor(this.skyTheme).ink)
           if (str(a,'action')==='device.get_location') {
-            Text('仅分享给本次对话').fontSize(13).fontColor(muted)
+            Text('仅分享给本次对话').fontSize(13).fontColor(colorsFor(this.skyTheme).muted)
           } else if (clockLabel(obj(a['parameters'])) || str(a,'reason')) {
-            Text(clockLabel(obj(a['parameters'])) || str(a,'reason')).fontSize(13).fontColor(muted)
+            Text(clockLabel(obj(a['parameters'])) || str(a,'reason')).fontSize(13).fontColor(colorsFor(this.skyTheme).muted)
           }
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        Button(this.actionLabel(a)).fontColor(paper).backgroundColor(accent).fontSize(14)
+        Button(this.actionLabel(a)).fontColor(colorsFor(this.skyTheme).paper).backgroundColor(colorsFor(this.skyTheme).primaryAction).fontSize(14)
           .constraintSize({minHeight:48,maxWidth:'40%'}).onClick(()=>this.execute(a).catch(failure))
         Glyph({icon:$r('sys.symbol.xmark'),label:'取消操作',press:()=>this.execute(a,true).catch(failure)})
       }.width('100%').constraintSize({maxWidth:420}).padding({top:4,bottom:4})
@@ -787,7 +836,7 @@ export struct Chat {
             play:()=>this.play(msg).catch(failure),menu:()=>this.menu(msg).catch(failure)})
         }
         if (showMessageText(msg, this.expanded.includes(id(msg)))) {
-          Text(str(msg,'content')).fontSize(this.font).fontColor(ink).lineHeight(this.font*1.58)
+          Text(str(msg,'content')).fontSize(this.font).fontColor(mine?colorsFor(this.skyTheme).sentInk:colorsFor(this.skyTheme).ink).lineHeight(this.font*1.58)
             .enableDataDetector(!mine).dataDetectorConfig({types:[TextDataDetectorType.URL]})
             .gesture(LongPressGesture().onAction(()=>this.menu(msg).catch(failure)))
         }
@@ -799,22 +848,22 @@ export struct Chat {
         })
         ForEach(rows(msg['attachments']),(file:Obj)=>{
           Row({space:10}) {
-            SymbolGlyph(str(file,'kind')==='audio'?$r('sys.symbol.waveform'):str(file,'kind').startsWith('video')?$r('sys.symbol.video'):$r('sys.symbol.folder')).fontSize(21).fontColor([accent])
-            Text(str(file,'kind')==='video_job'?'视频任务 · 查看进度':str(file,'name','文件')).fontColor(ink).fontSize(15).maxLines(3)
+            SymbolGlyph(str(file,'kind')==='audio'?$r('sys.symbol.waveform'):str(file,'kind').startsWith('video')?$r('sys.symbol.video'):$r('sys.symbol.folder')).fontSize(21).fontColor([mine?colorsFor(this.skyTheme).sentIcon:colorsFor(this.skyTheme).accent])
+            Text(str(file,'kind')==='video_job'?'视频任务 · 查看进度':str(file,'name','文件')).fontColor(mine?colorsFor(this.skyTheme).sentInk:colorsFor(this.skyTheme).ink).fontSize(15).maxLines(3)
           }.constraintSize({minHeight:48,maxWidth:'100%'}).onClick(()=>{
             if (str(file,'kind')==='video_job') this.fileMenu(file).catch(failure)
             else this.showPreview(file)
           }).gesture(LongPressGesture().onAction(()=>this.fileMenu(file).catch(failure)))
         })
         if (!str(msg,'content') && !msg['audio'] && !rows(msg['images']).length && !rows(msg['attachments']).length) {
-          Text(str(msg,'status')==='streaming'?'···':'回复未完成').fontColor(muted)
+          Text(str(msg,'status')==='streaming'?'···':'回复未完成').fontColor(mine?colorsFor(this.skyTheme).sentInk:colorsFor(this.skyTheme).muted)
         }
         ForEach(rows(msg['capability_diagnostics']),(r:Obj)=>{
           OptionRow({title:str(r,'name'),detail:str(r,'summary'),press:()=>this.settings('diagnose')})
         })
       }.constraintSize({maxWidth:mine?'84%':'90%'}).alignItems(mine?HorizontalAlign.End:HorizontalAlign.Start)
       .padding({left:14,right:14,top:msg['audio']?0:10,bottom:msg['audio'] && !this.expanded.includes(id(msg))?0:10})
-      .backgroundColor(mine?$r('app.color.sent_bubble'):paper)
+      .backgroundColor(mine?colorsFor(this.skyTheme).sentBubble:(hasMessageAudio(msg)?colorsFor(this.skyTheme).controlSurface:colorsFor(this.skyTheme).paper))
       .borderRadius({topLeft:mine?18:6,topRight:mine?6:18,bottomLeft:18,bottomRight:18})
       if (!mine) {
         ForEach(this.actions(index),(a:Obj,i:number)=>{this.actionChip(a,'map-'+id(msg)+'-'+str(a,'action_id',String(i)))})
@@ -824,20 +873,20 @@ export struct Chat {
   @Builder
   startChat() {
     Column({space:16}) {
-      SymbolGlyph($r('sys.symbol.leaf')).fontSize(44).fontColor([accent])
-      Text('今天，想聊些什么？').fontSize(26).fontWeight(FontWeight.Medium).fontColor(ink)
-      Text('一点近况，或一个没想清楚的念头。').fontSize(15).fontColor(muted)
+      SymbolGlyph($r('sys.symbol.leaf')).fontSize(44).fontColor([colorsFor(this.skyTheme).leaf])
+      Text('今天，想聊些什么？').fontSize(26).fontWeight(FontWeight.Medium).fontColor(colorsFor(this.skyTheme).ink)
+      Text('一点近况，或一个没想清楚的念头。').fontSize(15).fontColor(colorsFor(this.skyTheme).muted)
       ForEach(['今天发生了一件小事','有件事，想一起想想','我想让你记住一个偏好'],(s:string)=>{
-        Text(s).fontSize(15).fontColor(ink).padding({left:16,right:16,top:14,bottom:14})
-          .constraintSize({minHeight:48}).backgroundColor(paper).borderRadius(22).onClick(()=>{this.draft=s;this.audioMode=false;this.client=uuid()})
+        Text(s).fontSize(15).fontColor(colorsFor(this.skyTheme).ink).padding({left:16,right:16,top:14,bottom:14})
+          .constraintSize({minHeight:48}).backgroundColor(colorsFor(this.skyTheme).controlSurface).borderRadius(22).onClick(()=>{this.draft=s;this.audioMode=false;this.client=uuid()})
       })
     }.width('100%').alignItems(HorizontalAlign.Start).padding({top:36,bottom:20})
   }
   @Builder
   itemAction(icon: Resource,label: string,kind: string) {
     Column({space:6}) {
-      Stack() { SymbolGlyph(icon).fontSize(23).fontColor([accent]) }.width(48).height(48).backgroundColor(tint).borderRadius(18)
-      Text(label).fontColor(ink).fontSize(13).width('100%').textAlign(TextAlign.Center)
+      Stack() { SymbolGlyph(icon).fontSize(23).fontColor([colorsFor(this.skyTheme).accent]) }.width(48).height(48).backgroundColor(colorsFor(this.skyTheme).tint).borderRadius(18)
+      Text(label).fontColor(colorsFor(this.skyTheme).ink).fontSize(13).width('100%').textAlign(TextAlign.Center)
     }.layoutWeight(1).alignItems(HorizontalAlign.Center).onClick(()=>{
       if (['camera','photos','files'].includes(kind)) this.attach(kind)
       else {this.mode=kind;this.showSheet=false;this.audioMode=false;this.client=uuid()}
@@ -848,7 +897,7 @@ export struct Chat {
     Scroll() {
       Column({space:16}) {
         Row() {
-          Text(this.sheet==='add'?'发送':this.sheet==='info'?'详情':'会话工具').fontSize(18).fontWeight(FontWeight.Medium).fontColor(ink).layoutWeight(1)
+          Text(this.sheet==='add'?'发送':this.sheet==='info'?'详情':'会话工具').fontSize(18).fontWeight(FontWeight.Medium).fontColor(colorsFor(this.skyTheme).ink).layoutWeight(1)
           Glyph({icon:$r('sys.symbol.xmark'),label:'关闭',press:()=>this.showSheet=false})
         }.width('100%').alignItems(VerticalAlign.Center)
         if (this.sheet==='add') {
@@ -857,17 +906,17 @@ export struct Chat {
             this.itemAction($r('sys.symbol.picture_on_square'),'相册','photos')
             this.itemAction($r('sys.symbol.folder'),'文件','files')
           }.width('100%')
-          Divider().color($r('app.color.line'))
-          Text('创作').fontSize(14).fontColor(muted)
+          Divider().color(colorsFor(this.skyTheme).line)
+          Text('创作').fontSize(14).fontColor(colorsFor(this.skyTheme).muted)
           Row() {
             this.itemAction($r('sys.symbol.wand_and_stars'),'生成图片','image')
             this.itemAction($r('sys.symbol.video'),'生成视频','video')
             Column().layoutWeight(1)
           }.width('100%')
         } else if (this.sheet==='info') {
-          Text(this.info).fontSize(15).fontColor(ink).copyOption(CopyOptions.LocalDevice)
+          Text(this.info).fontSize(15).fontColor(colorsFor(this.skyTheme).ink).copyOption(CopyOptions.LocalDevice)
         } else {
-          Text((obj(this.caps['tools'])['enabled']?'自动工具已开启':'自动工具未开启')+'  ·  MCP '+num(obj(this.caps['tools']),'mcp_enabled')+' 个').fontColor(muted)
+          Text((obj(this.caps['tools'])['enabled']?'自动工具已开启':'自动工具未开启')+'  ·  MCP '+num(obj(this.caps['tools']),'mcp_enabled')+' 个').fontColor(colorsFor(this.skyTheme).muted)
           Search({value:this.query,placeholder:'联网搜索'}).height(48).onChange(t=>this.query=t).onSubmit(()=>this.search().catch(failure))
           Action({title:'搜索互联网',press:()=>this.search().catch(failure)})
           ForEach(this.results,(r:Obj)=>{
@@ -888,7 +937,7 @@ export struct Chat {
   composer() {
     if (this.recording) {
       Text((this.cancelling?'松开取消':'松开发送 · 上滑取消')+'   '+(60-this.seconds)+' 秒').fontSize(15)
-        .fontColor(this.cancelling?danger:accent).padding(12)
+        .fontColor(this.cancelling?danger:colorsFor(this.skyTheme).accent).padding(12)
     }
     if (this.voice['data'] && !this.busy) {
       Row() {
@@ -904,7 +953,7 @@ export struct Chat {
           ForEach(this.items,(file:Obj,i:number)=>{
             Row() {
               if (file['data']) { Image(imageURL(file)).width(52).height(52).borderRadius(10).onClick(()=>this.showPreview(file)) }
-              else { Text(str(file,'name')).fontColor(ink).fontSize(14).constraintSize({maxWidth:120}).maxLines(2).onClick(()=>this.showPreview(file)) }
+              else { Text(str(file,'name')).fontColor(colorsFor(this.skyTheme).ink).fontSize(14).constraintSize({maxWidth:120}).maxLines(2).onClick(()=>this.showPreview(file)) }
               Glyph({icon:$r('sys.symbol.xmark'),label:'移除附件',press:()=>{this.items=this.items.filter((_,j)=>i!==j);this.client=uuid()}})
             }
           })
@@ -914,8 +963,8 @@ export struct Chat {
     Row({space:4}) {
       Glyph({label:'添加附件和创作',press:()=>{if(!this.busy){this.sheet='add';this.showSheet=true}}})
       if (this.audioMode) {
-        Text(this.recording?(this.cancelling?'松开取消':'松开发送'):'按住说话').fontSize(16).fontColor(ink)
-          .textAlign(TextAlign.Center).layoutWeight(1).height(48).borderRadius(24).backgroundColor(this.recording?tint:paper)
+        Text(this.recording?(this.cancelling?'松开取消':'松开发送'):'按住说话').fontSize(16).fontColor(colorsFor(this.skyTheme).ink)
+          .textAlign(TextAlign.Center).layoutWeight(1).height(48).borderRadius(24).backgroundColor(this.recording?colorsFor(this.skyTheme).tint:colorsFor(this.skyTheme).paper)
           .onTouch(e=>{
             if (e.type===TouchType.Down) this.hold(e.touches[0].windowY)
             if (e.type===TouchType.Move && this.held) this.cancelling=e.touches[0].windowY<this.finger-60
@@ -923,7 +972,7 @@ export struct Chat {
           })
       } else {
         TextArea({text:this.draft,placeholder:this.mode==='chat'?'想说什么，都可以…':'描述想创作的内容'})
-          .layoutWeight(1).fontSize(16).lineHeight(24).backgroundColor(Color.Transparent).fontColor(ink)
+          .layoutWeight(1).fontSize(16).lineHeight(24).backgroundColor(Color.Transparent).fontColor(colorsFor(this.skyTheme).ink)
           .padding({left:4,right:4,top:12,bottom:12}).maxLines(5)
           .constraintSize({minHeight:48,maxHeight:144}).onChange(t=>{this.draft=t;this.client=uuid()}).enabled(!this.busy)
       }
@@ -934,27 +983,28 @@ export struct Chat {
         Glyph({icon:this.busy?$r('sys.symbol.xmark'):$r('sys.symbol.arrow_up'),label:this.busy?'停止回复':'发送',solid:true,
           press:()=>{if (this.busy) { if (!this.adding) this.cancel().catch(failure) } else this.send()}})
       }
-    }.alignItems(VerticalAlign.Center).padding(5).width('100%').backgroundColor(paper).borderRadius(29)
+    }.alignItems(VerticalAlign.Center).padding(5).width('100%').backgroundColor(colorsFor(this.skyTheme).paper).borderRadius(29)
+      .border({width:1,color:colorsFor(this.skyTheme).composerEdge})
       .shadow({radius:12,color:'#0C103828',offsetY:3})
   }
   @Builder
   main() {
     Column({space:6}) {
       Row({space:4}) {
-        Glyph({icon:$r('sys.symbol.line_3_horizontal'),label:'机器人与通话记录',press:()=>this.openDrawer()})
+        Glyph({icon:$r('sys.symbol.line_3_horizontal'),label:'打开侧边栏',press:()=>this.openDrawer()})
         Column({space:2}) {
           Row({space:6}) {
-            Text(str(this.bot,'name','聊天')).fontSize(20).fontWeight(FontWeight.Medium).fontColor(ink).maxLines(1)
+            Text(str(this.bot,'name','聊天')).fontSize(20).fontWeight(FontWeight.Medium).fontColor(colorsFor(this.skyTheme).ink).maxLines(1)
               .textOverflow({overflow:TextOverflow.Ellipsis}).constraintSize({maxWidth:'85%'})
-            SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(12).fontColor([muted])
+            SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(12).fontColor([colorsFor(this.skyTheme).muted])
           }
-          if (this.busy) { Text(this.adding?'正在添加附件…':'对方正在输入…').fontColor(accent).fontSize(12) }
+          if (this.busy) { Text(this.adding?'正在添加附件…':'对方正在输入…').fontColor(colorsFor(this.skyTheme).accent).fontSize(12) }
         }.alignItems(HorizontalAlign.Start).layoutWeight(1).constraintSize({minHeight:48}).justifyContent(FlexAlign.Center)
           .onClick(()=>{this.sheet='tools';this.showSheet=true}).accessibilityText(str(this.bot,'name')+'，会话工具')
         Glyph({icon:$r('sys.symbol.phone'),label:'语音通话',press:()=>this.dial().catch(failure)})
       }.width('100%').constraintSize({minHeight:headerHeight}).alignItems(VerticalAlign.Center)
         .padding({left:gutter-12,right:gutter-12})
-      if (this.loading) { LoadingProgress().width(36).color(accent) }
+      if (this.loading) { LoadingProgress().width(36).color(colorsFor(this.skyTheme).accent) }
       List({scroller:this.scroll,space:12}) {
         if (!this.messages.length && !this.loading) { ListItem() {this.startChat()} }
         ForEach(this.messages,(msg:Obj,index:number)=>{
@@ -965,10 +1015,10 @@ export struct Chat {
             Row() {
               Blank()
               Row({space:10}) {
-                Text(Math.ceil(num(this.voice,'duration_ms')/1000)+'″').fontSize(16).fontColor(ink)
-                LoadingProgress().width(20).height(20).color(accent)
+                Text(Math.ceil(num(this.voice,'duration_ms')/1000)+'″').fontSize(16).fontColor(colorsFor(this.skyTheme).sentInk)
+                LoadingProgress().width(20).height(20).color(colorsFor(this.skyTheme).sentIcon)
               }.padding({left:14,right:14}).constraintSize({minHeight:48,minWidth:116}).justifyContent(FlexAlign.End)
-                .backgroundColor($r('app.color.sent_bubble')).borderRadius({topLeft:18,topRight:6,bottomLeft:18,bottomRight:18})
+                .backgroundColor(colorsFor(this.skyTheme).sentBubble).borderRadius({topLeft:18,topRight:6,bottomLeft:18,bottomRight:18})
                 .accessibilityText('正在发送语音消息')
             }.width('100%')
           }
@@ -982,13 +1032,19 @@ export struct Chat {
           Action({title:'刷新',press:()=>this.load()})
         }
       }
-      if (this.bot['archived']) {Text('机器人已停用，仅可查看记录').fontColor(muted)}
+      if (this.bot['archived']) {Text('机器人已停用，仅可查看记录').fontColor(colorsFor(this.skyTheme).muted)}
       else {this.composer()}
     }.width('100%').height('100%').padding({left:12,right:12,top:barPadding,bottom:8})
       .bindSheet($$this.showSheet,this.panel(),panelStyle())
   }
   build() {
     Stack() {
+      if (this.skyTheme && this.skyScenery && !this.layer && !this.messages.length && !this.loading && !this.busy) {
+        Column() {
+          Blank()
+          Image($r('app.media.qiban_meadow')).width('100%').height('25%').objectFit(ImageFit.Cover)
+        }.width('100%').height('100%').padding({bottom:76}).hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+      }
       this.main()
       if (this.layer==='drawer') { this.drawer() }
       else if (this.layer==='record') {this.callRecord()}

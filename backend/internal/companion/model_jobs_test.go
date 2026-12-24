@@ -64,6 +64,7 @@ func TestModelJobsSevenCapabilitiesPollAndRecover(t *testing.T) {
 			defer remote.Close()
 			p := NewCompatibleProvider()
 			p.TaskStore = store
+			p.RecordUsage = store.recordUsage(nil)
 			v := jobFixture(remote.URL, cap, "async_poll", nil)
 			input := ModelJobInput{Text: "test", Inputs: []string{"one"}, Documents: []string{"one"}}
 			first, e := p.createModelJob(context.Background(), v, input)
@@ -80,6 +81,15 @@ func TestModelJobsSevenCapabilitiesPollAndRecover(t *testing.T) {
 			done, e := recovered.advanceModelTask(context.Background(), first.ID)
 			if e != nil || done.State != "succeeded" || queries.Load() != 1 || done.Output.Text != "finished" {
 				t.Fatal(done, e)
+			}
+			var status string
+			var units []byte
+			if err := store.db.QueryRow("SELECT status,units FROM model_usage WHERE id=$1", first.ID).Scan(&status, &units); err != nil || status != "completed" {
+				t.Fatal(status, err)
+			}
+			var metrics map[string]float64
+			if err := json.Unmarshal(units, &metrics); err != nil || cap == "image" && metrics["image_1_width"] != 1 || cap == "tts" && (metrics["characters"] != 4 || metrics["audio_output_seconds"] != 1) {
+				t.Fatal("missing final usage", cap, metrics)
 			}
 			var saved string
 			if e = store.db.QueryRow("SELECT job_input::text FROM model_tasks WHERE id=$1", first.ID).Scan(&saved); e != nil || saved != "{}" {
@@ -104,7 +114,7 @@ func TestModelCallbackEarlyDeliveryReplayAndTerminalFence(t *testing.T) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		callbackURL = in.Callback
-		early := []byte(`{"task_id":"remote-early","state":"succeeded","output":{"text":"early-result"}}`)
+		early := []byte(`{"task_id":"remote-early","state":"succeeded","output":{"text":"early-result"},"usage":{"input_tokens":50,"output_tokens":10,"input_tokens_details":{"cached_tokens":5}}}`)
 		if code := callbackRequest(t, callbackURL, early, "event1", "callback-key"); code != 202 {
 			t.Error("early callback rejected", code)
 		}
@@ -116,7 +126,7 @@ func TestModelCallbackEarlyDeliveryReplayAndTerminalFence(t *testing.T) {
 	if e != nil || task.State != "succeeded" || task.Text != "early-result" {
 		t.Fatal(task, e)
 	}
-	body := []byte(`{"task_id":"remote-early","state":"succeeded","output":{"text":"early-result"}}`)
+	body := []byte(`{"task_id":"remote-early","state":"succeeded","output":{"text":"early-result"},"usage":{"input_tokens":50,"output_tokens":10,"input_tokens_details":{"cached_tokens":5}}}`)
 	if code := callbackRequest(t, callbackURL, body, "event1", "bad-key"); code != 401 {
 		t.Fatal("invalid signature accepted", code)
 	}
@@ -133,6 +143,10 @@ func TestModelCallbackEarlyDeliveryReplayAndTerminalFence(t *testing.T) {
 	done, _ := store.findModelTask(context.Background(), "id", task.ID)
 	if done.State != "succeeded" || done.Text != "early-result" || calls.Load() != 1 {
 		t.Fatal("terminal state changed", done)
+	}
+	var n int
+	if err := store.db.QueryRow("SELECT count(*) FROM model_usage WHERE id=$1 AND total_tokens=60 AND cached_tokens=5 AND status='completed'", task.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatal("final usage missing or duplicated", n, err)
 	}
 	var snap []byte
 	_ = store.db.QueryRow("SELECT snapshot FROM model_tasks WHERE id=$1", task.ID).Scan(&snap)

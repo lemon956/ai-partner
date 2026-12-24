@@ -38,11 +38,11 @@ class LeftDrawer(private val host:MainActivity):Dialog(host) {
     }
     val drawerWidth=minOf((host.resources.displayMetrics.widthPixels*.86f).toInt(),host.dp(360))
     val panel=host.column().apply {
-        contentDescription="机器人与通话记录侧边抽屉";accessibilityPaneTitle="机器人与通话记录"
+        accessibilityPaneTitle="我的陪伴"
         setPadding(host.dp(20),host.dp(18),host.dp(20),host.dp(18))
         background=host.rounded(Palette.canvas,0).apply { cornerRadii=floatArrayOf(0f,0f,host.dp(26).toFloat(),host.dp(26).toFloat(),host.dp(26).toFloat(),host.dp(26).toFloat(),0f,0f) }
     }
-    private val scrim=View(host).apply { setBackgroundColor(0x550F1C15);contentDescription="关闭机器人侧栏";setOnClickListener { dismiss() } }
+    private val scrim=View(host).apply { setBackgroundColor(0x5514171B);contentDescription="关闭机器人侧栏";setOnClickListener { dismiss() } }
     var closing=false;private set
     init {
         requestWindowFeature(Window.FEATURE_NO_TITLE)

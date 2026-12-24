@@ -70,6 +70,7 @@ var purposeCheckSchema string
 var portraitSchema string
 
 type Store struct {
+	pricing      func(context.Context, *ConfigManager, *Settings)
 	db           *sql.DB
 	Clock        Clock
 	vectorSchema string // quoted namespace when the connection excludes application schemas
@@ -173,6 +174,12 @@ var checkHistorySchema string
 //go:embed migrations/031_portrait_devices.sql
 var portraitDeviceSchema string
 
+//go:embed migrations/032_personal_avatar.sql
+var personalAvatarSchema string
+
+//go:embed migrations/033_pricing.sql
+var pricingSchema string
+
 func (s *Store) migrate(ctx context.Context) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(73916021)"); err != nil {
@@ -186,7 +193,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_migrations").Scan(&version); err != nil {
 			return err
 		}
-		if version > 31 {
+		if version > 33 {
 			return errors.New("数据库版本高于当前应用，请升级应用")
 		}
 		if version == 0 {
@@ -445,6 +452,22 @@ func (s *Store) migrate(ctx context.Context) error {
 				return err
 			}
 		}
+		if version < 32 {
+			if _, err := tx.ExecContext(ctx, personalAvatarSchema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(32)"); err != nil {
+				return err
+			}
+		}
+		if version < 33 {
+			if _, err := tx.ExecContext(ctx, pricingSchema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(33)"); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, adminAccountSchema); err != nil {
 			return err
 		}
@@ -483,6 +506,7 @@ func (s *Store) Settings(ctx context.Context) (Settings, error) {
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return Settings{}, err
 	}
+	value.Usage.Legacy = nil
 	return value, value.Validate()
 }
 

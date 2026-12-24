@@ -315,8 +315,20 @@ func TestModelCatalogMigrationSharingAndRevisionConflicts(t *testing.T) {
 		t.Fatal("startup replaced database catalog with old YAML")
 	}
 	c.Models[0].Enabled = false
-	if err := s.SaveCatalog(ctx, *c); err == nil {
-		t.Fatal("bound model was disabled silently")
+	bound := c.Bindings["chat"].ModelID
+	if err := s.SaveCatalog(ctx, *c); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BootstrapCatalog(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.Catalog(ctx)
+	if err != nil || saved.Models[0].Enabled || !saved.Models[1].Enabled || saved.Bindings["chat"].ModelID != bound {
+		t.Fatal("pause was lost on restart or affected a sibling on the same endpoint", err)
+	}
+	saved.Endpoints[0].Enabled = false
+	if err := s.SaveCatalog(ctx, *saved); err == nil {
+		t.Fatal("a paused model must not bypass checks on its bound service")
 	}
 }
 
@@ -445,7 +457,7 @@ func TestV1DatabaseMigratesWithoutLosingMessagesOrPromotingPending(t *testing.T)
 	}
 	var version int
 	_ = s.db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version)
-	if version != 31 {
+	if version != 33 {
 		t.Fatal("schema was not upgraded")
 	}
 }

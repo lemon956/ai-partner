@@ -14,6 +14,7 @@ import (
 )
 
 type modelTaskSnapshot struct {
+	InputUnits     map[string]float64  `json:"input_units,omitempty"`
 	Compatibility  *ProtocolDefinition `json:"compatibility,omitempty"`
 	Profile        Profile             `json:"profile"`
 	Connection     ModelEndpoint       `json:"connection"`
@@ -134,6 +135,7 @@ func (p *CompatibleProvider) createModelTask(ctx context.Context, profile Profil
 				return ModelTask{}, err
 			}
 		}
+		p.TaskStore.markFailedUsage(ctx, existing.ID)
 		_, err = p.TaskStore.db.ExecContext(ctx, "UPDATE model_tasks SET dedup_key=id WHERE id=$1 AND dedup_key=$2", existing.ID, dedup)
 		if err != nil {
 			return ModelTask{}, err
@@ -154,7 +156,7 @@ func (p *CompatibleProvider) createModelTask(ctx context.Context, profile Profil
 	connection := profile.effectiveConnection()
 	conversation, _ := ctx.Value(usageContextKey{}).(string)
 	definition := profile.definition()
-	snapshot, _ := json.Marshal(modelTaskSnapshot{Profile: profile, Connection: connection, Operation: op, Purpose: profile.purpose, ConversationID: conversation, AudioFormat: format, Compatibility: &definition})
+	snapshot, _ := json.Marshal(modelTaskSnapshot{Profile: profile, Connection: connection, Operation: op, Purpose: profile.purpose, ConversationID: conversation, AudioFormat: format, Compatibility: &definition, InputUnits: audioMeasurement(data, true)})
 	id := identifier()
 	bindAgentTrace(ctx, "task:", id)
 	timeout := 4 * time.Hour
@@ -206,6 +208,9 @@ func (p *CompatibleProvider) advanceModelTask(ctx context.Context, id string) (o
 			case "canceled", "cancelled":
 				state = "cancelled"
 			}
+			if containsString([]string{"failed", "canceled", "timed_out"}, out.State) {
+				s.markFailedUsage(ctx, id)
+			}
 			step.end(state, spanFields{"task_id": id, "model_id": task.ModelID, "result": out.State})
 		}()
 	}
@@ -255,6 +260,7 @@ func (p *CompatibleProvider) advanceModelTask(ctx context.Context, id string) (o
 	profile.connectionQuery = snap.Connection.Query
 	profile.purpose = snap.Purpose
 	ctx = usageConversation(ctx, snap.ConversationID)
+	ctx = usageUnits(ctx, snap.InputUnits)
 	ctx = context.WithValue(ctx, audioFormatContextKey{}, snap.AudioFormat)
 	if snap.Compatibility != nil {
 		driver, exists := protocolRegistry[snap.Compatibility.Driver]
@@ -285,6 +291,7 @@ func (p *CompatibleProvider) advanceModelTask(ctx context.Context, id string) (o
 		}
 		meter := p.meter(ctx, profile)
 		meter.record.ID = id
+		meter.async = true
 		submittedID, submitErr := adapter.Tasks.Submit(work, p, profile, remoteID, audioURL)
 		err = submitErr
 		if err == nil && submittedID != "" {
@@ -299,9 +306,23 @@ func (p *CompatibleProvider) advanceModelTask(ctx context.Context, id string) (o
 	} else {
 		var text string
 		var done bool
+		metrics := &usageMeter{recognition: true, record: UsageRecord{Units: map[string]float64{}}}
+		work = context.WithValue(work, taskMetricsKey{}, metrics)
 		text, done, err = adapter.Tasks.Query(work, p, profile, remoteID)
 		if err == nil && done {
-			_, err = s.db.ExecContext(ctx, "UPDATE model_tasks SET state='succeeded',result=$2,error='',updated_at=now() WHERE id=$1 AND state IN ('submitting','submitted')", id, text)
+			err = s.transaction(ctx, func(tx *sql.Tx) error {
+				res, e := tx.ExecContext(ctx, "UPDATE model_tasks SET state='succeeded',result=$2,error='',updated_at=now() WHERE id=$1 AND state IN ('submitting','submitted')", id, text)
+				if e != nil {
+					return e
+				}
+				if n, _ := res.RowsAffected(); n == 0 {
+					return nil
+				}
+				return finishTaskUsage(ctx, tx, id, "succeeded", metrics.record)
+			})
+			if err != nil {
+				return task, err
+			}
 		}
 	}
 	if err != nil {
@@ -448,6 +469,7 @@ func (s *Server) cancelModelTask(w http.ResponseWriter, r *http.Request) error {
 	if n == 0 {
 		return httpError{409, "任务不存在或已经结束"}
 	}
+	s.Store.markFailedUsage(r.Context(), r.PathValue("id"))
 	writeJSON(w, 200, map[string]string{"status": "canceled"})
 	return nil
 }

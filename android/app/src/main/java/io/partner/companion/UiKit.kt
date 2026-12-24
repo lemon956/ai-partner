@@ -11,33 +11,46 @@ import android.widget.*
 
 object Palette {
     var dark=false; private set
-    fun configure(configuration:android.content.res.Configuration) { dark=configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK==android.content.res.Configuration.UI_MODE_NIGHT_YES }
-    private fun tone(light:Long,night:Long)=Color.parseColor("#%06X".format(if(dark)night else light))
-    val canvas get()=tone(0xF7F8F3,0x111A17)
-    val surface get()=tone(0xFFFFFF,0x1C2822)
-    val ink get()=tone(0x213D34,0xE7EEE7)
-    val muted get()=tone(0x56675F,0xB0C0B6)
-    val accent get()=tone(0x285C48,0xA5D5B9)
-    val onAccent get()=tone(0xFFFFFF,0x163B2A)
-    val accentText get()=tone(0x285C48,0xB8E5CA)
-    val soft get()=tone(0xE4EEE3,0x294535)
-    val inset get()=tone(0xEDF0E8,0x24332B)
-    val line get()=tone(0xDAE2D8,0x3B4B40)
-    val switchOff get()=tone(0xD6E0D8,0x293C32)
-    val switchOutline get()=tone(0x61776A,0xA8BCAD)
-    val switchOn get()=tone(0x285C48,0xA5D5B9)
-    val switchThumbOn get()=tone(0xFFFFFF,0x163B2A)
-    val switchThumbOff get()=tone(0x536B5D,0xB3C9BA)
+    var sky=false; private set
+    fun configure(configuration:android.content.res.Configuration,skyTheme:Boolean=false) {
+        dark=configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK==android.content.res.Configuration.UI_MODE_NIGHT_YES
+        sky=skyTheme
+    }
+    private fun tone(light:Int,night:Int,skyLight:Int=light,skyNight:Int=night):Int {
+        val rgb=if(sky) { if(dark) skyNight else skyLight } else { if(dark) night else light }
+        return Color.BLACK or rgb
+    }
+    val canvas get()=tone(0xFFFFFF,0x141619,0xF3F8FD,0x122337)
+    val surface get()=tone(0xFFFFFF,0x1E2125,0xFFFFFF,0x1B3148)
+    val ink get()=tone(0x202427,0xF1F2F4,0x142F48,0xF0F6FF)
+    val muted get()=tone(0x61666C,0xB9BDC4,0x415B74,0xB4CBE0)
+    val accent get()=tone(0x222629,0xE6E8EC,0x2367A6,0x9FCFFB)
+    val onAccent get()=tone(0xFFFFFF,0x202327,0xFFFFFF,0x102D4A)
+    val accentText get()=tone(0x30353B,0xE6E8EC,0x154E86,0xC6E4FF)
+    val soft get()=tone(0xECEEF1,0x32363C,0xDCEEFF,0x2B4C6C)
+    val chart get()=tone(0x505966,0xB8C2CE,0x3978B6,0x99CDFB)
+    val inset get()=tone(0xF4F6F6,0x282C31,0xE8F1FA,0x243E56)
+    val line get()=tone(0xDFE3E4,0x41464E,0xD5E2EE,0x425D74)
+    val sentBubble get()=tone(0xF1F3F4,0x32363C,0x2B6CAF,0x285C91)
+    val pinnedSurface get()=tone(0xF4F5F7,0x32363C,0xE8F1E1,0x254137)
+    val sentInk get()=if(sky)Color.WHITE else ink
+    val highlight get()=if(sky)tone(0x43673C,0xB2DA9C) else if(dark)accent else accentText
+    val secondaryControl get()=if(dark||sky)surface else inset
+    val switchOff get()=tone(0xE5E8E9,0x33373D)
+    val switchOutline get()=tone(0x656B70,0xB5BAC2)
+    val switchOn get()=if(sky)accent else highlight
+    val switchThumbOn get()=tone(0xFFFFFF,0x202327,0xFFFFFF,0x102D4A)
+    val switchThumbOff get()=tone(0x50565B,0xBDC1C9)
     val danger get()=tone(0xA43837,0xFFB4AB)
     val dangerFill=Color.rgb(177,63,59)
     val dangerSoft get()=tone(0xF9E7E3,0x4A2421)
-    val callCanvas=Color.rgb(8,27,26)
-    val callGlass=Color.argb(170,14,36,34)
-    val callButton=Color.rgb(53,78,73)
-    val callActive=Color.rgb(221,248,235)
-    val callSurface=Color.rgb(40,65,52)
-    val callInk=Color.rgb(238,244,232)
-    val callMuted=Color.rgb(186,207,190)
+    val callCanvas=Color.rgb(18,21,26)
+    val callGlass=Color.argb(170,28,32,39)
+    val callButton=Color.rgb(65,73,83)
+    val callActive=Color.rgb(231,236,243)
+    val callSurface=Color.rgb(55,63,74)
+    val callInk=Color.rgb(241,244,248)
+    val callMuted=Color.rgb(194,201,210)
 }
 
 object UiSpace { const val xs=4;const val sm=8;const val md=12;const val page=20;const val section=24;const val large=32 }
@@ -90,6 +103,7 @@ class Glyph(private val name:String,private val color:Int=Palette.ink,private va
             "image"->{canvas.drawRoundRect(3f,3f,21f,21f,4f,4f,p);canvas.drawCircle(8f,8f,1.5f,p);path { moveTo(3f,17f);lineTo(9f,11f);lineTo(14f,16f);lineTo(17f,13f);lineTo(21f,17f) } }
             "volume"->{path { moveTo(4f,9f);lineTo(8f,9f);lineTo(13f,5f);lineTo(13f,19f);lineTo(8f,15f);lineTo(4f,15f);close() };path { moveTo(17f,8f);quadTo(21f,12f,17f,16f) } }
             "copy"->{canvas.drawRoundRect(8f,7f,20f,21f,3f,3f,p);path { moveTo(15f,3f);lineTo(7f,3f);quadTo(4f,3f,4f,6f);lineTo(4f,16f) } }
+            "grid"->{for(x in listOf(3f,13.5f))for(y in listOf(3f,13.5f))canvas.drawRoundRect(x,y,x+7.5f,y+7.5f,2f,2f,p)}
             "more"->{p.style=Paint.Style.FILL;listOf(5f,12f,19f).forEach { canvas.drawCircle(it,12f,1.5f,p) } }
             "bell"->{path { moveTo(4f,17f);quadTo(7f,15f,7f,10f);cubicTo(7f,3f,17f,3f,17f,10f);quadTo(17f,15f,20f,17f);close() };path { moveTo(9f,21f);quadTo(12f,23f,15f,21f) } }
             "check"->path { moveTo(5f,12f);lineTo(10f,17f);lineTo(20f,6f) }

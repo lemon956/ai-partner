@@ -23,7 +23,7 @@ class CalendarSync(private val context:Context,private val store:SessionStore,pr
     private val worker=Executors.newSingleThreadScheduledExecutor()
     private var task:ScheduledFuture<*>?=null
     private var nextSnapshot=0L
-    fun available():JSONArray {require(DevicePrivacy(context).allowed("calendar")){"请在我的 → 隐私设置中允许系统日历访问"};return PartnerCalendarNative.execute(context,obj("action" to "authorize")) as JSONArray}
+    fun available():JSONArray {require(DevicePrivacy(context).allowed("calendar")){"请在更多 → 隐私设置中允许系统日历访问"};return PartnerCalendarNative.execute(context,obj("action" to "authorize")) as JSONArray}
     fun connect(c:Connection,calendars:JSONArray,mode:String="custom") {synchronized(pollLock){
         val current=available().objects().associateBy {it.getString("id")}
         val chosen=calendars.objects().map {selection->

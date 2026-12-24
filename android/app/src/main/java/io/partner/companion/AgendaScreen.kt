@@ -132,7 +132,7 @@ fun MainActivity.editCalendar(item:JSONObject?=null,seedTitle:String="") {
             val targetButton=button(targetLabel(target)) {}
             targetButton.setOnClickListener {task({api.array(it,"/devices").objects()}){devices->
                 val options=calendarTargetOptions(devices,localID).filter { !it.local || privacy.allowed("calendar") }
-                if(options.isEmpty()){alert("系统日历尚未连接","请在我的 → 应用设置 → 日历管理中检查连接。");return@task}
+                if(options.isEmpty()){alert("系统日历尚未连接","请在更多 → 应用设置 → 日历管理中检查连接。");return@task}
                 choose("日程保存位置",options.map {it.label}){index->target=options[index].target;targetButton.text=options[index].label}
             }};addView(targetButton)
         }else addView(caption("保存到本机系统日历"))

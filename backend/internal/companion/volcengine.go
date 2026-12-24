@@ -100,6 +100,7 @@ func (p *CompatibleProvider) llmRerank(ctx context.Context, profile Profile, que
 // supports the retained file-transcription feature. This is not live ASR captions.
 func (p *CompatibleProvider) volcTranscribe(ctx context.Context, profile Profile, audio []byte, filename string) (text string, resultErr error) {
 	meter := p.meter(ctx, profile)
+	meter.measurePCM(audio)
 	defer func() { meter.err = resultErr; meter.finish() }()
 
 	body, _ := json.Marshal(map[string]any{"user": map[string]string{"uid": "partner"}, "audio": map[string]string{"data": base64.StdEncoding.EncodeToString(audio)}, "request": map[string]any{"model_name": "bigmodel", "enable_itn": true, "enable_punc": true}})

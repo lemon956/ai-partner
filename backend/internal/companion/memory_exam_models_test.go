@@ -105,9 +105,6 @@ func examFixture(t *testing.T, s *Store) *atomic.Int32 {
 	}
 	cfg.EmbeddingProfileID = "embedding"
 	cfg.RerankProfileID = "rerank"
-	for _, p := range cfg.Profiles {
-		cfg.Usage.Prices = append(cfg.Usage.Prices, UsagePrice{ModelID: p.ID, Currency: "CNY", Unit: "requests", UnitPrice: .01})
-	}
 	if err := s.SaveSettings(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -116,6 +113,17 @@ func examFixture(t *testing.T, s *Store) *atomic.Int32 {
 
 func TestExamBatchModels(t *testing.T) {
 	s := testStore(t)
+	// The local HTTP fixture has no public tariff. Simulate the read-only
+	// pricing service separately, including loss of its quote after refresh.
+	var unavailable atomic.Bool
+	s.pricing = func(_ context.Context, _ *ConfigManager, cfg *Settings) {
+		if unavailable.Load() {
+			return
+		}
+		for _, p := range cfg.Profiles {
+			cfg.Usage.Prices = append(cfg.Usage.Prices, UsagePrice{ModelID: p.ID, Currency: "CNY", Unit: "requests", UnitPrice: .01})
+		}
+	}
 	c := labClient(t, s)
 	in := examInput{Suite: "semantic", Sample: 30, Mode: "rerank", Limit: 300, Confirm: true}
 	c.request("POST", examPath+"/estimate", in, 422)
@@ -177,14 +185,7 @@ func TestExamBatchModels(t *testing.T) {
 		}
 		t.Fatal(v.Summary, v.Stats)
 	}
-	cfg, err := s.Settings(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.Usage.Prices = nil
-	if err = s.SaveSettings(context.Background(), cfg); err != nil {
-		t.Fatal(err)
-	}
+	unavailable.Store(true)
 	n.Store(0)
 	c.request("POST", examPath, in, 422)
 	q := decoded[examEstimate](t, c.request("POST", examPath+"/estimate", in, 200))

@@ -61,6 +61,11 @@ func (s *dashscopeTTS) Run(ctx context.Context, texts <-chan string, emit func([
 	defer s.stop()
 	defer s.conn.CloseNow()
 	defer func() { s.meter.err = resultErr; s.meter.finish() }()
+	if s.normalizePCM {
+		var savePCM func()
+		emit, savePCM = meteredPCM(s.meter, emit)
+		defer savePCM()
+	}
 	work, cancel := context.WithCancel(ctx)
 	sent := make(chan struct{})
 	finishing := make(chan struct{})

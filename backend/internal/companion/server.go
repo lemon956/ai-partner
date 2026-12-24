@@ -27,6 +27,8 @@ type httpError struct {
 func (e httpError) Error() string { return e.detail }
 
 type Server struct {
+	billingSync       sync.Mutex
+	billingTransport  http.RoundTripper
 	Store             *Store
 	Provider          ChatProvider
 	Config            Config
@@ -109,6 +111,8 @@ func NewServer(store *Store, provider ChatProvider, config Config) *Server {
 	s.route("GET /api/admin/portraits/{asset}", s.portraitData)
 	s.route("DELETE /api/admin/portraits/{asset}", s.deletePortrait)
 	s.route("GET /api/me", s.personalSummary)
+	s.route("GET /api/me/profile", s.personalProfile)
+	s.route("PATCH /api/me/profile", s.updatePersonalProfile)
 	s.route("GET /api/conversations/{id}", s.conversationInfo)
 	s.route("GET /api/conversations/{id}/message-receipts/{client}", s.messageReceipt)
 	s.route("GET /api/conversations", s.conversations)
@@ -136,6 +140,8 @@ func NewServer(store *Store, provider ChatProvider, config Config) *Server {
 	s.route("GET /api/conversations/{id}/memory-state", s.conversationMemoryState)
 	s.route("GET /api/admin/traces", s.agentTraceList)
 	s.route("GET /api/admin/traces/{id}", s.agentTraceDetail)
+	s.route("GET /api/admin/pricing", s.pricingReport)
+	s.route("POST /api/admin/pricing/sync", s.refreshPricing)
 	s.route("GET /api/admin/catalog", s.modelCatalog)
 	s.route("POST /api/admin/routing/preview", s.previewGlobalRouting)
 	s.route("POST /api/admin/routers/simulate", s.simulateRouter)
@@ -217,6 +223,11 @@ func (s *Store) EffectiveSettings(ctx context.Context, manager *ConfigManager) (
 	if catalog != nil {
 		value = catalog.apply(value)
 	}
+	resolver := s.pricing
+	if resolver == nil {
+		resolver = s.resolvePricing
+	}
+	resolver(ctx, manager, &value)
 	return value, nil
 }
 
@@ -368,6 +379,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func readInput(w http.ResponseWriter, r *http.Request, target any) error {
 	limit := int64(256 << 10)
+	if r.URL.Path == "/api/me/profile" {
+		limit = 3 << 20
+	}
 	if r.URL.Path == "/api/admin/catalog" || r.URL.Path == "/api/admin/routers/simulate" {
 		limit = 4 << 20
 	}
@@ -508,7 +522,7 @@ func (s *Server) conversations(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) personalSummary(w http.ResponseWriter, r *http.Request) error {
-	settings, err := s.currentSettings(r.Context())
+	profile, err := s.readPersonalProfile(r.Context())
 	if err != nil {
 		return err
 	}
@@ -526,7 +540,7 @@ func (s *Server) personalSummary(w http.ResponseWriter, r *http.Request) error {
 	if first.Valid {
 		since = stamp(first.Time)
 	}
-	writeJSON(w, 200, map[string]any{"user_name": settings.UserName, "first_chat_at": since,
+	writeJSON(w, 200, map[string]any{"user_name": profile.Name, "user_avatar": profile.Avatar, "first_chat_at": since,
 		"messages": messages, "memories": memories, "calls": calls})
 	return nil
 }
@@ -790,6 +804,9 @@ func (s *Server) chatTurn(w http.ResponseWriter, r *http.Request, input chatTurn
 		if input.Content == "" {
 			return httpError{422, "请填写希望生成或修改的图片描述"}
 		}
+	}
+	if profile.ID != "" && profile.EndpointID != "" && !profile.Enabled {
+		return httpError{422, "此用途的模型已暂停，请在管理后台的模型库中重新启用，或在功能模型中更换绑定。"}
 	}
 	if profile.BaseURL == "" || profile.missingModelIdentifier() {
 		if input.Mode == "image" {

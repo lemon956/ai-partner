@@ -48,3 +48,14 @@ test('duplicate configs for one mode stay distinguishable and are never silently
  assert.equal(bindModel('chat',model,{model_id:''},[endpoint],[protocol]).invocation,'server_stream');
  const selected=bindModel('chat',undefined,{model_id:'model',operation:'chat',invocation:'server_stream',temperature:0.2},[endpoint],[protocol]);assert.equal(selected.operation,undefined);assert.equal(selected.invocation,undefined);assert.equal(selected.temperature,0.2);
 });
+
+test('暂停保留原绑定和跟随关系，同时检查协议和服务，禁止新选用',()=>{
+ const paused={...model,enabled:false};
+ const copy={...catalog,models:[paused]};
+ assert.equal(catalogBindingsIssue(copy,[protocol]),'');
+ assert.equal(effectiveBinding(copy,'summary').model_id,model.id);
+ assert.ok(bindingInvocationChoices('chat',paused,[endpoint],[protocol]).every(c=>c.reason));
+ assert.match(catalogBindingsIssue({...copy,endpoints:[{...endpoint,enabled:false}]},[protocol]),/服务连接已停用/);
+ assert.match(catalogBindingsIssue({...copy,models:[{...paused,operations:{chat:{...operation,invocation:'request_response'}}}]},[{...protocol,invocations:['server_stream']}]),/协议/);
+ assert.equal(paused.enabled,false);
+});

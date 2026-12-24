@@ -252,7 +252,7 @@ export default function RouterPanel({ catalog, base, options, busy, change, publ
         )}
         <p className="hint">
           保留最近 5
-          次发布。切换版本后点击底部「保存路由模型」即可回滚。已绑定的路由需先在功能模型中解除绑定才能停用或删除。
+          次发布。切换版本后点击「保存路由模型」即可回滚。已绑定的路由需先在功能模型中解除绑定才能停用或删除。
         </p>
       </details>
       <nav className="catalog-nav router-tabs" aria-label="路由配置">

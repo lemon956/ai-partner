@@ -6,9 +6,27 @@ const ts = tsc ? require(resolve(dirname(fs.realpathSync(tsc)),'../lib/typescrip
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const wire = require('../../.build/hmos/test-js/core/Wire.js')
+test('first render resolves local colors without relying on a component getter',()=>{
+  const pages=resolve(__dirname,'../entry/src/main/ets/pages')
+  const theme=fs.readFileSync(resolve(pages,'Theme.ets'),'utf8')
+  const code=ts.transpileModule(theme,{compilerOptions:{target:ts.ScriptTarget.ES2021,module:ts.ModuleKind.CommonJS}}).outputText
+  const palette={}
+  new Function('exports','$r',code)(palette,key=>key)
+  const normal=palette.colorsFor(false), sky=palette.colorsFor(true)
+  assert.equal(normal.canvas,'app.color.canvas')
+  assert.equal(sky.canvas,'app.color.sky_canvas')
+  // The ArkUI compiler removed "get colors()" but kept reads of this.colors in initialRender.
+  for (const name of fs.readdirSync(pages).filter(n=>n.endsWith('.ets'))) {
+    const view=fs.readFileSync(resolve(pages,name),'utf8')
+    assert.doesNotMatch(view,/\bthis\.colors\./,name)
+    for (const [,role] of view.matchAll(/colorsFor\(this\.skyTheme\)\.(\w+)/g)) {
+      for (const colors of [normal,sky]) assert.match(colors[role],/^app\.color\./,name+' '+role)
+    }
+  }
+})
 // Exercise SDK-facing ArkTS methods with in-memory stand-ins for HarmonyOS services.
 function loadCore(name, mocks) {
-  assert.ok(['Call','Device','Media','Portrait'].includes(name))
+  assert.ok(['Call','Device','Media','Portrait','Api','Drafts'].includes(name))
   const source=fs.readFileSync(resolve(__dirname,'../entry/src/main/ets/core/'+name+'.ets'),'utf8')
   const code=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2021,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText
   const out={}
@@ -221,6 +239,47 @@ test('a failed metadata probe does not discard playable audio or leak extractors
 })
 
 // Run the page's actual non-UI approval methods without constructing ArkUI widgets.
+test('drawer pages open once after dismissal and go back to chat with motion on or off',()=>{
+  const page=name=>fs.readFileSync(resolve(__dirname,'../entry/src/main/ets/pages/'+name+'.ets'),'utf8')
+  const chat=page('Chat'), index=page('Index')
+  const dismiss=chat.slice(chat.indexOf('  private dismissDrawer('),chat.indexOf('  private async historyAction('))
+  const routes=index.slice(index.indexOf('  private openPage('),index.indexOf('  onBackPress()'))
+  const source='export class Drawer {\n'+dismiss+routes+'\n}'
+  const {outputText}=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2021,module:ts.ModuleKind.CommonJS}})
+  const out={}
+  new Function('exports','Curve',outputText)(out,{EaseIn:1})
+  for (const motion of [true,false]) for (const route of ['home','more']) {
+    const names=[]
+    let finish
+    const store={enabled:()=>motion}
+    const view=Object.assign(new out.Drawer(),{
+      layer:'drawer',alive:true,reveal:1,historyRevision:0,store,device:{store},
+      paths:{size:()=>names.length,getAllPathName:()=>names,pushPathByName:name=>names.push(name),pop:()=>names.pop()},
+      settings:name=>view.openPage(name),
+      getUIContext:()=>({animateTo:(opts,apply)=>{apply();finish=opts.onFinish}})
+    })
+    view.dismissDrawer(route)
+    if (motion) {
+      view.dismissDrawer('duplicate')
+      assert.deepEqual(names,[])
+      finish()
+    }
+    assert.equal(view.layer,'')
+    assert.deepEqual(names,[route])
+    if (route==='more') for (const nested of ['memory','agenda','app','voice','privacy']) {
+      view.openPage(nested)
+      assert.deepEqual(names,['more',nested])
+      view.goBack()
+      assert.deepEqual(names,['more'])
+    }
+    view.goBack()
+    assert.deepEqual(names,[])
+    view.layer='drawer'
+    view.dismissDrawer()
+    if (motion) finish()
+    assert.deepEqual(names,[])
+  }
+})
 function chatApproval(accept){
   const {device,request,state}=locationFixture()
   const page=fs.readFileSync(resolve(__dirname,'../entry/src/main/ets/pages/Chat.ets'),'utf8')
@@ -394,4 +453,110 @@ test('portrait synchronization reuses valid content and rejects corrupt replacem
   assert.equal(await current.sync(),true)
   assert.equal(current.mode(),'off')
   assert.equal(files.size,0)
+})
+test('profile photo uses an image-only picker, previews a cropped thumbnail and updates just the selected field',async()=>{
+  const size={width:960,height:640}
+  const calls=[],cropped=[],scaled=[],pickOptions=[]
+  const pixel={getImageInfo:async()=>({size}),crop:async rect=>cropped.push(rect),scale:async(x,y)=>scaled.push([x,y]),release:async()=>{}}
+  const {pick,jpegData}=loadCore('Media',{
+    '@kit.MediaLibraryKit':{photoAccessHelper:{
+      PhotoViewMIMETypes:{IMAGE_TYPE:1,IMAGE_VIDEO_TYPE:2},
+      PhotoViewPicker:class {async select(options){pickOptions.push(options);return {photoUris:['fixture']}}}
+    }},
+    '@kit.ImageKit':{image:{
+      createImageSource:()=>({getImageInfo:async()=>({size}),createPixelMap:async()=>pixel,release:async()=>{}}),
+      createImagePacker:()=>({packToData:async()=>Uint8Array.of(1,2,3).buffer,release:async()=>{}})
+    }},
+    './Api':{b64:{encodeToStringSync:data=>Buffer.from(data).toString('base64')}}
+  })
+  const page=fs.readFileSync(resolve(__dirname,'../entry/src/main/ets/pages/Settings.ets'),'utf8')
+  const methods=page.slice(page.indexOf('  private async chooseAvatar('),page.indexOf('  private displayName('))
+  const code=ts.transpileModule('export class Profile {\n'+methods+'\n}',{compilerOptions:{target:ts.ScriptTarget.ES2021,module:ts.ModuleKind.CommonJS}}).outputText
+  const out={}
+  new Function('exports','pick','read','jpegData','str','toast','failure',code)(out,pick,async()=>new ArrayBuffer(5),jpegData,wire.str,()=>{},e=>{throw e})
+  const view=Object.assign(new out.Profile(),{identity:{user_name:'林初'},busy:false,device:{allowed:()=>true,api:{
+    get:async(path,method,patch)=>{calls.push({path,method,patch});return {...view.identity,...patch}}
+  }}})
+  await view.chooseAvatar()
+  assert.deepEqual(pickOptions,[{MIMEType:1,maxSelectNumber:1}])
+  assert.deepEqual(cropped,[{x:160,y:0,size:{width:640,height:640}}])
+  assert.deepEqual(scaled,[[.4,.4]])
+  assert.equal(view.pendingAvatar,'AQID')
+  assert.equal(calls.length,0)
+  await view.saveProfile({user_avatar:view.pendingAvatar})
+  view.nameDraft='  青禾 '
+  view.rename()
+  await Promise.resolve()
+  assert.equal(view.identity.user_name,'青禾')
+  assert.equal(view.identity.user_avatar,'AQID')
+  view.device.allowed=()=>false
+  await view.saveProfile({user_avatar:'blocked'})
+  assert.deepEqual(calls,[
+    {path:'/me/profile',method:'PATCH',patch:{user_avatar:'AQID'}},
+    {path:'/me/profile',method:'PATCH',patch:{user_name:'青禾',previous_name:'林初'}}
+  ])
+  await view.saveProfile({user_avatar:''})
+  assert.equal(view.identity.user_avatar,'')
+})
+test('service manager migrates the previous login and never switches to a rejected address',async()=>{
+  let ids=0
+  const {Store,Api}=loadCore('Api',{
+    '@kit.ArkTS':{util:{generateRandomUUID:()=>String(++ids),Base64Helper:class {}}},
+    '@kit.RemoteCommunicationKit':{rcp:{createSession:()=>({close(){},cancel(){}})}}
+  })
+  const home='http://192.168.1.20:8000', cloud='https://example.org/partner'
+  const expiry='2099-01-01T00:00:00Z'
+  const data=new Map([['address',home]])
+  const secrets=new Map([['session',JSON.stringify({base:home,token:'device-one',scope:'original',expires_at:expiry})]])
+  const restore=()=>Object.assign(Object.create(Store.prototype),{
+    get:(key,fallback='')=>data.get(key)??fallback,put:(key,v)=>data.set(key,v),
+    secret:key=>secrets.get(key)||'',protect:(key,v)=>secrets.set(key,v)
+  })
+  const old=restore()
+  assert.equal(old.restore().base,home)
+  let valid=false
+  Api.prototype.get=async function(path){
+    if (path==='/auth/session'){
+      assert.equal(this.base,cloud)
+      assert.equal(this.token,'new-access-token')
+      return {token:'device-two',expires_at:expiry}
+    }
+    assert.equal(path,'/settings')
+    assert.equal(this.base,home)
+    assert.equal(this.token,'device-one')
+    if (!valid) throw new Error('offline')
+    return {}
+  }
+  await old.login(cloud,'new-access-token','云端',()=>true)
+  const next=restore()
+  assert.equal(next.restore().token,'device-two')
+  assert.deepEqual(next.services().map(item=>item.base),[cloud,home])
+  assert.equal(next.savedScopes().length,2)
+  assert.doesNotMatch(JSON.stringify([...data.values()]),/device-(one|two)|new-access-token/)
+  assert.doesNotMatch(JSON.stringify([...secrets.values()]),/new-access-token/)
+  await assert.rejects(next.select(home,()=>true),/offline/)
+  assert.equal(next.restore().base,cloud)
+  valid=true
+  assert.equal(await next.select(home,()=>false),undefined)
+  assert.equal(next.restore().base,cloud)
+  const selected=await next.select(home,()=>true)
+  assert.equal(selected.scope,'original')
+  assert.equal(restore().restore().token,'device-one')
+  next.renameService(cloud,'云端服务')
+  assert.equal(next.services()[1].label,'云端服务')
+  assert.throws(()=>next.forget(home),/退出/)
+  next.signOut()
+  assert.equal(next.restore().token,'')
+  assert.equal(next.savedScopes().length,1)
+  next.forget(home)
+  assert.deepEqual(next.services().map(v=>v.base),[cloud])
+})
+test('switching services retains drafts for other saved logins only',async()=>{
+  const removed=[]
+  const {cleanup}=loadCore('Drafts',{'@kit.CoreFileKit':{fileIo:{
+    listFile:async()=>['draft-one-model.json','draft-two-model.json','draft-old-model.json'],
+    unlink:async p=>removed.push(p)
+  }}})
+  await cleanup('/fixtures',['one','two'])
+  assert.deepEqual(removed,['/fixtures/draft-old-model.json'])
 })

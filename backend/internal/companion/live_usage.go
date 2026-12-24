@@ -7,13 +7,14 @@ import (
 
 type meteredLive struct {
 	LiveSession
-	meter      *usageMeter
-	mu         sync.Mutex
-	once       sync.Once
-	bytes      int
-	characters int
-	failure    error
-	protocol   string
+	meter       *usageMeter
+	mu          sync.Mutex
+	once        sync.Once
+	bytes       int
+	outputBytes int
+	characters  int
+	failure     error
+	protocol    string
 }
 type boundedLive struct {
 	LiveSession
@@ -59,6 +60,7 @@ func (s *meteredLive) Read(ctx context.Context) (LiveEvent, error) {
 				s.meter.observe(event.Usage)
 			}
 		}
+		s.outputBytes += len(event.Audio)
 		s.mu.Unlock()
 		if e != nil || event.Type != "usage" {
 			return event, e
@@ -72,6 +74,9 @@ func (s *meteredLive) Close() error {
 		defer s.mu.Unlock()
 		s.meter.err = s.failure
 		s.meter.record.Units["audio_seconds"] = float64(s.bytes) / 32000
+		s.meter.record.Units["audio_input_bytes"] = float64(s.bytes)
+		s.meter.record.Units["audio_output_bytes"] = float64(s.outputBytes)
+		s.meter.record.Units["audio_output_seconds"] = float64(s.outputBytes) / 48000
 		s.meter.record.Units["characters"] = float64(s.characters)
 		s.meter.finish()
 	})

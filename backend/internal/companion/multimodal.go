@@ -14,7 +14,6 @@ import (
 	"os"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 const maxImageBytes = 2 << 20
@@ -218,7 +217,6 @@ func (p *CompatibleProvider) legacyTranscribe(ctx context.Context, profile Profi
 }
 
 func (p *CompatibleProvider) legacySynthesize(ctx context.Context, profile Profile, text string) ([]byte, string, error) {
-	ctx = usageUnits(ctx, map[string]float64{"characters": float64(utf8.RuneCountInString(text))})
 	if err := requireAdapter(profile, "tts"); err != nil {
 		return nil, "", err
 	}

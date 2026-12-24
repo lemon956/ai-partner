@@ -58,7 +58,7 @@ export function ExamModels({sections,busy,start}:{sections:ExamSection[];busy:bo
             <label>本次请求上限<input type="number" min="1" max="30000" value={limit} onChange={e=>{setLimit(e.target.value);setConfirm(false)}}/></label>
             {estimate.cost!==null&&<label>预算（{estimate.currency}，可选）<input type="number" min="0" step="any" placeholder="留空只限制请求数" value={budget} onChange={e=>{setBudget(e.target.value);setConfirm(false)}}/></label>}
           </div>
-          <small>{estimate.cost===null?'未统一配置单价，仅支持限制请求数。':'预算按请求内容和输出上限预留，可能提前停止，实际扣费以供应商为准。'}取消前的请求仍可能计费。</small>
+          <small>{estimate.cost===null?'没有可比较的同币种报价，仅支持限制请求数。':'预算按请求内容和输出上限预留，可能提前停止，实际扣费以供应商为准。'}取消前的请求仍可能计费。</small>
           <label className="lab-check"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>同意本次向以上模型发送虚构测试资料，并承担可能的费用</label>
         </>}
         <div className="lab-row"><button type="button" className="lab-run" disabled={!valid||busy} onClick={()=>{start(suite,{mode,sample,limit:live?+limit:0,budget:live?+budget:0,quote:estimate?.quote??'',confirm});setConfirm(false)}}>

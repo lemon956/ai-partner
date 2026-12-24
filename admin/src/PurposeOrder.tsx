@@ -150,7 +150,7 @@ export default function PurposeOrder({ base, g, role, row, saveOrder, openBindin
                     >
                       {!models.some((m) => m.id === id) && (
                         <option value={id} disabled>
-                          {label(id)}（不可用）
+                          {label(id)}{base.models.some(m=>m.id===id&&!m.enabled)?'（已暂停）':'（不可用）'}
                         </option>
                       )}
                       {models

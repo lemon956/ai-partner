@@ -38,9 +38,11 @@ type ModelJobOutput struct {
 	Scores      []float64    `json:"scores,omitempty"`
 }
 type JobUpdate struct {
-	ID     string         `json:"task_id"`
-	State  string         `json:"state"`
-	Output ModelJobOutput `json:"output,omitempty"`
+	Usage      json.RawMessage `json:"usage,omitempty"`
+	mediaUnits map[string]float64
+	ID         string         `json:"task_id"`
+	State      string         `json:"state"`
+	Output     ModelJobOutput `json:"output,omitempty"`
 }
 type JobProtocol interface {
 	SubmitJob(context.Context, *CompatibleProvider, Profile, string, ModelJobInput, string) (JobUpdate, error)

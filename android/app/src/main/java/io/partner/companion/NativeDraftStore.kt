@@ -21,12 +21,12 @@ object NativeDraftStore {
             require(data.size<=16*1024*1024)
             val id=key(host);val atomic=AtomicFile(File(directory(host),id+".json"));val stream=atomic.startWrite()
             try {stream.write(data);atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e}
-            host.store.preferences.edit().putString("draft.last",id).apply()
+            host.store.preferences.edit().putString("draft.last."+scope(host),id).apply()
         }
     }
     fun restore(host:MainActivity,explicit:Boolean){
         runCatching {
-            val id=if(explicit)key(host)else host.store.preferences.getString("draft.last",null)?:return
+            val id=if(explicit)key(host)else host.store.preferences.getString("draft.last."+scope(host),null)?:host.store.preferences.getString("draft.last",null)?:return
             require(id.matches(Regex("[a-f0-9]{64}")));val file=File(directory(host),id+".json")
             if(!file.isFile||file.length()>16*1024*1024||System.currentTimeMillis()-file.lastModified()>86400_000)return
             val value=JSONObject(file.readText());if(value.optString("scope")!=scope(host))return
@@ -35,5 +35,5 @@ object NativeDraftStore {
             host.images.clear();host.images.addAll(value.optJSONArray("images")?.objects().orEmpty().take(4));host.pendingFiles.clear();host.pendingFiles.addAll(value.optJSONArray("files")?.objects().orEmpty().take(4))
         }
     }
-    fun clear(host:MainActivity){val id=key(host);AtomicFile(File(directory(host),id+".json")).delete();if(host.store.preferences.getString("draft.last",null)==id)host.store.preferences.edit().remove("draft.last").apply()}
+    fun clear(host:MainActivity){val id=key(host);AtomicFile(File(directory(host),id+".json")).delete();for(k in listOf("draft.last."+scope(host),"draft.last"))if(host.store.preferences.getString(k,null)==id)host.store.preferences.edit().remove(k).apply()}
 }

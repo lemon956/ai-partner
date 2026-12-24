@@ -254,6 +254,9 @@ func (s *Server) testModelConnection(w http.ResponseWriter, r *http.Request) (re
 		return httpError{422, operationErr.Error()}
 	}
 	profile = &resolved
+	if !profile.Enabled {
+		return httpError{422, "模型已暂停或服务已停用，恢复后才能测试。"}
+	}
 	profile.purpose = "diagnostic"
 	fingerprint := s.modelFingerprint(*profile)
 	result := modelTestResult{OK: true, Capability: capability, ModelID: profile.ID, Model: profile.Model, Scope: "sample", Stage: "response_validated"}

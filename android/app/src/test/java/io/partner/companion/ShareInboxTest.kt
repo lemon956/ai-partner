@@ -137,7 +137,7 @@ class ShareInboxTest {
         try {c.newIntent(incoming());waitFor {host.page=="share_target"&&views(host.body).filterIsInstance<TextView>().any {it.text.toString()=="发送给青岚"}}
             host.root.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(640,View.MeasureSpec.EXACTLY));host.root.layout(0,0,320,640)
             host.scroll.scrollTo(0,host.body.height);advance()
-            val send=views(host.body).filterIsInstance<TextView>().first {it.text.toString()=="发送给青岚"};val rect=android.graphics.Rect();assertTrue(send.getGlobalVisibleRect(rect));assertTrue(rect.height()>=48);assertTrue(rect.right<=320&&rect.bottom<=host.bottomNavigation.top)
+            val send=views(host.body).filterIsInstance<TextView>().first {it.text.toString()=="发送给青岚"};val rect=android.graphics.Rect();assertTrue(send.getGlobalVisibleRect(rect));assertTrue(rect.height()>=48);assertTrue(rect.right<=320&&rect.bottom<=host.root.height-host.root.paddingBottom)
             assertTrue(views(host.topBar).any {it.contentDescription=="返回聊天"})
             click(host,"发送给青岚");waitFor {backend.posts.size==1&&!host.shareInbox.hasPending}
         }finally{c.pause().stop().destroy();backend.server.shutdown();org.robolectric.RuntimeEnvironment.setFontScale(1f)}

@@ -89,6 +89,9 @@ func (standardASRTaskProtocol) Query(ctx context.Context, p *CompatibleProvider,
 	if json.Unmarshal(raw, &result) != nil || result.Result.Text == nil || !validLength(*result.Result.Text, 0, 12000) {
 		return "", false, ProviderError("异步识别结果缺少有效文本")
 	}
+	if meter, _ := ctx.Value(taskMetricsKey{}).(*usageMeter); meter != nil {
+		meter.observe(raw)
+	}
 	return strings.TrimSpace(*result.Result.Text), true, nil
 }
 func standardASRRequest(ctx context.Context, p *CompatibleProvider, profile Profile, path, id string, body []byte) (*http.Response, error) {

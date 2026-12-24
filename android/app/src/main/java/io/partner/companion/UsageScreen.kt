@@ -9,12 +9,46 @@ import java.time.LocalDate
 private data class UsageDashboard(val report:JSONObject,val trend:JSONObject,val settings:JSONObject,val conversations:JSONArray)
 fun MainActivity.showUsage(group:String="model",days:Int=30) {
     pageVersion++;body.removeAllViews();setToolbar("用量与费用")
-    val groups=listOf("model" to "模型","provider" to "供应商／API","conversation" to "会话","purpose" to "能力用途","day" to "每日")
-    val filters=row();filters.addView(chip("最近${days}天",true) {choose("时间范围",listOf("最近24小时","最近7天","最近30天","最近90天")){showUsage(group,listOf(1,7,30,90)[it])}});filters.addView(chip("按"+(groups.find {it.first==group}?.second ?: group)){choose("统计维度",groups.map {it.second}){showUsage(groups[it].first,days)}});body.addView(filters)
     if(needConnection())return
-    val content=column();body.addView(content);content.addView(caption("正在读取统计…"))
-    val from=java.net.URLEncoder.encode(java.time.Instant.now().minusSeconds(days.toLong()*86400).toString(),"UTF-8")
-    task({c ->runCatching {UsageDashboard(api.objectValue(c,"/usage?group=$group&from=$from"),api.objectValue(c,"/usage?group=day&from=$from"),api.objectValue(c,"/settings"),api.array(c,"/conversations?kind=all"))}}) {result ->content.removeAllViews();result.onSuccess {v ->renderUsageReport(content,group,v.report,v.settings,v.conversations,v.trend)}.onFailure {emptyState("暂时没有读取成功","检查连接后再试一次。","usage",content,"重新加载"){showUsage(group,days)}}}
+    usageSection(body,group,days)
+}
+
+// Filters only replace this region, so profile information and in-flight edits survive changes.
+fun MainActivity.usageSection(parent:LinearLayout,initialGroup:String="model",initialDays:Int=30) {
+    val section=column()
+    parent.addView(section,LinearLayout.LayoutParams(-1,-2))
+    val groups=listOf("model" to "模型","provider" to "供应商","conversation" to "会话","purpose" to "能力用途","day" to "每日")
+    val periods=listOf(1 to "24 小时",7 to "7 天",30 to "30 天",90 to "90 天")
+    var request=0
+    fun refresh(group:String,days:Int) {
+        val id=++request
+        section.removeAllViews()
+        val filters=row()
+        filters.addView(chip("近 "+periods.first {it.first==days}.second+"  ﹀",true) {
+            choose("时间范围",periods.map {it.second}){refresh(group,periods[it].first)}
+        })
+        filters.addView(chip("按"+groups.first {it.first==group}.second+"  ﹀",true) {
+            choose("统计维度",groups.map {it.second}){refresh(groups[it].first,days)}
+        })
+        section.addView(HorizontalScrollView(this).apply {isHorizontalScrollBarEnabled=false;addView(filters)})
+        val content=column();section.addView(content)
+        if(store.current().token.isEmpty()) {content.addView(caption("连接个人服务后查看用量。"));return}
+        content.addView(caption("正在读取统计…"))
+        val from=java.net.URLEncoder.encode(java.time.Instant.now().minusSeconds(days.toLong()*86400).toString(),"UTF-8")
+        task({c -> runCatching {
+            val report=api.objectValue(c,"/usage?group=$group&from=$from")
+            val trend=if(group=="day")report else api.objectValue(c,"/usage?group=day&from=$from")
+            val config=if(group in listOf("model","provider") && settings.length()==0)api.objectValue(c,"/settings") else settings
+            val conversations=if(group=="conversation")api.array(c,"/conversations?kind=all") else JSONArray()
+            UsageDashboard(report,trend,config,conversations)
+        }}) {result ->
+            if(id!=request)return@task
+            content.removeAllViews()
+            result.onSuccess {v ->renderUsageReport(content,group,v.report,v.settings,v.conversations,v.trend)}
+                .onFailure {emptyState("暂时无法读取用量","请检查服务连接。","usage",content,"重试"){refresh(group,days)}}
+        }
+    }
+    refresh(initialGroup,initialDays)
 }
 private fun knownTokenCount(item:JSONObject,field:String,missing:String):String {
     val unknown=item.optLong(missing,item.optLong("unknown_tokens"));val requests=item.optLong("requests")
@@ -22,6 +56,21 @@ private fun knownTokenCount(item:JSONObject,field:String,missing:String):String 
 }
 private fun compactUsage(value:Double):String = when {value>=1_000_000->"%.2fM".format(value/1_000_000);value>=1000->"%.1fk".format(value/1000);value>=1->"%.0f".format(value);value==0.0->"0";else->"%.4f".format(value)}
 fun MainActivity.renderUsageReport(parent:LinearLayout,group:String,report:JSONObject,config:JSONObject=JSONObject(),chats:JSONArray=JSONArray(),trendReport:JSONObject=JSONObject()) {
+    report.optJSONArray("historical_estimates")?.objects()?.forEach { item ->
+        parent.addView(label("历史参考费用　"+item.optString("currency")+" "+"%.6f".format(item.optDouble("estimated_cost")),16,true))
+        parent.addView(caption(item.optInt("requests").toString()+" 次缺少原报价的调用按当前价估算，未扣免费额度，不计入预算。"+
+            (if(item.optBoolean("peak_reference")) "方舟 DeepSeek 按高峰价估算。" else "")+
+            (if(item.optBoolean("limited")) "仅核对最近 1 万条。" else "")))
+    }
+    val pools=report.optJSONArray("allowances")?.objects().orEmpty()
+    if(pools.isNotEmpty())listRow(parent,"当前余额与额度","查看供应商最近一次同步结果","usage"){
+        sheet("当前余额与额度"){_ ->pools.forEach {pool ->
+            addView(label(pool.optString("label"),16,true))
+            val state=if(pool.optBoolean("stale"))"上次成功同步" else "更新于"
+            addView(caption(pool.optString("remaining")+" "+pool.optString("unit")+" · "+state+" "+displayDate(pool.optString("updated_at"))))
+            divider(this)
+        }}
+    }
     val totals=report.optJSONArray("totals")?.objects().orEmpty()
     if(totals.isEmpty()){emptyState("从下一次对话开始记录","实际费用以供应商账单为准。","usage",parent);return}
     val content=column();parent.addView(content)
@@ -40,15 +89,18 @@ fun MainActivity.renderUsageReport(parent:LinearLayout,group:String,report:JSONO
     }
     fun render() {
         content.removeAllViews()
-        val currencies=row();totals.forEach {total ->val code=total.optString("currency");currencies.addView(chip(code.ifEmpty {"未计价"},currency==code){currency=code;render()})};content.addView(HorizontalScrollView(this).apply {isHorizontalScrollBarEnabled=false;addView(currencies)},LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(12);bottomMargin=dp(8)})
+        if(totals.size>1){val currencies=row();totals.forEach {total ->val code=total.optString("currency");currencies.addView(chip(code.ifEmpty {"未计价"},currency==code){currency=code;render()})};content.addView(HorizontalScrollView(this).apply {isHorizontalScrollBarEnabled=false;addView(currencies)},LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(12);bottomMargin=dp(8)})}
         val total=totals.first {it.optString("currency")==currency};val partial=total.optLong("unknown_cost")>0;val unknown=partial&&total.optLong("unknown_cost")>=total.optLong("requests")
-        card(content) {
-            val metrics=row()
-            listOf(Triple("调用次数",total.optLong("requests").toString(),""),Triple("已知Token",if(total.optLong("requests")>0&&total.optLong("unknown_tokens")>=total.optLong("requests"))"—" else compactUsage(total.optDouble("total_tokens")),""),Triple("已知费用估算",if(unknown)"—" else "%.4f".format(total.optDouble("estimated_cost")),currency)).forEach { (title,value,unit) ->
-                val item=column().apply {gravity=Gravity.CENTER};item.addView(caption(title).apply {gravity=Gravity.CENTER});item.addView(label(value,22,true).apply {gravity=Gravity.CENTER});item.addView(caption(unit).apply {gravity=Gravity.CENTER});metrics.addView(item,LinearLayout.LayoutParams(0,-2,1f))
-            };addView(metrics);addView(caption("${total.optLong("unknown_tokens")}次Token未知 · ${total.optLong("unknown_cost")}次费用未知。未知值不计为0。"))
+        val summary=column().apply {
+            background=rounded(Palette.inset,20);setPadding(dp(18),dp(16),dp(18),dp(16))
+            addView(caption("预估费用  ·  "+currency.ifEmpty {"未计价"}))
+            val amount=if(unknown)"—" else (if(partial)"≥ " else "")+"%.4f".format(total.optDouble("estimated_cost"))
+            addView(label(amount,30,true))
+            addView(label(knownTokenCount(total,"total_tokens","unknown_tokens")+" Token   ·   "+total.optLong("requests")+" 次调用",14))
+            if(partial||total.optLong("unknown_tokens")>0)addView(caption("未知用量 "+total.optLong("unknown_tokens")+" 次 · 未知费用 "+total.optLong("unknown_cost")+" 次"))
         }
-        val dimensions=row();listOf("tokens" to "Token","cost" to "费用","requests" to "调用次数").forEach {(id,title)->dimensions.addView(chip(title,metric==id){metric=id;render()})};content.addView(dimensions,LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
+        content.addView(summary,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(12);bottomMargin=dp(14)})
+        val dimensions=row();listOf("tokens" to "Token","cost" to "费用","requests" to "调用次数").forEach {(id,title)->dimensions.addView(chip(title,metric==id){metric=id;render()})};content.addView(HorizontalScrollView(this).apply {isHorizontalScrollBarEnabled=false;addView(dimensions)},LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
         val valueFormat:(Double)->String=if(metric=="cost"){{v ->if(v==0.0)"0" else "%.4f".format(v)}} else ::compactUsage
         val dayGroups=(trendReport.optJSONArray("groups") ?: if(group=="day")report.optJSONArray("groups") else null)?.objects().orEmpty().filter {it.optString("currency")==currency}
         content.addView(label("每日趋势 · "+when(metric){"cost"->currency;"requests"->"次";else->"Token"},18,true))
@@ -75,7 +127,7 @@ fun MainActivity.renderUsageReport(parent:LinearLayout,group:String,report:JSONO
             val row=tableRow(listOf(name(item.optString("key")),requests.toString(),knownTokenCount(item,"input_tokens","unknown_input"),knownTokenCount(item,"output_tokens","unknown_output"),knownTokenCount(item,"cached_tokens","unknown_cached"),knownTokens,knownCost,"${item.optLong("unknown_tokens")}／${item.optLong("unknown_cost")}"));row.background=ripple();row.setOnClickListener {sheet(name(item.optString("key"))){_ ->addView(label("${requests}次调用 · ${item.optLong("failed")}次失败",18));addView(caption("输入 ${item.optLong("input_tokens")} · 输出 ${item.optLong("output_tokens")} · 缓存 ${item.optLong("cached_tokens")} Token\n已知费用 $knownCost $currency\n未知Token ${item.optLong("unknown_tokens")}次 · 未知费用 ${item.optLong("unknown_cost")}次"))}}
         }
         content.addView(caption("向右滑动查看全部列 →"));content.addView(HorizontalScrollView(this).apply {isHorizontalScrollBarEnabled=true;addView(table)})
-        content.addView(caption("表格可左右滑动。展示当前分组前${minOf(tableLimit,sorted.size)}项；费用按币种分开，实际费用以供应商账单为准。价格与阈值在独立后台设置。"))
+        content.addView(caption("表格可左右滑动。展示当前分组前${minOf(tableLimit,sorted.size)}项；费用按币种分开，实际费用以供应商账单为准。报价来源与预算阈值在管理后台设置。"))
         if(sorted.size>tableLimit)content.addView(button("再显示100项"){tableLimit+=100;render()})
         val calls=report.optJSONArray("calls")?.objects().orEmpty().filter {it.optString("currency")==currency}
         if(calls.isNotEmpty())listRow(content,"最近调用明细","本范围最多100条调用记录。","usage"){sheet("调用明细"){_ ->calls.forEach {call ->addView(label(call.optString("model"),16,true));addView(caption("${displayDate(call.optString("started_at"))} · ${call.optString("purpose")}\n${call.optString("provider")} · ${call.optString("status")}\nToken ${if(call.isNull("total_tokens"))"未知" else call.optString("total_tokens")} · 费用 ${if(call.isNull("estimated_cost"))"未知" else call.optString("estimated_cost")} $currency"));divider(this)}}}

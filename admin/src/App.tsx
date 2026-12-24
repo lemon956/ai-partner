@@ -1,6 +1,7 @@
 import {useEffect, useState, type FormEvent} from 'react';
-import {Eye, EyeOff, KeyRound, Leaf, LogOut, ShieldCheck, UserRound} from 'lucide-react';
+import {ExternalLink, Eye, EyeOff, KeyRound, Leaf, LogOut, ShieldCheck, UserRound} from 'lucide-react';
 import AdminPanel from './AdminPanel';
+import {SaveSlot} from './SaveControl';
 import {adminLogin, adminLogout, adminSession} from './api';
 
 const secure = location.protocol === 'https:' || ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
@@ -13,6 +14,7 @@ export default function App() {
   const [visible,setVisible] = useState(false);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
+  const [saveSlot,setSaveSlot] = useState<HTMLDivElement | null>(null);
 
   async function check(signal?:AbortSignal) {
     setPhase('loading');
@@ -74,16 +76,18 @@ export default function App() {
   </>;
   return <div className="admin-app">
     <header className="admin-app-header">
-      <a className="admin-app-brand" href="/admin/"><Leaf size={23}/><strong>栖伴 · 服务管理后台</strong></a>
-      <div><a href="/" target="_blank" rel="noreferrer">打开聊天客户端</a>
-        {phase==='ready'&&<button className="text-button" disabled={busy} onClick={()=>void logout()}><LogOut size={16}/>退出管理登录</button>}
+      <a className="admin-app-brand" aria-label="栖伴 · 服务管理后台" href="/admin/"><Leaf size={23}/><strong>栖伴<span> · 服务管理后台</span></strong></a>
+      <div className="admin-header-links">
+        <a href="/" target="_blank" rel="noreferrer" aria-label="打开聊天客户端" title="打开聊天客户端"><ExternalLink size={17}/><span>打开聊天客户端</span></a>
+        {phase==='ready'&&<button className="text-button" aria-label="退出管理登录" title="退出管理登录" disabled={busy} onClick={()=>void logout()}><LogOut size={17}/><span>退出管理登录</span></button>}
+        <div className="admin-save-slot" ref={setSaveSlot}/>
       </div>
     </header>
     <main className="admin-app-main">
       {!secure?<section className="admin-login"><ShieldCheck/><h1>请使用安全连接</h1>
         <p>远程登录需要 HTTPS。也可以在部署主机上通过 localhost 或 127.0.0.1 打开管理后台。</p>
         <a href="/setup/voice">查看 HTTPS 接入方式</a></section>
-      :phase==='ready'?<>{error&&<p role="alert" className="form-error">{error}</p>}<AdminPanel saved={()=>{}}/></>
+      :phase==='ready'?<SaveSlot.Provider value={saveSlot}>{error&&<p role="alert" className="form-error">{error}</p>}<AdminPanel saved={()=>{}}/></SaveSlot.Provider>
       :phase==='loading'?<p role="status">正在检查管理会话…</p>
       :<section className="admin-login">
         <div className="account-icon"><ShieldCheck size={26}/></div>

@@ -55,6 +55,9 @@ func (p *CompatibleProvider) createModelJob(ctx context.Context, v Profile, in M
 	snap := modelTaskSnapshot{Profile: v, Connection: v.effectiveConnection(), Operation: *v.resolvedOperation, Purpose: v.purpose, Compatibility: &definition}
 	snapshot, _ := json.Marshal(snap)
 	key := digest(append(append(snapshot, raw...), []byte(p.credentialIdentity(v))...))
+	snap.InputUnits = jobInputUnits(v, in)
+	snap.ConversationID, _ = ctx.Value(usageContextKey{}).(string)
+	snapshot, _ = json.Marshal(snap)
 	s := p.TaskStore
 	if old, e := s.findModelTask(ctx, "dedup_key", key); e == nil && s.clockNow().Before(old.ExpiresAt) && containsString([]string{"pending", "submitting", "submitted", "succeeded"}, old.State) {
 		return p.advanceModelTask(ctx, old.ID)
@@ -166,8 +169,9 @@ func (p *CompatibleProvider) advanceModelJob(ctx context.Context, task ModelTask
 			callback = snap.Compatibility.Task.Callback.PublicBaseURL + "/api/model-callbacks/" + task.ID
 		}
 		remote = task.ID
-		meter := p.meter(ctx, v)
+		meter := p.meter(usageConversation(usageUnits(ctx, snap.InputUnits), snap.ConversationID), v)
 		meter.record.ID = task.ID
+		meter.async = true
 		update, e = a.Jobs.SubmitJob(work, p, v, remote, in, callback)
 		meter.err = e
 		meter.finish()
@@ -233,8 +237,16 @@ func (p *CompatibleProvider) applyJobUpdate(ctx context.Context, id string, v Pr
 	} else {
 		detail = "服务方报告任务失败或取消，请核对输入和兼容配置"
 	}
-	_, e := p.TaskStore.db.ExecContext(ctx, "UPDATE model_tasks SET state=$2,job_output=$3,result=$4,error=$5,job_input='{}',updated_at=now() WHERE id=$1 AND state IN ('submitting','submitted') AND remote_id=$6 AND expires_at>now()", id, update.State, output, update.Output.Text, detail, update.ID)
-	return e
+	return p.TaskStore.transaction(ctx, func(tx *sql.Tx) error {
+		res, e := tx.ExecContext(ctx, "UPDATE model_tasks SET state=$2,job_output=$3,result=$4,error=$5,job_input='{}',updated_at=now() WHERE id=$1 AND state IN ('submitting','submitted') AND remote_id=$6 AND expires_at>now()", id, update.State, output, update.Output.Text, detail, update.ID)
+		if e != nil {
+			return e
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		return finishTaskUsage(ctx, tx, id, update.State, jobOutputUsage(v, update))
+	})
 }
 func (s *Server) submitModelJob(w http.ResponseWriter, r *http.Request) error {
 	var request struct {
@@ -300,6 +312,7 @@ func (s *Server) cancelModelJob(w http.ResponseWriter, r *http.Request, task Mod
 	if e != nil {
 		return e
 	}
+	s.Store.markFailedUsage(r.Context(), task.ID)
 	var snap modelTaskSnapshot
 	if json.Unmarshal(snapshot, &snap) == nil {
 		v, a, err := restoreJobProfile(snap, task)

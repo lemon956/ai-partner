@@ -1,0 +1,112 @@
+/* Only the client entry point imports this stylesheet. */
+.theme-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 12px;
+}
+.client-settings label.theme-choice {
+  margin: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.client-settings .theme-choice:has(:checked) {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.theme-choice span {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #152a3b14;
+  background: linear-gradient(140deg, #fff 50%, #222629 51%);
+}
+.theme-choice[data-swatch="sky"] span {
+  background: linear-gradient(155deg, #5298d7, #e1f3ff 55%, #b7d58b 56%, #53823e);
+}
+.theme-choice input[type=radio] { margin: 0 0 0 auto; width: 18px; height: 18px; }
+
+.app-shell[data-theme="sky"] {
+  --bg-canvas: #f3f8fd;
+  --bg-sidebar: #ebf3fa;
+  --bg-inset: #e8f1fa;
+  --bg-hover: #e0effd;
+  --bg-sent: #2b6caf;
+  --bg-pinned: #e8f1e1;
+  --text-primary: #142f48;
+  --text-secondary: #304d68;
+  --text-muted: #415b74;
+  --text-placeholder: var(--text-muted);
+  --muted: var(--text-muted);
+  --accent: #2367a6;
+  --on-accent: #fff;
+  --accent-hover: #19538a;
+  --accent-soft: #dceeff;
+  --accent-text: #154e86;
+  --border: #d5e2ee;
+  --border-strong: #7992a8;
+  --leaf: #43673c;
+  --surface: var(--bg-surface);
+  --sky-art: url('./themes/qiban_sky.webp');
+  --meadow-art: url('./themes/qiban_meadow.webp');
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+@media (prefers-color-scheme: dark) {
+  .app-shell[data-theme="sky"] {
+    color-scheme: dark;
+    --bg-canvas: #122337;
+    --bg-sidebar: #172c42;
+    --bg-surface: #1b3148;
+    --bg-elevated: #233d56;
+    --bg-inset: #243e56;
+    --bg-hover: #314f69;
+    --bg-sent: #285c91;
+    --bg-pinned: #254137;
+    --text-primary: #f0f6ff;
+    --text-secondary: #d6e5f4;
+    --text-muted: #b4cbe0;
+    --accent: #9fcffb;
+    --on-accent: #102d4a;
+    --accent-hover: #b7dcff;
+    --accent-soft: #2b4c6c;
+    --accent-text: #c6e4ff;
+    --border: #425d74;
+    --border-strong: #829eb7;
+    --leaf: #b2da9c;
+    --success-bg: #254137;
+    --success-text: #ade3c1;
+    --warning-bg: #453821;
+    --warning-text: #fadd9d;
+    --danger-bg: #492a38;
+    --danger-text: #ffbdc6;
+    --sky-art: url('./themes/qiban_sky_night.webp');
+    --meadow-art: url('./themes/qiban_meadow_night.webp');
+  }
+}
+.app-shell[data-theme="sky"] :is(.button.primary, .send-button, .brand-mark):not(:disabled) { color: var(--on-accent); }
+.app-shell[data-theme="sky"] .message.user :is(.message-avatar, .message-content, .message-content a) { color: #fff; }
+.app-shell[data-theme="sky"] .welcome-mark { background: var(--bg-pinned); color: var(--leaf); }
+.app-shell[data-theme="sky"][data-scenery="true"] :is(.chat-panel, .page-scroll) {
+  background: var(--sky-art) center top / 100% min(275px, 36vh) no-repeat var(--bg-canvas);
+}
+/* Only fill unused space below the welcome panel. No text or messages over the hills. */
+.app-shell[data-theme="sky"][data-scenery="true"] .message-scroll:has(> .welcome) {
+  display: flex;
+  flex-direction: column;
+}
+.app-shell[data-theme="sky"][data-scenery="true"] .welcome { margin: 0 auto; }
+.app-shell[data-theme="sky"][data-scenery="true"] .message-scroll:has(> .welcome)::after {
+  content: "";
+  flex: 1 1 0;
+  max-height: 235px;
+  margin-top: auto;
+  background: var(--meadow-art) center / cover no-repeat;
+  mask-image: linear-gradient(transparent, black 14% 86%, transparent);
+}

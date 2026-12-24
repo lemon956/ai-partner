@@ -26,8 +26,11 @@ export async function pick(ctx: common.UIAbilityContext, kind: string): Promise<
     const result=await cameraPicker.pick(ctx,[cameraPicker.PickerMediaType.PHOTO],{cameraPosition:camera.CameraPosition.CAMERA_POSITION_BACK})
     return result.resultUri ? [result.resultUri] : []
   }
-  if (kind==='photos') {
-    const result=await new photoAccessHelper.PhotoViewPicker().select({MIMEType:photoAccessHelper.PhotoViewMIMETypes.IMAGE_VIDEO_TYPE,maxSelectNumber:4})
+  if (kind==='photos' || kind==='avatar') {
+    const result=await new photoAccessHelper.PhotoViewPicker().select({
+      MIMEType:kind==='avatar'?photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE:photoAccessHelper.PhotoViewMIMETypes.IMAGE_VIDEO_TYPE,
+      maxSelectNumber:kind==='avatar'?1:4
+    })
     return result.photoUris
   }
   return new picker.DocumentViewPicker(ctx).select({maxSelectNumber:4})
@@ -79,18 +82,27 @@ export async function attachment(api: Api, uri: string): Promise<Obj> {
   const bytes=await read(uri)
   const name=fileName(uri), mime=mimeOf(name)
   if (!mime.startsWith('image/')) return api.upload('/attachments',name,mime,bytes)
+  return {name:name.slice(0,110)+'.jpg',content_type:'image/jpeg',data:await jpegData(bytes)}
+}
+export async function jpegData(bytes: ArrayBuffer, avatar: boolean=false): Promise<string> {
   const source=image.createImageSource(bytes)
   try {
     const info=await source.getImageInfo()
     const w=info.size.width,h=info.size.height
     if (w*h>100000000 || w*h===0) throw new Error('图片尺寸超出限制')
     const scale=Math.min(1,1600/Math.max(w,h))
-    const pixel=await source.createPixelMap({desiredSize:{width:Math.max(1,Math.round(w*scale)),height:Math.max(1,Math.round(h*scale))}})
+    const pixel=await source.createPixelMap({editable:avatar,desiredSize:{width:Math.max(1,Math.round(w*scale)),height:Math.max(1,Math.round(h*scale))}})
     const packer=image.createImagePacker()
     try {
-      const jpg=await packer.packToData(pixel,{format:'image/jpeg',quality:86})
+      if (avatar) {
+        const size=(await pixel.getImageInfo()).size
+        const side=Math.min(size.width,size.height)
+        await pixel.crop({x:Math.floor((size.width-side)/2),y:Math.floor((size.height-side)/2),size:{width:side,height:side}})
+        if (side>256) await pixel.scale(256/side,256/side)
+      }
+      const jpg=await packer.packToData(pixel,{format:'image/jpeg',quality:avatar?92:86})
       if (jpg.byteLength>2097152) throw new Error('图片压缩后超过 2 MiB')
-      return {name:name.slice(0,110)+'.jpg',content_type:'image/jpeg',data:b64.encodeToStringSync(new Uint8Array(jpg))}
+      return b64.encodeToStringSync(new Uint8Array(jpg))
     } finally { await packer.release(); await pixel.release() }
   } finally { await source.release() }
 }

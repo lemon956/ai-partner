@@ -25,9 +25,9 @@ export function rebaseCatalog(base: ModelCatalog, local: ModelCatalog, remote: M
   for (const path of merged.conflicts) baseline = put(baseline, path, at(indexed(base), path));
   return { draft: listed(merged.value), base: listed(baseline), conflicts: merged.conflicts };
 }
-/** Keep the list and the editor's undo checkpoint in sync without publishing an unsaved new item. */
-export function synchronizeCatalogEditor(base:ModelCatalog,outside:ModelCatalog,edited:ModelCatalog,checkpoint:ModelCatalog,remote:ModelCatalog){
-  return {outside:mergeCatalog(base,outside,remote).value,edited:mergeCatalog(base,edited,remote).value,checkpoint:mergeCatalog(base,checkpoint,remote).value};
+/** Synchronize both views without publishing an unsaved editor item to the list. */
+export function synchronizeCatalogEditor(base:ModelCatalog,outside:ModelCatalog,edited:ModelCatalog,remote:ModelCatalog){
+  return {outside:mergeCatalog(base,outside,remote).value,edited:mergeCatalog(base,edited,remote).value};
 }
 /** A preset service and its new models form one save scope. Unrelated model edits stay local. */
 export function projectCatalog(base: ModelCatalog, draft: ModelCatalog, page: CatalogPage): ModelCatalog {
@@ -39,18 +39,6 @@ export function projectCatalog(base: ModelCatalog, draft: ModelCatalog, page: Ca
   return { ...base, endpoints: structuredClone(draft.endpoints), models: [
     ...base.models.filter(m => currentIDs.has(m.endpoint_id)&&Object.values(m.operations||{}).every(op=>!op.connection_ref||currentIDs.has(op.connection_ref))),
     ...draft.models.filter(m => !oldIDs.has(m.endpoint_id) && currentIDs.has(m.endpoint_id)),
-  ] };
-}
-export function discardCatalogPage(base: ModelCatalog, draft: ModelCatalog, page: CatalogPage): ModelCatalog {
-  if(page==='routers')return {...draft,routers:structuredClone(base.routers),global_routing:structuredClone(base.global_routing)};
-  if(page==='protocols')return {...draft,protocol_compatibilities:structuredClone(base.protocol_compatibilities||[])};
-  if (page === 'bindings') return { ...draft, bindings: structuredClone(base.bindings) };
-  if (page === 'models') return { ...draft, models: [...structuredClone(base.models), ...draft.models.filter(m => !base.endpoints.some(e => e.id === m.endpoint_id))] };
-  const baseIDs = new Set(base.endpoints.map(e => e.id));
-  const existing = new Set(draft.models.map(m => m.id));
-  return { ...draft, endpoints: structuredClone(base.endpoints), models: [
-    ...draft.models.filter(m => baseIDs.has(m.endpoint_id)),
-    ...structuredClone(base.models.filter(m => !existing.has(m.id) && base.endpoints.some(e=>usesConnection(m,e.id)&&!draft.endpoints.some(d=>d.id===e.id)))),
   ] };
 }
 export function endpointDependents(catalog: ModelCatalog, id: string) {

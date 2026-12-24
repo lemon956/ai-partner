@@ -59,13 +59,14 @@ func DefaultDocument(settings Settings) FileDocument {
 }
 
 func allowedSecret(name string) bool {
-	return name == "PARTNER_ACCESS_TOKEN" || name == "POSTGRES_PASSWORD" || name == "PGPASSWORD" || keyReferencePattern.MatchString(name) || toolKeyPattern.MatchString(name)
+	return name == "PARTNER_ACCESS_TOKEN" || name == "POSTGRES_PASSWORD" || name == "PGPASSWORD" || keyReferencePattern.MatchString(name) || toolKeyPattern.MatchString(name) || billingKey.MatchString(name)
 }
 
 func (d *FileDocument) Validate() error {
 	if d.Version != 1 {
 		return errors.New("配置文件版本无效，当前只支持 version: 1")
 	}
+	d.Settings.Usage.Legacy = nil
 	if err := d.Settings.Validate(); err != nil {
 		return err
 	}
@@ -392,6 +393,9 @@ type AdminUpdate struct {
 }
 
 func (m *ConfigManager) Update(input AdminUpdate) error {
+	if len(input.Settings.Usage.Legacy) > 0 {
+		return errors.New("单价由计费平台提供，不接受手动定价")
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if input.Revision == "" || input.Revision != m.revision {

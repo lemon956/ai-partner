@@ -299,6 +299,8 @@ func (s *volcTTSStream) Run(ctx context.Context, texts <-chan string, emit func(
 			s.meter.finish()
 		}
 	}()
+	emit, savePCM := meteredPCM(s.meter, emit)
+	defer savePCM()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer s.conn.CloseNow()

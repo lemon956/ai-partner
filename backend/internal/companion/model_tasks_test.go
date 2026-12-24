@@ -114,6 +114,11 @@ func TestPersistentModelTaskResumeDedupMediaAndCancellation(t *testing.T) {
 	if count != 1 {
 		t.Fatal("submit/query usage was double counted", count)
 	}
+	var duration float64
+	var status string
+	if err = s.db.QueryRow("SELECT (units->>'audio_seconds')::float,status FROM model_usage WHERE id=$1", first.ID).Scan(&duration, &status); err != nil || duration != 1 || status != "completed" {
+		t.Fatal("missing staged audio duration", duration, status, err)
+	}
 	_ = s.db.QueryRow("SELECT count(*) FROM model_checks WHERE success AND capability='stt'").Scan(&count)
 	if count != 1 {
 		t.Fatal("async diagnostic result not recorded")

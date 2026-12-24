@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"unicode/utf8"
 )
 
 type ProtocolAdapter struct {
@@ -188,6 +189,10 @@ func (p *CompatibleProvider) operation(profile Profile, capability string) (Prof
 	if err != nil {
 		return Profile{}, ProtocolAdapter{}, ProviderError(err.Error())
 	}
+	// Legacy ad-hoc profiles have no catalog connection or enable switch.
+	if resolved.EndpointID != "" && !resolved.Enabled {
+		return Profile{}, ProtocolAdapter{}, ProviderError("模型已暂停或服务已停用，请在管理后台启用后重试。")
+	}
 	a, ok := resolved.adapter(resolved.resolvedOperation.Protocol)
 	if !ok || resolved.resolvedOperation.Version != a.Definition.Version {
 		return Profile{}, ProtocolAdapter{}, ProviderError("协议适配器未注册或版本不可用")
@@ -226,10 +231,12 @@ func (p *CompatibleProvider) StreamMultimodal(ctx context.Context, v Profile, m 
 	if a.Chat == nil {
 		return unsupportedProtocol("文字生成")
 	}
-	if (v.driverID() == "openai.chat_completions" || v.driverID() == "volc.video_understanding") && v.resolvedOperation.Invocation == "request_response" {
-		return runGenerationProtocol(ctx, p, v, m, emit)
-	}
-	return a.Chat(ctx, p, v, m, emit)
+	return measureChat(ctx, v, m, emit, func(ctx context.Context, emit func(ProviderDelta) error) error {
+		if (v.driverID() == "openai.chat_completions" || v.driverID() == "volc.video_understanding") && v.resolvedOperation.Invocation == "request_response" {
+			return runGenerationProtocol(ctx, p, v, m, emit)
+		}
+		return a.Chat(ctx, p, v, m, emit)
+	})
 }
 func (p *CompatibleProvider) Transcribe(ctx context.Context, v Profile, data []byte, name string) (string, error) {
 	if v.route != nil {
@@ -246,7 +253,7 @@ func (p *CompatibleProvider) Transcribe(ctx context.Context, v Profile, data []b
 	if a.Transcribe == nil {
 		return "", unsupportedProtocol("转写")
 	}
-	return a.Transcribe(ctx, p, v, data, name)
+	return a.Transcribe(usageUnits(ctx, audioMeasurement(data, true)), p, v, data, name)
 }
 func (p *CompatibleProvider) Synthesize(ctx context.Context, v Profile, text string) ([]byte, string, error) {
 	if v.route != nil {
@@ -269,7 +276,10 @@ func (p *CompatibleProvider) Synthesize(ctx context.Context, v Profile, text str
 	if a.Speech == nil {
 		return nil, "", unsupportedProtocol("合成")
 	}
-	return a.Speech(ctx, p, v, text)
+	ctx, capture := captureMedia(ctx, v, map[string]float64{"characters": float64(utf8.RuneCountInString(text))})
+	data, mime, err := a.Speech(ctx, p, v, text)
+	capture.complete(audioMeasurement(data, false), err)
+	return data, mime, err
 }
 func (p *CompatibleProvider) GenerateImages(ctx context.Context, v Profile, text string, inputs []ImageInput) ([]ImageInput, error) {
 	if v.route != nil {
@@ -286,7 +296,14 @@ func (p *CompatibleProvider) GenerateImages(ctx context.Context, v Profile, text
 	if a.Images == nil {
 		return nil, unsupportedProtocol("图片")
 	}
-	return a.Images(ctx, p, v, text, inputs)
+	units := map[string]float64{"input_images": 0, "input_characters": float64(utf8.RuneCountInString(text))}
+	measurePictures(units, inputs, true)
+	ctx, capture := captureMedia(ctx, v, units)
+	images, err := a.Images(ctx, p, v, text, inputs)
+	out := map[string]float64{}
+	measurePictures(out, images, false)
+	capture.complete(out, err)
+	return images, err
 }
 func (p *CompatibleProvider) Embed(ctx context.Context, v Profile, texts []string) (EmbeddingBatch, error) {
 	if v.route != nil {

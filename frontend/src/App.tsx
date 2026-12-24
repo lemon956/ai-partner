@@ -473,14 +473,14 @@ export default function App() {
     <p className="aside-description">记得你的偏好，也接住这次对话。</p>
     {shortMemory?.summary && <details className="short-memory" open><summary>当前会话线索</summary><p>{shortMemory.summary}</p>{shortMemory.working_state.topic && <p>话题：{shortMemory.working_state.topic}</p>}{shortMemory.working_state.goal && <p>当前目标：{shortMemory.working_state.goal}</p>}</details>}
     <div className="aside-section-label">长期记忆</div>
-    {asideMemories.length ? <div className="aside-memories">{asideMemories.slice(0, 3).map(memory => <div key={memory.id}><span>{kindNames[memory.kind]}</span><p>{memory.content}</p></div>)}</div>
+    {asideMemories.length ? <div className="aside-memories">{asideMemories.slice(0, 3).map(memory => <div key={memory.id} className={memory.pinned ? 'is-core' : undefined}><span>{kindNames[memory.kind]}</span><p>{memory.content}</p></div>)}</div>
       : <div className="memory-empty"><BookOpen size={24} strokeWidth={1.4} /><p>还没有长期记忆<br /><small>交流中值得留下的事，会慢慢出现在这里。</small></p></div>}
     {pending.length > 0 && <button className="pending-note" onClick={() => { setMemoryFilter('pending'); changeView('memories'); }}><Sparkles size={16} />有 {pending.length} 条旧版未启用记录</button>}
     <button className="button secondary memory-manage" onClick={() => changeView('memories')}>一起照看记忆</button>
     <div className="memory-aside-footer"><ShieldCheck size={16} /><span>随时查看、修正或忘记。<br />记住什么，由你决定。</span></div>
   </div>;
 
-  return <div className="app-shell" style={{'--message-font-size':preferences.value.fontSize+'px'} as React.CSSProperties}>
+  return <div className="app-shell" data-theme={preferences.value.theme} data-scenery={preferences.value.scenery} style={{'--message-font-size':preferences.value.fontSize+'px'} as React.CSSProperties}>
     {sidebar && <button className="sidebar-backdrop" onClick={() => setSidebar(false)} aria-label="关闭侧栏" />}
     <aside id="sidebar" className={`sidebar ${sidebar ? 'is-open' : ''}`} aria-label="侧栏导航">
       <button className="brand" onClick={() => changeView('chat')}><span className="brand-mark"><Moon size={21} /></span><span>栖伴<small>PARTNER</small></span></button>

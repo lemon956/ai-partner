@@ -1,6 +1,6 @@
 .central-head {
   border-radius: 23px;
-  background: #e6efe7;
+  background: var(--bg-inset);
   overflow: hidden;
 }
 .central-head .router-header {
@@ -20,7 +20,7 @@
   cursor: pointer;
   border: 0;
   background: none;
-  color: #345e49;
+  color: var(--text-secondary);
   font: inherit;
   padding: 8px;
 }
@@ -28,7 +28,7 @@
   width: 43px;
   height: 25px;
   border-radius: 16px;
-  background: #899a90;
+  background: var(--border-strong);
   padding: 3px;
   display: flex;
   align-items: center;
@@ -44,7 +44,7 @@
   box-shadow: 0 1px 3px #1b412e33;
 }
 .central-toggle[aria-checked='true'] > span {
-  background: #267554;
+  background: var(--accent-text);
 }
 .central-toggle[aria-checked='true'] span:after {
   transform: translateX(18px);
@@ -72,7 +72,7 @@
   min-width: 0;
 }
 .central-list details {
-  border-top: 1px solid #e8ede9;
+  border-top: 1px solid var(--border);
   min-width: 0;
 }
 .central-list summary {
@@ -91,11 +91,11 @@
 }
 .central-list summary:hover .order-open,
 .central-list details[open] .order-open {
-  background: #e5f1e7;
+  background: var(--accent-soft);
 }
 .central-list summary small {
   font-size: 0.78rem;
-  color: #637b6e;
+  color: var(--text-muted);
   display: block;
 }
 .order-purpose {
@@ -125,16 +125,16 @@
   flex-shrink: 0;
 }
 .order-line svg {
-  color: #7c9788;
+  color: var(--text-muted);
 }
 .order-stop:first-child {
-  color: #1b6449;
+  color: var(--accent-text);
 }
 .order-stop:first-child small {
-  color: #2d7257;
+  color: var(--accent-text);
 }
 .order-open {
-  color: #2d7354;
+  color: var(--accent-text);
   font-size: 0.84rem;
   gap: 5px;
   padding: 7px 9px;
@@ -149,14 +149,14 @@
   grid-template-columns: minmax(0, 1fr);
   padding: 16px 18px;
   margin-bottom: 14px;
-  background: #f3f7f3;
+  background: var(--bg-inset);
   border-radius: 16px;
   overflow-wrap: anywhere;
   font-size: 0.9rem;
 }
 .order-pin strong,
 .order-entry > span {
-  color: #365f49;
+  color: var(--text-secondary);
   min-width: 62px;
   font-size: 0.85rem;
   font-weight: 500;
@@ -175,14 +175,14 @@
   display: inline-grid;
   place-items: center;
   cursor: pointer;
-  color: #34644c;
+  color: var(--accent-text);
   width: 34px;
   height: 36px;
   border-radius: 10px;
   background: transparent;
 }
 .order-entry > div button:hover:not(:disabled) {
-  background: #dfebe1;
+  background: var(--bg-hover);
 }
 .order-entry > div button:disabled {
   color: #a5b5ac;

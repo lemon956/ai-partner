@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 type NativeTool struct {
@@ -118,7 +119,15 @@ func (p *CompatibleProvider) GenerateNative(ctx context.Context, v Profile, inpu
 	if emit == nil {
 		emit = func(NativeEvent) error { return nil }
 	}
-	return a.Native(ctx, p, v, input, emit)
+	inputUnits := map[string]float64{}
+	for _, msg := range input.Messages {
+		inputUnits["input_characters"] += float64(utf8.RuneCountInString(msg.Text))
+		measurePictures(inputUnits, msg.Images, true)
+	}
+	ctx, capture := captureMedia(ctx, v, inputUnits)
+	result, err := a.Native(ctx, p, v, input, emit)
+	capture.complete(map[string]float64{"output_characters": float64(utf8.RuneCountInString(result.Text))}, err)
+	return result, err
 }
 
 type nativePending struct {

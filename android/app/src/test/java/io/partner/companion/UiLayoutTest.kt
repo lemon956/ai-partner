@@ -38,19 +38,6 @@ class UiLayoutTest {
         // Static layout evidence uses the settled page; animation timing is tested separately.
         (view.context as? MainActivity)?.let {AppMotion.reset(it.scroll)}
         view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));view.layout(0,0,width,height)
-        val host=view.context as? MainActivity
-        if(host!=null && view===host.root && name in listOf("chat-empty","chat-narrow")) {
-            val geometry=JSONArray()
-            for(i in 0 until host.bottomNavigation.childCount) {
-                val item=host.bottomNavigation.getChildAt(i) as ViewGroup
-                val icon=item.getChildAt(0);val label=item.getChildAt(1) as TextView
-                val iconCenter=icon.left+icon.width/2f
-                val textCenter=label.left+label.compoundPaddingLeft+(label.layout.getLineLeft(0)+label.layout.getLineRight(0))/2f
-                assertTrue("${label.text}: icon=$iconCenter text=$textCenter",kotlin.math.abs(iconCenter-textCenter)<=1f)
-                geometry.put(obj("label" to label.text.toString(),"icon_center_x" to iconCenter,"text_center_x" to textCenter,"delta" to kotlin.math.abs(iconCenter-textCenter)))
-            }
-            val file=File(System.getProperty("partner.ui.output","build/ui-previews"),"$name-navigation.json");file.parentFile?.mkdirs();file.writeText(geometry.toString(2))
-        }
         val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);val canvas=Canvas(bitmap);canvas.drawColor(Palette.canvas)
         if(background!=null){background.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));background.layout(0,0,width,height);background.draw(canvas)};view.draw(canvas)
         val path=File(System.getProperty("partner.ui.output","build/ui-previews"),"$name.png");path.parentFile?.mkdirs();path.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) };bitmap.recycle()
@@ -75,14 +62,15 @@ class UiLayoutTest {
         assertEquals("chat",activity.page)
         assertSame(activity.root,activity.composerDock.parent)
         assertEquals(3,activity.topBar.childCount)
-        assertEquals("打开机器人与通话记录",activity.topBar.getChildAt(0).contentDescription)
+        assertEquals("打开侧边栏",activity.topBar.getChildAt(0).contentDescription)
         assertEquals("实时语音通话",activity.topBar.getChildAt(2).contentDescription)
         capture(activity.root,"chat-empty")
         assertTrue(activity.composerDock.top>=activity.scroll.bottom)
-        activity.applyKeyboardVisibility(true);assertEquals(View.GONE,activity.bottomNavigation.visibility)
-        activity.applyKeyboardVisibility(false);assertEquals(View.VISIBLE,activity.bottomNavigation.visibility)
+        assertSame(activity.composerDock,activity.root.getChildAt(activity.root.childCount-1))
+        assertEquals(activity.root.height-activity.root.paddingBottom,activity.composerDock.bottom)
+        assertFalse(views(activity.root).any { it.contentDescription=="主导航" })
     }
-    @Test fun draftAndThreadSurviveTabSwitchWithoutANewChatEntry()=activity { activity ->
+    @Test fun draftAndThreadSurviveProfileVisitWithoutANewChatEntry()=activity { activity ->
         activity.composer!!.setText("想聊聊今天的事")
         activity.navigate("preferences");activity.navigate("chat")
         assertEquals("想聊聊今天的事",activity.composer!!.text.toString())
@@ -99,8 +87,8 @@ class UiLayoutTest {
         assertEquals("chat",activity.page)
     }
     @Test fun personalProfileUsesRealCountsAndAlignedColumns()=activity {host->
-        host.navigate("preferences")
-        host.showPreferences(obj("user_name" to "小栖","first_chat_at" to "2026-11-01T08:00:00Z","messages" to 178,"calls" to 9,"memories" to 23))
+        host.navigate("profile")
+        host.showProfile(obj("user_name" to "小栖","first_chat_at" to "2026-11-01T08:00:00Z","messages" to 178,"calls" to 9,"memories" to 23))
         capture(host.root,"personal")
         capture(host.root,"personal-narrow",320,700)
         val labels=views(host.body).filterIsInstance<TextView>()
@@ -110,6 +98,7 @@ class UiLayoutTest {
         assertTrue(cells.all { it.width>0 && kotlin.math.abs(it.width-cells.first().width)<=1 })
     }
     @Test fun historyOpensAtTheLeftAndCanFilterActualNativeRows()=activity { activity ->
+        activity.settings.put("user_name","林初")
         activity.selected="fixture-1"
         activity.showHistoryDrawer(listOf(obj("id" to "default","name" to "青岚","last_message" to "周末去看海"),obj("id" to "bio_beiyu","name" to "北屿","last_message" to "慢慢开始的新习惯"),obj("id" to "bio_zhixia","name" to "知夏","last_message" to "睡前的一点心事")))
         val dialog=activity.historyDialog!!;val decor=dialog.window!!.decorView
@@ -120,6 +109,64 @@ class UiLayoutTest {
         val text=views(decor).filterIsInstance<TextView>().map { it.text.toString() }
         assertTrue(text.contains("北屿"));assertFalse(text.contains("青岚"))
         dialog.dismiss();shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));assertNull(activity.historyDialog)
+    }
+    @Test fun drawerDestinationsReturnToTheSameChatAndPreserveInput()=activity { host ->
+        host.settings.put("user_name","林初")
+        host.composer!!.setText("留在这里的草稿")
+        host.agendaTab="notifications"
+        for ((title,destination) in listOf("个人主页，林初" to "profile","更多" to "preferences")) {
+            host.topBar.getChildAt(0).performClick()
+            val drawer=host.historyDialog as LeftDrawer
+            assertTrue(views(drawer.panel).none {it.contentDescription in listOf("记忆","日程")})
+            val action=views(drawer.panel).single {it.contentDescription==title}
+            assertTrue(action.performClick())
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(320))
+            assertNull(host.historyDialog)
+            assertEquals(destination,host.page)
+            if(destination=="preferences") {
+                for ((label,route) in listOf("记忆" to "memory","日程" to "agenda")) {
+                    views(host.body).single {it.contentDescription==label}.performClick()
+                    assertEquals(route,host.page)
+                    if(route=="agenda")assertEquals("calendar",host.agendaTab)
+                    views(host.topBar).single {it.contentDescription=="返回更多"}.performClick()
+                    assertEquals("preferences",host.page)
+                }
+            } else {
+                assertTrue(views(host.body).any {it.contentDescription=="修改名称，林初"})
+                assertFalse(views(host.body).any {it.contentDescription=="应用设置"})
+            }
+            val back=views(host.topBar).single {it.contentDescription=="返回聊天"}
+            back.performClick()
+            assertEquals("chat",host.page)
+            assertEquals("留在这里的草稿",host.composer!!.text.toString())
+        }
+    }
+    @Test @Config(qualifiers="w320dp-h640dp-port-night-mdpi") fun drawerFooterStaysReachableWithLongNameAndLargeText() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
+        try { activity { host ->
+            val name="望着窗外的特别长的名字"
+            host.settings.put("user_name",name)
+            host.showHistoryDrawer((1..20).map {obj("id" to "friend-$it","name" to "小伙伴 $it","last_message" to "那就明天见。")})
+            val drawer=host.historyDialog as LeftDrawer
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+            capture(drawer.window!!.decorView,"drawer-narrow",320,640,host.root)
+            val calls=views(drawer.panel).filterIsInstance<TextView>().single {it.text.toString()=="通话记录"}
+            assertEquals(1,calls.lineCount)
+            assertTrue(calls.height>=48)
+            val buttons=listOf("个人主页，$name","更多").map {label->views(drawer.panel).single {it.contentDescription==label}}
+            val bounds=buttons.map {button->android.graphics.Rect().also {assertTrue(button.getGlobalVisibleRect(it))}}
+            assertTrue(bounds.all {it.width()>=48 && it.height()>=48 && it.bottom<=640})
+            assertTrue(bounds.zipWithNext().all {(a,b)->b.left-a.right>=8})
+            val list=views(drawer.panel).filterIsInstance<android.widget.ScrollView>().single()
+            list.scrollTo(0,list.getChildAt(0).height)
+            assertTrue(list.scrollY>0)
+            buttons.forEachIndexed {i,button ->
+                val rect=android.graphics.Rect()
+                assertTrue(button.getGlobalVisibleRect(rect))
+                assertEquals(bounds[i],rect)
+            }
+            drawer.dismiss()
+        } } finally { org.robolectric.RuntimeEnvironment.setFontScale(1f) }
     }
     @Test fun supportingPagesRenderNativeListsAndKeepBackendSettingsOutOfTheClient()=activity { activity ->
         activity.navigate("memory");activity.body.removeViewAt(activity.body.childCount-1)
@@ -136,7 +183,11 @@ class UiLayoutTest {
         capture(activity.root,"usage")
         activity.navigate("preferences");capture(activity.root,"my");activity.navigate("app_settings");capture(activity.root,"app-settings");activity.navigate("preferences")
         val text=views(activity.root).filterIsInstance<TextView>().map { it.text.toString() }
-        assertTrue(text.contains("连接个人服务"));assertFalse(text.any { it.contains("API Key")||it.contains("供应商密钥") })
+        assertFalse(text.contains("连接个人服务"));assertFalse(text.any { it.contains("API Key")||it.contains("供应商密钥") })
+        activity.navigate("profile")
+        assertTrue(views(activity.body).any {it.contentDescription=="连接个人服务"})
+        assertTrue(views(activity.body).filterIsInstance<TextView>().any {it.text=="用量与费用"})
+        assertFalse(views(activity.body).filterIsInstance<TextView>().any {it.text=="修改名称"||it.text=="更换头像"})
         activity.navigate("connection");capture(activity.root,"connection")
         views(activity.root).filterIsInstance<TextView>().first { it.text.toString()=="HTTPS" }.performClick()
         assertTrue(views(activity.root).filterIsInstance<EditText>().any { it.text.toString()=="https://" })
@@ -375,21 +426,82 @@ class UiLayoutTest {
         host.renderAgendaItems(host.body,"calendar",listOf(obj("id" to "c-fixture","title" to "下楼走走，看看晚霞","starts_at" to "2026-12-12T09:00:00Z","ends_at" to "2026-12-12T09:30:00Z","status" to "active","sync_state" to "pending")))
         capture(host.root,"system-calendar-only")
     }
-    @Test @Config(qualifiers="w390dp-h844dp-port-night-mdpi") fun nightThemeUsesReadableNativeSurfaces()=activity {host ->
-        assertTrue(Palette.dark)
+    private fun checkPaletteContrast() {
         fun luminance(c:Int):Double {fun channel(v:Int):Double {val x=v/255.0;return if(x<=.04045)x/12.92 else Math.pow((x+.055)/1.055,2.4)};return .2126*channel(android.graphics.Color.red(c))+.7152*channel(android.graphics.Color.green(c))+.0722*channel(android.graphics.Color.blue(c))}
         fun contrast(a:Int,b:Int):Double {val x=luminance(a);val y=luminance(b);return (maxOf(x,y)+.05)/(minOf(x,y)+.05)}
         assertTrue(contrast(Palette.ink,Palette.canvas)>=4.5);assertTrue(contrast(Palette.muted,Palette.surface)>=4.5);assertTrue(contrast(Palette.onAccent,Palette.accent)>=4.5)
+        assertTrue(contrast(Palette.sentInk,Palette.sentBubble)>=4.5)
+        assertTrue(contrast(Palette.accentText,Palette.soft)>=4.5)
+        assertTrue(contrast(Palette.muted,Palette.secondaryControl)>=4.5)
+        assertTrue(contrast(Palette.highlight,Palette.pinnedSurface)>=4.5)
+    }
+    @Test fun themeIsLocalAndSurvivesRestart() {
+        activity { host ->
+            assertFalse(host.store.skyTheme)
+            host.navigate("app_settings")
+            views(host.body).filterIsInstance<TextView>().single { it.text.toString()=="晴空与草地" }.performClick()
+            assertTrue(host.store.showScenery && Palette.sky)
+            checkPaletteContrast()
+            capture(host.root,"sky-settings")
+            views(host.body).single { it.contentDescription=="云景与草地背景" }.performClick()
+            assertFalse(host.store.showScenery)
+            assertFalse(host.root.background is Scenery)
+        }
+        activity { host ->
+            assertTrue(Palette.sky)
+            assertFalse(host.store.showScenery)
+            host.navigate("app_settings")
+            views(host.body).single { it.contentDescription=="云景与草地背景" }.performClick()
+            host.navigate("chat")
+            assertTrue(host.scroll.background is Scenery)
+            capture(host.root,"sky-welcome")
+            host.messages.add(obj("role" to "user","content" to "我今天又去山上了。","status" to "completed"))
+            host.messages.add(obj("role" to "assistant","content" to "这回看到那片草地了吗？","status" to "completed"))
+            host.showChatWithoutReload()
+            assertNull(host.scroll.background)
+            capture(host.root,"sky-chat")
+            host.navigate("app_settings")
+            views(host.body).filterIsInstance<TextView>().single { it.text.toString()=="炭黑" }.performClick()
+            assertFalse(host.store.skyTheme || Palette.sky)
+            assertFalse(host.root.background is Scenery)
+        }
+    }
+    @Test @Config(qualifiers="w390dp-h844dp-port-night-mdpi") fun skyNightContrast()=activity {host ->
+        host.navigate("app_settings")
+        views(host.body).filterIsInstance<TextView>().single { it.text.toString()=="晴空与草地" }.performClick()
+        assertTrue(Palette.sky && Palette.dark)
+        checkPaletteContrast()
+        host.navigate("chat")
+        capture(host.root,"sky-night")
+    }
+    @Test fun daylightKeepsMessagesDistinctFromSelection()=activity {host ->
+        assertFalse(Palette.dark)
+        checkPaletteContrast()
+        assertEquals(android.graphics.Color.WHITE,Palette.canvas)
+        assertNotEquals(Palette.sentBubble,Palette.soft)
+        assertNotEquals(Palette.sentBubble,Palette.canvas)
+        host.activeCompanionName="小芽"
+        listOf("我今天又去山上了。","上次走到一半就下雨了，这回呢？看到你说的那片草地了吗？",
+            "看到了！还躺了一会儿。","那会儿天上有什么？","有一朵云特别像一只小狗。",
+            "那我也在你旁边躺一会儿。它是趴着的，还是在追别的云呀？").forEachIndexed {i,line ->
+            host.messages.add(obj("id" to "day-$i","role" to if(i%2==0)"user" else "assistant","content" to line,"status" to "completed"))
+        }
+        host.showChatWithoutReload()
+        capture(host.root,"chat-day")
+    }
+    @Test @Config(qualifiers="w390dp-h844dp-port-night-mdpi") fun nightThemeUsesReadableNativeSurfaces()=activity {host ->
+        assertTrue(Palette.dark)
+        checkPaletteContrast()
         host.messages.add(obj("id" to "night","role" to "assistant","content" to "晚一点也没关系，我们慢慢聊。","status" to "completed"));host.showChatWithoutReload()
         capture(host.root,"chat-night")
     }
-    @Test @Config(qualifiers="w800dp-h1100dp-port-mdpi") fun tabletUsesARailAndKeepsImagesAndInputWithinTheMainPane()=activity {host ->
-        assertTrue(host.wideLayout);assertEquals(android.widget.LinearLayout.VERTICAL,host.bottomNavigation.orientation)
+    @Test @Config(qualifiers="w800dp-h1100dp-port-mdpi") fun tabletKeepsMessagesCenteredWithoutANavigationRail()=activity {host ->
+        assertTrue(host.wideLayout);assertSame(host.root,host.composerDock.parent)
         host.messages.add(obj("id" to "tablet","role" to "assistant","content" to "一起看看这张照片。","status" to "completed","images" to JSONArray().put(imageFixture())))
         host.showChatWithoutReload();capture(host.root,"chat-tablet",800,1100)
         val image=views(host.messageList!!).single {it.contentDescription=="查看回复图片"}
         assertTrue(image.height>0);assertTrue(image.width>0&&image.width<=host.body.width-host.body.paddingLeft-host.body.paddingRight)
-        assertEquals(88,host.bottomNavigation.width);assertTrue(host.composer!!.width>0);assertTrue(host.composerDock.right<=712)
+        assertEquals(800,host.composerDock.width);assertTrue(host.composer!!.width>0);assertEquals(host.composerDock.paddingLeft,host.composerDock.paddingRight)
     }
     @Test @Config(qualifiers="w320dp-h640dp-port-mdpi") fun largeSystemFontKeepsCallActionsVisibleAndErrorsInspectable() {
         org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
@@ -520,7 +632,7 @@ class UiLayoutTest {
         assertFalse(views(host.body).filterIsInstance<TextView>().any {it.text.toString() in listOf("工具执行记录","正在使用工具","search.web")})
         host.navigate("call_settings");capture(host.root,"voiceprint-settings")
         assertTrue(views(host.body).filterIsInstance<TextView>().any {it.text.toString()=="本人声音验证"})
-        assertTrue(views(host.topBar).any {it.contentDescription=="返回我的"})
+        assertTrue(views(host.topBar).any {it.contentDescription=="返回更多"})
     }
 
 }

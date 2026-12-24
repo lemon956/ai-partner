@@ -20,8 +20,8 @@
   text-align: center;
   gap: 16px;
   border-radius: 24px;
-  background: #edf3ed;
-  color: #2d4b3c;
+  background: var(--bg-inset);
+  color: var(--text-primary);
 }
 .router-empty h3,
 .router-header strong {
@@ -33,12 +33,12 @@
 .router-area small {
   font-size: 0.875rem;
   line-height: 1.7;
-  color: #587060;
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 .router-mark {
-  background: #dcece0;
-  color: #28654a;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   border-radius: 16px;
   display: inline-grid;
   place-items: center;
@@ -67,13 +67,13 @@
 .router-header,
 .route-box,
 .router-step {
-  background: #edf3ed;
+  background: var(--bg-inset);
   padding: 18px 20px;
   border-radius: 19px;
-  color: #2c4a39;
+  color: var(--text-primary);
 }
 .router-member {
-  border-bottom: 1px solid #e0e9e0;
+  border-bottom: 1px solid var(--border);
   padding: 8px 0 16px;
 }
 .router-member > div,
@@ -103,10 +103,10 @@
   max-width: 100%;
   min-width: 0;
   width: 100%;
-  border: 1px solid #cfdfd2;
+  border: 1px solid var(--border);
   border-radius: 12px;
   background: white;
-  color: #2b4537;
+  color: var(--text-primary);
   font: inherit;
   min-height: 44px;
   padding: 10px 12px;
@@ -136,7 +136,7 @@
 .router-basics summary {
   cursor: pointer;
   font-weight: 500;
-  color: #32624b;
+  color: var(--accent-text);
   padding: 9px 0;
   overflow-wrap: anywhere;
 }

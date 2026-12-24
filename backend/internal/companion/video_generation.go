@@ -70,7 +70,11 @@ func seedanceCall(ctx context.Context, p *CompatibleProvider, v Profile, method,
 	if !containsString([]string{"pending", "queued", "running", "succeeded", "failed", "canceled"}, state) {
 		return JobUpdate{}, ProviderError("视频任务状态无效")
 	}
-	return JobUpdate{ID: reply.ID, State: state, Output: ModelJobOutput{VideoURL: reply.Content.URL}}, nil
+	var fields map[string]any
+	_ = json.Unmarshal(raw, &fields)
+	units := map[string]float64{}
+	videoParameters(units, "video_", fields)
+	return JobUpdate{ID: reply.ID, State: state, Output: ModelJobOutput{VideoURL: reply.Content.URL}, Usage: mustJSON(fields["usage"]), mediaUnits: units}, nil
 }
 func (seedanceProtocol) SubmitJob(ctx context.Context, p *CompatibleProvider, v Profile, id string, in ModelJobInput, callback string) (JobUpdate, error) {
 	content := []any{map[string]string{"type": "text", "text": in.Text}}
@@ -299,6 +303,9 @@ func (p *CompatibleProvider) finalizeVideoGeneration(ctx context.Context, id str
 		status := "completed"
 		metadata := []MessageAttachment{}
 		if state == "succeeded" {
+			if e := saveVideoMeasurements(ctx, tx, id, data); e != nil {
+				return e
+			}
 			asset := MessageAttachment{ID: digest([]byte("video/" + id))[:32], Kind: "video", Name: "generated-video.mp4", ContentType: mime, Size: len(data)}
 			if _, e := tx.ExecContext(ctx, "INSERT INTO message_attachments(id,message_id,name,content_type,kind,data) VALUES($1,$2,$3,$4,'video',$5) ON CONFLICT(id) DO NOTHING", asset.ID, assistant, asset.Name, mime, data); e != nil {
 				return e

@@ -1,7 +1,7 @@
 import { Obj, id, str, num } from '../core/Wire'
 import { Device } from '../core/Device'
 import { gallery, save, read, share, cache, mediaBytes, mimeOf, imageURL, Player } from '../core/Media'
-import { toast, failure, ink, paper, muted } from './Kit'
+import { toast, failure } from './Kit'
 import { decode, message } from '../core/Api'
 
 @Component

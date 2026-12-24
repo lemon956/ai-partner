@@ -87,7 +87,9 @@ export function catalogBindingsIssue(catalog:ModelCatalog,protocols:ProtocolDefi
   continue;
  }
  if(!binding.model_id)continue;const model=catalog.models.find(m=>m.id===binding.model_id);if(!model)return `${modelRoleDefinitions[role].name}：所选模型不存在。`;if(!model.operations)continue;
-  const id=selectedBindingChoice(role,model,binding);const choice=bindingInvocationChoices(role,model,catalog.endpoints,protocols,rules).find(c=>c.id===id);
+  // Pausing preserves an existing binding. Check that it will work when
+  // resumed, while keeping paused models out of the new selection list.
+  const id=selectedBindingChoice(role,model,binding);const choice=bindingInvocationChoices(role,{...model,enabled:true},catalog.endpoints,protocols,rules).find(c=>c.id===id);
   if(!choice||choice.reason)return `${modelRoleDefinitions[role].name}：${choice?.reason||'原绑定的调用方式已取消或不兼容，请重新选择。'}`;
  }
  return '';

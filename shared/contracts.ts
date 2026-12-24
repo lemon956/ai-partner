@@ -46,7 +46,10 @@ export type Memory = {
   semantic_key: string; occurred_at?: string; valid_from?: string; valid_to?: string;
   source_content?: string | null; source_conversation_id?: string | null; updated_at: string;
 };
+export type BillingSource = {provider:string; costs?:boolean; quota?:boolean; access_ref?:string; key_ref?:string};
+export type BillingTarget = {disabled?:boolean; community?:boolean; listing?:string; region?:string; input_sku?:string; output_sku?:string};
 export type ModelProfile = {
+ billing_targets?:Record<string,BillingTarget>;
  kind?:ModelKind;operations?:Record<string,ModelOperation>;
  quality?:''|'strong'|'balanced'|'light'; quality_source?:string; capability_source?:string;structured_output?:boolean;
  stream_usage?:boolean;
@@ -58,7 +61,7 @@ export type ModelProfile = {
   capabilities: Capability[]; voice: string; language: string; response_format: 'mp3' | 'wav';
   api_key_env: string; temperature: number; max_output_tokens: number;
 };
-export type RobotProfile={id:string;portrait_id?:string;portrait_frame?:string;name:string;enabled:boolean;biography_id:string;persona:string};
+export type RobotProfile={id:string;user_name?:string;portrait_id?:string;portrait_frame?:string;name:string;enabled:boolean;biography_id:string;persona:string};
 export type Settings = {robots?:RobotProfile[];protocol_compatibilities?:ProtocolCompatibility[];
 	biographies?:import('./biography.ts').BiographyLibrary;
  usage?: import("./usage.ts").UsagePolicy;
@@ -90,7 +93,7 @@ export type ToolSettings = {
  event_sources: { id: string; kind: 'json' | 'webhook'; url: string; api_key_env: string; interval_seconds: number }[];
 };
 
-export type ModelEndpoint = { id: string; name: string; adapter: ServiceAdapter; base_url: string; api_key_env: string; enabled: boolean; paths?: Record<string, string>;auth?:EndpointAuth;headers?:Record<string,string>;query?:Record<string,string> };
+export type ModelEndpoint = { billing?:BillingSource; id: string; name: string; adapter: ServiceAdapter; base_url: string; api_key_env: string; enabled: boolean; paths?: Record<string, string>;auth?:EndpointAuth;headers?:Record<string,string>;query?:Record<string,string> };
 export type ServicePreset = { id: string; name: string; description: string; docs_url: string; endpoint: ModelEndpoint; models: ModelProfile[] };
 export type ServiceOptions = {role_invocations?:Partial<Record<ModelRole,InvocationMode[]>>;drivers?:ProtocolDefinition[];
  adapters?:ProtocolDefinition[];invocations?:{id:InvocationMode;name:string;description:string}[];

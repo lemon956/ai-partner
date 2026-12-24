@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import {StrategyField} from './RetrievalTrace';
 import { FlaskConical, BookOpen, Check, ChevronDown, CircleHelp, Database, Download, Feather, FileCode2,
-  Activity, GitBranch, KeyRound, LoaderCircle, Plug, RefreshCw, Save, Server, ShieldCheck, Undo2 } from 'lucide-react';
+  Activity, UserRound, GitBranch, KeyRound, LoaderCircle, Plug, RefreshCw, Server, ShieldCheck } from 'lucide-react';
 import { api, downloadConfig, type AdminConfig, type Settings } from './api';
+import SaveControl from './SaveControl';
 import ModelCatalogPanel from './ModelCatalogPanel';
 import {modelConfigPageNames} from '../../shared/model-framework.ts';
 import BiographyPanel from './BiographyPanel';
+import PersonalProfilePanel from './PersonalProfilePanel';
 import RobotPanel from './RobotPanel';
 import GatewayPanel,{defaultGateway} from './GatewayPanel';
 import ToolsPanel from './ToolsPanel';
@@ -16,7 +18,7 @@ import {draftOf,mergeDraft,projectDraft,scopePaths,scopeSecrets,scopeChanged,sec
 
 const MemoryLab = lazy(()=>import('./MemoryLab'));
 
-type Tab = 'lab' | 'biography' | 'protocols' | 'usage' | 'traces' | 'status' | 'companion' | 'apis' | 'models' | 'routers' | 'bindings' | 'memory' | 'tools' | 'system' | 'voice' | 'files' | 'access';
+type Tab = 'profile' | 'lab' | 'biography' | 'protocols' | 'usage' | 'traces' | 'status' | 'companion' | 'apis' | 'models' | 'routers' | 'bindings' | 'memory' | 'tools' | 'system' | 'voice' | 'files' | 'access';
 type Draft = Pick<AdminConfig, 'settings' | 'runtime'>;
 const tabs: {id:Tab;label:string;group:string;icon:typeof Feather}[]=[
  {id:'status',label:'功能概览',group:'总览',icon:ShieldCheck},
@@ -25,6 +27,7 @@ const tabs: {id:Tab;label:string;group:string;icon:typeof Feather}[]=[
  {id:'models',label:modelConfigPageNames.models,group:'模型服务',icon:Database},
  {id:'routers',label:modelConfigPageNames.routers,group:'模型服务',icon:GitBranch},
  {id:'bindings',label:modelConfigPageNames.bindings,group:'模型服务',icon:Plug},
+ {id:'profile',label:'个人资料',group:'陪伴设置',icon:UserRound},
  {id:'companion',label:'机器人管理',group:'陪伴设置',icon:Feather},
  {id:'biography',label:'人物档案',group:'陪伴设置',icon:BookOpen},
  {id:'memory',label:'记忆策略',group:'陪伴设置',icon:BookOpen},
@@ -106,10 +109,6 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
     return () => { mounted.current = false; clearInterval(timer); };
   }, []);
 
-  const dirty = !!base && !!draft && (
-    JSON.stringify(draft) !== JSON.stringify({ settings: base.settings, runtime: base.runtime })
-    || Object.keys(secretChanges).length > 0
-  );
   const changedElsewhere = !!base && !!remote && remote.revision !== base.revision;
   const externalChanges = remote?.external_changes ?? false;
   const updateSettings = (patch: Partial<Settings>) => setDraft(value => value && ({ ...value, settings: { ...value.settings, ...patch } }));
@@ -119,9 +118,12 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
   const pageDirty=!!base&&!!draft&&(scopeChanged(draftOf(base),draft,activePaths)||Object.keys(selectedSecrets).length>0);
   const pageName=tab==='tools'?toolLabels[toolSection]:tabs.find(t=>t.id===tab)?.label||'当前页面';
   const pageConflicts=base&&draft&&remote?[...mergeDraft(draftOf(base),projectDraft(draftOf(base),draft,activePaths),draftOf(remote)).conflicts,...secretConflicts(base,remote,selectedSecrets)]:[];
-  const saveReason=busy?'正在保存，请稍候':externalChanges?'配置文件有外部改动，请先同步文件':pageConflicts.length?'这些字段同时被修改，请先合并配置':!pageDirty?'当前页面没有未保存的修改':'';
+  const invalidName=tab==='profile' && pageDirty && (!draft?.settings.user_name?.trim() || Array.from(draft.settings.user_name.trim()).length>48);
+  const saveReason=invalidName?'名称需要 1 到 48 个字符':busy?'正在保存，请稍候':externalChanges?'配置文件有外部改动，请先同步文件':pageConflicts.length?'这些字段同时被修改，请先合并配置':!pageDirty?'当前页面没有未保存的修改':'';
+  const editable = !catalogTab && !['traces','lab','files','status','biography'].includes(tab);
   const submit=async(event:FormEvent)=>{
-    event.preventDefault();if(!base||!draft||busy||!pageDirty)return;
+    event.preventDefault();
+    if(!editable||!base||!draft||saveReason)return;
     setBusy(true);setError('');setMessage('');
     try{
       const latest=await api<AdminConfig>('/admin/config');
@@ -135,7 +137,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
       // Compare submitted fields to their submitted values, so normalized or
       // omitted optional values from the server do not stay dirty after save.
       acceptSaved(value,selectedSecrets,{...base,...scoped});
-      setMessage(pageName+'已保存。'+(tab==='access'?'内置网关需点击发布后生效；外部引导设置按重启提示生效。':((tab==='system')&&value.pending_restart.length?'涉及服务参数的改动将在重启后生效。':'下一次使用生效。')));
+      setMessage(tab==='profile'?'个人资料已保存。':pageName+'已保存。'+(tab==='access'?'内置网关需点击发布后生效；外部引导设置按重启提示生效。':((tab==='system')&&value.pending_restart.length?'涉及服务参数的改动将在重启后生效。':'下一次使用生效。')));
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   };
   const reload = async () => {
@@ -170,7 +172,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
           const next = { ...value };
           if (change === null) delete next[name]; else next[name] = null;
           return next;
-        })}>{change === null ? '撤销清除' : '清除'}</button>}
+        })}>{change === null ? '保留原值' : '清除'}</button>}
       </div>
     </div>;
   };
@@ -193,10 +195,10 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
     {message && <div className="admin-alert success" role="status"><Check size={19} /><p>{message}</p></div>}
     <div className="admin-workspace">
       <nav className="settings-navigation" aria-label="配置分类">{['总览','模型服务','陪伴设置','工具与用量','服务管理'].map(group=><div className="settings-nav-group" key={group}><p>{group}</p>{tabs.filter(t=>t.group===group).map(item=><button type="button" key={item.id} id={`admin-tab-${item.id}`} aria-current={tab===item.id?'page':undefined} className={tab===item.id?'active':''} onClick={()=>{setTab(item.id);setMessage('');setError('');}}><item.icon size={16}/><span>{item.label}</span></button>)}</div>)}</nav>
-      <form className="settings-editor" onSubmit={submit} noValidate>
+      <form id="admin-settings" className="settings-editor" onSubmit={submit} noValidate>
       <section role="tabpanel" aria-labelledby="admin-tab-status" hidden={tab!=='status'}>{tab==='status'&&<CapabilityPanel active={tab==='status'} configure={page=>setTab(page)}/>}</section>
       <section role="tabpanel" aria-labelledby="admin-tab-traces" hidden={tab!=='traces'}>{tab==='traces'&&<TracePanel/>}</section>
-      <section role="tabpanel" aria-labelledby="admin-tab-usage" hidden={tab!=='usage'}>{tab==='usage'&&<UsagePanel settings={draft.settings} value={draft.settings.usage||{prices:[],limits:[]}} changed={usage=>updateSettings({usage})}/>}</section>
+      <section role="tabpanel" aria-labelledby="admin-tab-usage" hidden={tab!=='usage'}>{tab==='usage'&&<UsagePanel settings={draft.settings} value={draft.settings.usage||{limits:[]}} changed={usage=>updateSettings({usage})}/>}</section>
       <section role="tabpanel" aria-labelledby="admin-tab-access" hidden={tab!=='access'}>
         <div className="admin-section-heading"><ShieldCheck size={21}/><div><h2>访问与网关</h2></div></div>
         <GatewayPanel value={draft.runtime.server.gateway||defaultGateway} changed={gateway=>setDraft({...draft,runtime:{...draft.runtime,server:{...draft.runtime.server,gateway,access:{mode:'auto',https_url:'',certificate_url:''}}}})} revision={base.revision} dirty={pageDirty} blocked={busy||changedElsewhere||externalChanges} applied={()=>void readLatest()}/>
@@ -221,9 +223,12 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
         <ToolsPanel savedTools={base.settings.tools} searchKeyReady={secretChanges[draft.settings.tools.search.api_key_env]===undefined?!!base.secrets.find(s=>s.name===draft.settings.tools.search.api_key_env)?.configured:!!secretChanges[draft.settings.tools.search.api_key_env]} pendingSecrets={Object.keys(secretChanges)} section={toolSection} sectionChanged={setToolSection} value={draft.settings.tools} changed={tools=>updateSettings({tools})} secretField={secretField} revision={base.revision} blocked={busy||changedElsewhere||externalChanges} generated={value=>acceptSaved(value,{},base)}/>
       </section>
       <section role="tabpanel" aria-labelledby="admin-tab-biography" hidden={tab!=='biography'}><BiographyPanel robots={base.settings.robots||[]} library={base.settings.biographies||{profiles:[],active_id:''}} revision={base.revision} blocked={busy||changedElsewhere||externalChanges} active={tab==='biography'} committed={value=>acceptSaved(value,{},base)}/></section>
+      <section role="tabpanel" aria-labelledby="admin-tab-profile" hidden={tab!=='profile'}>
+        {tab==='profile'&&<PersonalProfilePanel name={draft.settings.user_name||''} changed={user_name=>updateSettings({user_name})}/>}
+      </section>
       <section role="tabpanel" aria-labelledby="admin-tab-companion" id="admin-section-companion" hidden={tab !== 'companion'}>
-        {tab==='companion'&&<RobotPanel robots={draft.settings.robots||[]} library={base.settings.biographies||{profiles:[],active_id:''}} changed={robots=>updateSettings({robots})}/>}
-        <details className="advanced-fields"><summary>共享称呼与通用交流原则</summary><label>怎么称呼你<input value={draft.settings.user_name} maxLength={48} onChange={e=>updateSettings({user_name:e.target.value})}/></label><label>通用交流原则<textarea value={draft.settings.persona} rows={4} required maxLength={10000} onChange={e=>updateSettings({persona:e.target.value})}/></label></details>
+        {tab==='companion'&&<RobotPanel defaultName={base.settings.user_name||''} robots={draft.settings.robots||[]} library={base.settings.biographies||{profiles:[],active_id:''}} changed={robots=>updateSettings({robots})}/>}
+        <details className="advanced-fields"><summary>通用交流原则</summary><label>通用交流原则<textarea value={draft.settings.persona} rows={4} required maxLength={10000} onChange={e=>updateSettings({persona:e.target.value})}/></label></details>
       </section>
 
       <section hidden={tab!=='companion'}><h3>长期事件关心</h3><p className="hint">开启后，对有明确未来时间的事件进行一次适时跟进。通知使用站内消息与已配置的标准 Web Push；没有新增模型调用。明确提醒不受此开关影响。</p>
@@ -231,7 +236,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
       <details className="advanced-fields"><summary>调整关心频率与时间</summary><div className="two-columns">{([['after_hours','事件后多久跟进（小时）',1,720,24],['expiry_days','跟进有效期（天）',1,90,7],['max_per_day','每天最多主动关心',1,5,1],['cooldown_hours','两次主动关心间隔（小时）',1,720,24]] as const).map(([key,label,min,max,fallback])=><label key={key}>{label}<input type="number" min={min} max={max} value={draft.settings.followup?.[key]||fallback} onChange={e=>updateSettings({followup:{enabled:false,after_hours:24,expiry_days:7,max_per_day:1,cooldown_hours:24,...draft.settings.followup,[key]:Number(e.target.value)}})}/></label>)}</div></details></section>
       <section role="tabpanel" aria-labelledby={catalogTab?`admin-tab-${tab}`:'admin-tab-models'} id="admin-section-models" hidden={!catalogTab}>
         <div className="admin-section-heading"><Plug size={21} /><div><p className="eyebrow">MODELS & SERVICES</p><h2>{tabs.find(t=>t.id===tab)?.label}</h2><p>{tab==='routers'?'直接使用模型库中的模型，按用途选择首选和备用。':tab==='bindings'?'按用途调整路由策略，或指定固定模型与调用方式。':tab==='apis'?'集中维护服务地址和密钥，可使用通用兼容服务或可选预设。':'兼容配置描述调用格式，服务连接提供地址与鉴权，模型声明能力与可用调用方式，再按用途选择。'}</p></div></div>
-        <ModelCatalogPanel navigate={setTab} secretDraft={catalogSecrets} restoreSecretDraft={setCatalogSecrets} pendingSecrets={Object.keys(catalogSecrets)} page={catalogTab?tab:'bindings'} keyReferences={base.secrets.filter(item=>item.name.startsWith('PARTNER_MODEL_')).map(item=>item.name)} secretsDirty={Object.keys(catalogSecrets).length>0} discardSecrets={names=>setCatalogSecrets(current=>names?Object.fromEntries(Object.entries(current).filter(([name])=>!names.includes(name))):{})} secretField={(name,label)=>renderSecret(name,label,true)} fileRevision={base.revision} blocked={busy || changedElsewhere || externalChanges}
+        <ModelCatalogPanel active={catalogTab} navigate={setTab} secretDraft={catalogSecrets} restoreSecretDraft={setCatalogSecrets} pendingSecrets={Object.keys(catalogSecrets)} page={catalogTab?tab:'bindings'} billingReferences={base.secrets.filter(s=>s.configured&&s.name.startsWith("PARTNER_BILLING_")).map(s=>s.name)} keyReferences={base.secrets.filter(item=>item.name.startsWith('PARTNER_MODEL_')).map(item=>item.name)} secretsDirty={Object.keys(catalogSecrets).length>0} discardSecrets={names=>setCatalogSecrets(current=>names?Object.fromEntries(Object.entries(current).filter(([name])=>!names.includes(name))):{})} secretField={(name,label)=>renderSecret(name,label,true)} fileRevision={base.revision} blocked={busy || changedElsewhere || externalChanges}
           saved={() => { void api<Settings>('/settings').then(saved).catch(() => {}); void api<AdminConfig>('/admin/config').then(value=>applyLatest(value)).catch(() => {}); }}
           beforeSave={async (names) => {
             const changes=names?Object.fromEntries(Object.entries(catalogSecrets).filter(([name])=>names.includes(name))):catalogSecrets;
@@ -287,14 +292,9 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
         <div className="file-action-card"><div><h3>读取最新已保存状态</h3><p>在其他页面修改后，读取最新配置。刷新时保留未保存的草稿；同一字段有冲突时再选择合并。</p></div><button type="button" className="button secondary" disabled={busy} onClick={()=>void readLatest()}><RefreshCw size={16}/>刷新并保留草稿</button></div>
       </section>
 
-      <div className="admin-save-bar" hidden={catalogTab||tab==='traces'||tab==='lab'||tab==='files'||tab==='status'||tab==='biography'}>
-        <div><span className={pageDirty?'admin-dirty':''}>{pageDirty?pageName+'有未保存修改':pageName+'已同步'}</span><small>{saveReason||'只保存当前页面。其他页面的草稿与密钥继续保留。'}</small></div>
-        <div className="admin-save-actions"><button type="button" className="button secondary" disabled={!pageDirty||busy} onClick={()=>{
-          const latest=remote&&!remote.external_changes?remote:base;
-          const next=projectDraft(draft,draftOf(latest),activePaths);setDraft(next);
-          setSecretChanges(v=>Object.fromEntries(Object.entries(v).filter(([name])=>!activeSecrets.includes(name))));setMessage('已撤销当前页面的修改；其他页面草稿保留。');setError('');
-        }}><Undo2 size={15}/>撤销本页修改</button><button type="submit" className="button primary" disabled={!!saveReason} title={saveReason||undefined}>{busy?<LoaderCircle className="spin" size={16}/>:<Save size={16}/>}保存{pageName}</button></div>
-      </div>
+      {editable && <SaveControl name={tab==='profile'?'名称':pageName} dirty={pageDirty}
+        busy={busy} reason={saveReason} error={error}
+        hint={tab==='profile'?'只保存名称。头像在预览后单独确认。':'只保存当前页面，其他页面的草稿与密钥继续保留。'}/>}
     </form>
     </div>
   </div>;

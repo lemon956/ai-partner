@@ -272,14 +272,17 @@ func TestUsageReportsPricesAndMonthlyThreshold(t *testing.T) {
 	}
 	input, output, total := int64(100), int64(50), int64(150)
 	record := UsageRecord{ID: identifier(), Purpose: "memory", ConversationID: "deleted-conversation", ModelID: "default", Model: "example", Provider: "example-api", StartedAt: clock.at, Status: "completed", Input: &input, Output: &output, Total: &total, Units: map[string]float64{"requests": 1}}
+	calculateUsageCost(&record, settings.Usage)
+	record.pricingResolved = true
 	store.recordUsage(nil)(ctx, record)
-	// Editing prices must not retroactively alter the first record.
+	// A subsequent tariff refresh must not reprice the first record.
 	settings.Usage.Prices[0].Input = 100
 	if err := store.SaveSettings(ctx, settings); err != nil {
 		t.Fatal(err)
 	}
 	record.ID = identifier()
 	record.Purpose = "chat"
+	calculateUsageCost(&record, settings.Usage)
 	store.recordUsage(nil)(ctx, record)
 	for range 2 {
 		if err := store.checkUsageLimits(ctx, settings, clock.at); err != nil {

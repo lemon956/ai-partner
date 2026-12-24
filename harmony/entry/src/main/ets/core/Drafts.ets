@@ -36,12 +36,12 @@ export class DraftCache {
     fs.renameSync(temp,path)
   }
 }
-export async function cleanup(folder: string,scope: string): Promise<void> {
+export async function cleanup(folder: string,scopes: string[]): Promise<void> {
   for (const name of await fs.listFile(folder)) {
     if (!/^(partner-[\w-]+\.[a-zA-Z0-9]+|draft-[\w-]+\.json(\.[\w-]+)?)$/.test(name)) continue
     const path=folder+'/'+name
     try {
-      if (name.startsWith('draft-') && !name.startsWith('draft-'+scope+'-') ||
+      if (name.startsWith('draft-') && !scopes.some(scope=>name.startsWith('draft-'+scope+'-')) ||
         name.startsWith('partner-') && Date.now()/1000-(await fs.stat(path)).mtime>24*3600) await fs.unlink(path)
     } catch (_) {}
   }

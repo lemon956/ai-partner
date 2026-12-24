@@ -62,6 +62,11 @@ func (s *Server) capabilityStatuses(ctx context.Context, settings Settings, plat
 		if settings.useGlobal(role) && p.ID == "" {
 			v.Reason = "全局路由没有符合条件的模型"
 			v.Action = "在模型路由中查看排除原因，核对服务范围和模型能力"
+			if len(settings.bindingValidationView().globalPlan(role).members) > 0 {
+				v.State = "disabled"
+				v.Reason = "此用途的候选模型均已暂停"
+				v.Action = "在模型库中启用至少一个候选模型"
+			}
 		}
 		if p.route != nil {
 			v.ModelName = p.Name + " · " + p.route.op.Name
@@ -71,8 +76,8 @@ func (s *Server) capabilityStatuses(ctx context.Context, settings Settings, plat
 			switch {
 			case !p.Enabled:
 				v.State = "disabled"
-				v.Reason = "模型或服务连接已停用"
-				v.Action = "启用模型与所属服务"
+				v.Reason = "模型已暂停或服务连接已停用"
+				v.Action = "在模型库中启用模型，并检查服务连接"
 			case p.missingModelIdentifier() || p.BaseURL == "":
 				v.Reason = "模型标识或服务地址不完整"
 				v.Action = "完善服务与模型配置"

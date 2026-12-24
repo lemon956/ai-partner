@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {ModelCatalog,ModelProfile,ProtocolDefinition} from '../../shared/contracts.ts';
 import {makeOperation,operationsIssue,usesConnection} from '../src/model-operations.ts';
-import {endpointDependents,discardCatalogPage,projectCatalog,mergeCatalog} from '../src/catalog-draft.ts';
+import {endpointDependents,projectCatalog,mergeCatalog} from '../src/catalog-draft.ts';
 const protocol={id:'openai.responses',version:1,name:'Responses',capabilities:['chat','vision'],invocations:['request_response','server_stream'],transport:'http',framing:'sse',model_field:'model_id',paths:{chat:'/responses'},description:''} satisfies ProtocolDefinition;
 test('operation initialization and validation isolate protocol, connection, kind and version',()=>{
  const operation=makeOperation('vision',protocol,'second');
@@ -13,12 +13,12 @@ test('operation initialization and validation isolate protocol, connection, kind
  assert.match(operationsIssue(model,connections.filter(e=>e.id!=='second'),[protocol]),/引用的服务/);
  const changed=structuredClone(model);changed.operations!.vision.adapter_version=99;assert.match(operationsIssue(changed,connections,[protocol]),/版本不可用/);
 });
-test('deleting and undoing a secondary operation connection preserves scoped drafts',()=>{
+test('removing a secondary operation connection only affects the scoped save',()=>{
  const base={revision:1,endpoints:['first','second'].map(id=>({id,name:id,adapter:'explicit',base_url:'',api_key_env:'',enabled:true})),models:[{id:'model',name:'base',endpoint_id:'first',kind:'generation',operations:{chat:makeOperation('chat',protocol,'second')},capabilities:['chat']}],bindings:{chat:{model_id:'model',operation:'chat'}}} as ModelCatalog;
  assert.deepEqual(endpointDependents(base,'second').roles,['chat']);
  const draft=structuredClone(base);draft.endpoints=draft.endpoints.filter(e=>e.id!=='second');draft.models=[];
  assert.equal(projectCatalog(base,draft,'apis').models.length,0);
- assert.deepEqual(discardCatalogPage(base,draft,'apis').models,base.models);
+ assert.equal(base.models.length,1);assert.equal(base.endpoints.length,2);
 });
 test('parallel edits to different operations merge while the same protocol change conflicts',()=>{
  const model={id:'model',name:'base',endpoint_id:'first',operations:{one:makeOperation('chat',protocol,'first'),two:makeOperation('chat',protocol,'first')}} as ModelProfile;

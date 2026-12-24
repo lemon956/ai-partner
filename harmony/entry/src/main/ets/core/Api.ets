@@ -51,18 +51,81 @@ export class Store {
     q.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE)
     asset.addSync(q)
   }
+  // Non-secret service labels live in Preferences. Tokens stay in per-service system assets.
+  services(): Obj[] {
+    const current=this.get('address')
+    const saved=rows(JSON.parse(this.get('services','[]')))
+    const other=saved.filter(item=>str(item,'base')!==current)
+    if (!current) return other
+    // Installs from before multi-service support used the single 'session' asset.
+    const active=saved.find(item=>str(item,'base')===current) || {base:current,label:'',id:'legacy'} as Obj
+    return [active,...other]
+  }
+  private sessionKey(item: Obj): string {
+    const key=str(item,'id')
+    return key==='legacy'?'session':'service.'+key
+  }
+  private record(base: string): Obj {
+    const item=this.services().find(entry=>str(entry,'base')===base)
+    if (!item || !base) return {}
+    const data=obj(JSON.parse(this.secret(this.sessionKey(item)) || '{}'))
+    if (str(data,'base')!==base || !str(data,'token') || !(Date.parse(str(data,'expires_at'))>Date.now())) return {}
+    return data
+  }
+  savedScopes(): string[] {
+    return this.services().map(entry=>str(this.record(str(entry,'base')),'scope')).filter(scope=>!!scope)
+  }
   restore(): Api {
-    const data = obj(JSON.parse(this.secret('session') || '{}'))
-    if (Date.parse(str(data,'expires_at')) <= Date.now()) return new Api()
+    const data=this.record(this.get('address'))
     return new Api(str(data,'base'),str(data,'token'),str(data,'scope'))
   }
-  async login(base: string, token: string): Promise<Api> {
-    const candidate = new Api(base, token)
-    const response = await candidate.get('/auth/session','POST',{ mode: 'device' }).finally(()=>candidate.close())
-    const session = str(response,'token')
-    if (!session) throw new Error('后端未签发设备令牌')
+  renameService(base: string, label: string): void {
+    const list=this.services()
+    const item=list.find(entry=>str(entry,'base')===base)
+    if (!item) throw new Error('服务已移除')
+    item['label']=label.trim()
+    this.put('services',JSON.stringify(list))
+  }
+  signOut(): void {
+    const item=this.services().find(entry=>str(entry,'base')===this.get('address'))
+    if (item) this.protect(this.sessionKey(item),'')
+  }
+  forget(base: string): void {
+    const list=this.services()
+    const item=list.find(entry=>str(entry,'base')===base)
+    if (!item) return
+    if (this.get('address')===base && str(this.record(base),'token')) throw new Error('请先退出当前服务')
+    this.protect(this.sessionKey(item),'')
+    if (base===this.get('address')) this.put('address','')
+    this.put('services',JSON.stringify(list.filter(entry=>str(entry,'base')!==base)))
+  }
+  async select(base: string, active: ()=>boolean): Promise<Api | undefined> {
+    const data=this.record(base)
+    const token=str(data,'token')
+    if (!token) return undefined
+    const candidate=new Api(base,token)
+    try { await candidate.get('/settings') }
+    catch (e) {
+      if (candidate.unauthorized) return undefined
+      throw e as Error
+    } finally { candidate.close() }
+    if (!active() || str(this.record(base),'token')!==token) return undefined
+    this.put('services',JSON.stringify(this.services()))
+    this.put('address',base)
+    return new Api(base,token,str(data,'scope'))
+  }
+  async login(base: string, token: string, label: string, active: ()=>boolean): Promise<Api> {
+    const candidate=new Api(base,token)
+    const response=await candidate.get('/auth/session','POST',{mode:'device'}).finally(()=>candidate.close())
+    const session=str(response,'token')
+    if (!session || !(Date.parse(str(response,'expires_at'))>Date.now())) throw new Error('后端未签发有效设备令牌')
+    if (!active()) throw new Error('已取消连接')
     const scope=uuid()
-    this.protect('session',JSON.stringify({ base: base, token: session, scope:scope, expires_at: str(response,'expires_at') }))
+    const list=this.services()
+    const existing=list.find(entry=>str(entry,'base')===base)
+    const item: Obj={id:existing?str(existing,'id'):uuid(),base:base,label:label.trim()}
+    this.protect(this.sessionKey(item),JSON.stringify({base:base,token:session,scope:scope,expires_at:str(response,'expires_at')}))
+    this.put('services',JSON.stringify([item,...list.filter(entry=>str(entry,'base')!==base)]))
     this.put('address',base)
     return new Api(base,session,scope)
   }
@@ -75,6 +138,7 @@ export class Api {
   private session: rcp.Session = rcp.createSession()
   private streaming?: rcp.Request
   closed: boolean = false
+  unauthorized: boolean = false
   constructor(base: string = '', token: string = '', scope: string = '') {
     this.scope=scope
     this.base = base
@@ -107,7 +171,8 @@ export class Api {
       if (reply.statusCode < 200 || reply.statusCode >= 300) {
         let detail = ''
         try { detail = str(obj(JSON.parse(preview || decode(reply.body!))), 'detail') } catch (_) {}
-        if (this.scope && reply.statusCode === 401) AppStorage.setOrCreate('expiredBase',this.base)
+        this.unauthorized=reply.statusCode===401
+        if (this.scope && this.unauthorized) AppStorage.setOrCreate('expiredBase',this.base)
         throw new Error(detail || '服务返回 HTTP '+reply.statusCode)
       }
       return reply.body || new ArrayBuffer(0)

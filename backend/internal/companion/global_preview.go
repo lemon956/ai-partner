@@ -50,7 +50,7 @@ func (s *Server) previewGlobalRouting(w http.ResponseWriter, r *http.Request) er
 	}
 	in.Policy.Enabled = true
 	v.GlobalRouting = &in.Policy
-	if err := v.validateGlobalRouting(); err != nil {
+	if err := v.bindingValidationView().validateGlobalRouting(); err != nil {
 		return configError(err)
 	}
 	provider := s.mediaProvider()
@@ -108,6 +108,8 @@ func (s *Server) previewGlobalRouting(w http.ResponseWriter, r *http.Request) er
 			switch {
 			case p.ID == "":
 				row.Mode = "off"
+			case !p.Enabled:
+				row.Skips = append(row.Skips, p.Name+" · 已暂停")
 			case !provider.credentialsReady(p):
 				row.Skips = append(row.Skips, p.Name+" · 缺少密钥")
 			default:

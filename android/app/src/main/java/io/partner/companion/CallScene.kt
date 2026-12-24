@@ -23,9 +23,9 @@ class CallScene(
         setTextColor(Palette.callActive);accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
     }
-    val subtitle=host.label("",14).apply {gravity=Gravity.CENTER;setTextColor(0xFFB9DDD8.toInt());visibility=View.GONE;setShadowLayer(6f,0f,1f,Color.BLACK)}
+    val subtitle=host.label("",14).apply {gravity=Gravity.CENTER;setTextColor(Palette.callMuted);visibility=View.GONE;setShadowLayer(6f,0f,1f,Color.BLACK)}
     val reply=host.label("",18,true).apply {gravity=Gravity.CENTER;setTextColor(Color.WHITE);visibility=View.GONE;setShadowLayer(6f,0f,1f,Color.BLACK)}
-    val duration=host.caption("呼叫中").apply {setTextColor(0xFFC1F6DF.toInt());typeface=android.graphics.Typeface.MONOSPACE}
+    val duration=host.caption("呼叫中").apply {setTextColor(Palette.callActive);typeface=android.graphics.Typeface.MONOSPACE}
     private val orb=FrameLayout(host)
     private val lens=host.iconButton("lens","通话镜头",Color.TRANSPARENT,Palette.callActive){}.apply {visibility=View.GONE}
     private val portrait=if(CallPortrait.available(host))CallPortrait(host,::updateCameraLabel) else null
@@ -33,12 +33,12 @@ class CallScene(
         lens.visibility=if(label==null)View.GONE else View.VISIBLE
         lens.contentDescription="通话镜头 · "+label.orEmpty()
         lens.tooltipText=lens.contentDescription
-        lens.background=host.ripple(if(label==null || label=="智能镜头")Color.TRANSPARENT else 0x33A2FFDB)
+        lens.background=host.ripple(if(label==null || label=="智能镜头")Color.TRANSPARENT else 0x3397ADC8)
     }
     private val indicator=View(host).apply {background=host.rounded(0xFFFFCF88.toInt(),5)}
     private fun glass(radius:Int,dark:Boolean=false)=android.graphics.drawable.GradientDrawable(
         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-        if(dark)intArrayOf(0xA31E3034.toInt(),0xC3102129.toInt())else intArrayOf(0x25DBFCFF,0x10B5DFFF)
+        if(dark)intArrayOf(0xA32D323B.toInt(),0xC31A1F26.toInt())else intArrayOf(0x25DBFCFF,0x10B5DFFF)
     ).apply {cornerRadius=host.dp(radius).toFloat();setStroke(host.dp(1),0x24FFFFFF)}
     val portraitView:String get()=portrait?.viewScope ?: "off"
     private val muteCaption=host.caption("静音").apply {gravity=Gravity.CENTER;setTextColor(Palette.callMuted)}
@@ -112,8 +112,8 @@ class CallScene(
             val label=if(showCaptions)"隐藏字幕" else "显示字幕"
             captionsToggle.apply {
                 isSelected=showCaptions;contentDescription=label;tooltipText=label
-                background=host.ripple(if(showCaptions)0x3866E4C2 else Color.TRANSPARENT)
-                setImageDrawable(Glyph("captions",if(showCaptions)0xFFC0FFE6.toInt() else Palette.callInk))
+                background=host.ripple(if(showCaptions)0x488FA4BE else Color.TRANSPARENT)
+                setImageDrawable(Glyph("captions",if(showCaptions)Color.WHITE else Palette.callInk))
             }
         }
         updateToggle()

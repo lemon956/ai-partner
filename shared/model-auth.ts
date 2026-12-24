@@ -1,6 +1,10 @@
 import type {EndpointAuth,ModelEndpoint} from './contracts.ts';
 
-export function modelCredentialReferences(endpoint:Pick<ModelEndpoint,'auth'|'api_key_env'>):string[]{
+export function modelCredentialReferences(endpoint:Pick<ModelEndpoint,'auth'|'api_key_env'|'billing'>):string[]{
+ const billing=endpoint.billing;
+ return [...new Set([...inferenceReferences(endpoint),billing?.access_ref,billing?.key_ref].filter((v):v is string=>!!v))];
+}
+function inferenceReferences(endpoint:Pick<ModelEndpoint,'auth'|'api_key_env'>):string[]{
  const auth=endpoint.auth;
  if(!auth)return endpoint.api_key_env?[endpoint.api_key_env]:[];
  if(auth.type==='none')return [];

@@ -290,6 +290,7 @@ func (s *Server) runPurposeSample(ctx context.Context, settings Settings, role s
 			cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
 			defer stop()
 			_, _ = s.Store.db.ExecContext(cleanup, "UPDATE model_tasks SET state='canceled',error='用途测试已停止',job_input='{}' WHERE id=$1 AND state IN ('pending','submitted','submitting')", task.ID)
+			s.Store.markFailedUsage(cleanup, task.ID)
 			return e
 		}
 		if output.VideoURL == "" {
@@ -298,6 +299,9 @@ func (s *Server) runPurposeSample(ctx context.Context, settings Settings, role s
 		data, mime, e := downloadOutputVideo(ctx, output.VideoURL)
 		if e != nil {
 			return e
+		}
+		if err := saveVideoMeasurements(ctx, s.Store.db, task.ID, data); err != nil {
+			return err
 		}
 		result.Text = fmt.Sprintf("视频任务 %s 已完成；下载并验证 %s，%d 字节。画面质量需在模型任务中人工核对。", task.ID, mime, len(data))
 	case "chat":

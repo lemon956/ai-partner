@@ -1,7 +1,8 @@
-import { accent, ink } from './Kit'
+import { colorsFor } from './Theme'
 
 @Component
 export struct VoiceBar {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   resolveDuration: ()=>Promise<number>=async ()=>0
   mine: boolean=false
   @Prop duration: number=0
@@ -24,17 +25,17 @@ export struct VoiceBar {
   @Builder
   speaker() {
     SymbolGlyph(this.playing?$r('sys.symbol.waveform'):$r('sys.symbol.speaker_wave_2'))
-      .fontSize(21).fontColor([accent]).scale({x:this.mine?-1:1})
+      .fontSize(21).fontColor([this.mine?colorsFor(this.skyTheme).sentIcon:colorsFor(this.skyTheme).accent]).scale({x:this.mine?-1:1})
   }
   build() {
     Row({space:10}) {
       if (!this.mine) { this.speaker() }
       if (this.seconds()>0) {
-        Text(this.seconds()+'″').fontColor(ink).fontSize(16).fontWeight(FontWeight.Medium)
+        Text(this.seconds()+'″').fontColor(this.mine?colorsFor(this.skyTheme).sentInk:colorsFor(this.skyTheme).ink).fontSize(16).fontWeight(FontWeight.Medium)
       } else if (this.reading) {
-        LoadingProgress().width(16).height(16).color(accent)
+        LoadingProgress().width(16).height(16).color(this.mine?colorsFor(this.skyTheme).sentIcon:colorsFor(this.skyTheme).accent)
       } else {
-        SymbolGlyph($r('sys.symbol.waveform')).fontSize(16).fontColor([accent])
+        SymbolGlyph($r('sys.symbol.waveform')).fontSize(16).fontColor([this.mine?colorsFor(this.skyTheme).sentIcon:colorsFor(this.skyTheme).accent])
       }
       if (this.mine) { this.speaker() }
     }.alignItems(VerticalAlign.Center).justifyContent(this.mine?FlexAlign.End:FlexAlign.Start)

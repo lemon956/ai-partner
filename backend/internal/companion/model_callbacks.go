@@ -255,6 +255,9 @@ func (p *CompatibleProvider) applyCallbackInbox(ctx context.Context, id string, 
 			if _, e = tx.ExecContext(ctx, "UPDATE model_tasks SET state=$2,job_output=$3,result=$4,error=$5,job_input='{}',updated_at=now() WHERE id=$1", id, next, output, x.update.Output.Text, detail); e != nil {
 				return e
 			}
+			if e = finishTaskUsage(ctx, tx, id, next, jobOutputUsage(v, x.update)); e != nil {
+				return e
+			}
 			state = next
 		}
 		if _, e = tx.ExecContext(ctx, "UPDATE model_callback_events SET applied=true WHERE task_id=$1 AND event_id=$2", id, x.id); e != nil {

@@ -12,6 +12,7 @@ import (
 )
 
 type ModelEndpoint struct {
+	Billing   *BillingSource    `json:"billing,omitempty"`
 	Auth      *EndpointAuth     `json:"auth,omitempty"`
 	Headers   map[string]string `json:"headers,omitempty"`
 	Query     map[string]string `json:"query,omitempty"`
@@ -50,6 +51,9 @@ func (s *Settings) resolveEndpoints() error {
 		if !profileIDPattern.MatchString(e.ID) || endpoints[e.ID].ID != "" || !validLength(e.Name, 1, 64) || !validAdapter(e.Adapter) {
 			return errors.New("API 连接标识、名称或协议无效")
 		}
+		if err := validateBilling(*e); err != nil {
+			return err
+		}
 		if err := validateAPIPaths(e.Paths); err != nil {
 			return err
 		}
@@ -69,6 +73,9 @@ func (s *Settings) resolveEndpoints() error {
 	}
 	for i := range s.Profiles {
 		p := &s.Profiles[i]
+		if err := validateTargets(*p); err != nil {
+			return err
+		}
 		p.connections = endpoints
 		p.adapters = adapters
 		if p.EndpointID != "" {
@@ -168,7 +175,7 @@ func catalogFromSettings(s Settings) ModelCatalog {
 				}
 				c.Endpoints = append(c.Endpoints, ModelEndpoint{ID: endpointID, Name: string(name) + " API", Adapter: p.Adapter, BaseURL: p.BaseURL, APIKeyEnv: p.APIKeyEnv, Paths: p.Paths, Enabled: true})
 			}
-			p.EndpointID, p.Enabled = endpointID, true
+			p.EndpointID = endpointID
 		}
 	}
 	for _, role := range modelRoles {
@@ -282,9 +289,6 @@ func (c *ModelCatalog) validate() error {
 		p := s.Profile(role)
 		if p.ID == "" {
 			continue
-		}
-		if !p.Enabled {
-			return fmt.Errorf("%s 正在引用已停用模型，请先替换功能模型", role)
 		}
 		for _, e := range c.Endpoints {
 			if e.ID == p.EndpointID && !e.Enabled {

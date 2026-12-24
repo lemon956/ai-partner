@@ -1,4 +1,4 @@
-.tr-page{--tr-line:#dfe8e0;--tr-dim:#607568;--tr-accent:#277255;--tr-soft:#e5f1e9;--tr-card:#fff;--tr-ink:#263c31;color:var(--tr-ink);min-width:0;font-size:14px;font-variant-numeric:tabular-nums;container-type:inline-size}
+.tr-page{--tr-line:var(--border);--tr-dim:var(--text-muted);--tr-accent:var(--accent-text);--tr-soft:var(--accent-soft);--tr-card:#fff;--tr-ink:var(--text-primary);color:var(--tr-ink);min-width:0;font-size:14px;font-variant-numeric:tabular-nums;container-type:inline-size}
 .tr-page button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 12px;min-height:32px;line-height:1.45;border-radius:10px;background:transparent;color:inherit;border:1px solid var(--tr-line);font-size:13px;box-shadow:none;font-weight:500}
 .tr-page :is(button,summary):focus-visible{outline:2px solid var(--tr-accent);outline-offset:-2px}
 .tr-page button:not(:disabled):hover,.tr-page .tr-switch button[aria-pressed=true]{background:var(--tr-soft);color:var(--tr-accent)}

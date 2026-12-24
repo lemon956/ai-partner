@@ -83,6 +83,10 @@ func run() error {
 	workerDone := make(chan struct{})
 	toolDone := make(chan struct{})
 	tasksDone := make(chan struct{})
+	pricingDone := make(chan struct{})
+	retentionDone := make(chan struct{})
+	go func() { defer close(retentionDone); store.RunUsageRetention(workerCtx) }()
+	go func() { defer close(pricingDone); app.RunPricing(workerCtx) }()
 	go func() { defer close(tasksDone); provider.RunModelTasks(workerCtx) }()
 	go func() { defer close(toolDone); (&companion.ToolWorker{Store: store, Manager: manager}).Run(workerCtx) }()
 	go func() {
@@ -110,6 +114,8 @@ func run() error {
 	<-workerDone
 	<-toolDone
 	<-tasksDone
+	<-pricingDone
+	<-retentionDone
 	return err
 }
 

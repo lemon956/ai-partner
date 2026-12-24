@@ -107,6 +107,9 @@ func (genericTaskProtocol) Query(ctx context.Context, p *CompatibleProvider, v P
 	case "pending", "queued", "running":
 		return "", false, nil
 	case "succeeded":
+		if meter, _ := ctx.Value(taskMetricsKey{}).(*usageMeter); meter != nil {
+			meter.observe(mustJSON(result))
+		}
 		return text, true, nil
 	case "failed", "canceled":
 		return "", false, ProviderError("运营商报告任务失败或已取消，请核对输入与该兼容配置")

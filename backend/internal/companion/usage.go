@@ -13,6 +13,7 @@ import (
 )
 
 type UsagePrice struct {
+	RateDetails
 	ModelID   string  `json:"model_id"`
 	Currency  string  `json:"currency"`
 	Input     float64 `json:"input_per_million"`
@@ -31,11 +32,16 @@ type UsageLimit struct {
 	Currency string  `json:"currency"`
 }
 type UsagePolicy struct {
-	Prices []UsagePrice `json:"prices"`
+	Prices []UsagePrice      `json:"-"`
+	Legacy []json.RawMessage `json:"prices,omitempty"`
+	quotes []quote
 	Limits []UsageLimit `json:"limits"`
 }
 
 func (v UsagePolicy) Validate() error {
+	if len(v.Legacy) > 0 {
+		return errors.New("不支持手动定价，请在模型库选择官方计费来源")
+	}
 	if len(v.Prices) > 200 || len(v.Limits) > 100 {
 		return errors.New("费用规则过多")
 	}
@@ -71,14 +77,25 @@ type usageContextKey struct{}
 type usageUnitsKey struct{}
 
 func usageUnits(ctx context.Context, units map[string]float64) context.Context {
-	return context.WithValue(ctx, usageUnitsKey{}, units)
+	existing, _ := ctx.Value(usageUnitsKey{}).(map[string]float64)
+	merged := make(map[string]float64, len(existing)+len(units))
+	for k, v := range existing {
+		merged[k] = v
+	}
+	for k, v := range units {
+		merged[k] = v
+	}
+	return context.WithValue(ctx, usageUnitsKey{}, merged)
 }
 func usageConversation(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, usageContextKey{}, id)
 }
 
 type UsageRecord struct {
+	pendingRates    []UsagePrice
 	pricingResolved bool
+	operation       string
+	receipt         *float64
 	ID              string             `json:"id"`
 	ConversationID  string             `json:"conversation_id"`
 	Purpose         string             `json:"purpose"`
@@ -99,12 +116,14 @@ type UsageRecord struct {
 	Price           *UsagePrice        `json:"price_snapshot,omitempty"`
 }
 type usageMeter struct {
-	span     *agentSpan
-	policy   UsagePolicy
-	provider *CompatibleProvider
-	ctx      context.Context
-	record   UsageRecord
-	err      error
+	recognition bool
+	async       bool
+	span        *agentSpan
+	policy      UsagePolicy
+	provider    *CompatibleProvider
+	ctx         context.Context
+	record      UsageRecord
+	err         error
 }
 
 func (p *CompatibleProvider) meter(ctx context.Context, profile Profile) *usageMeter {
@@ -129,7 +148,8 @@ func (p *CompatibleProvider) meter(ctx context.Context, profile Profile) *usageM
 		policy.Prices = append([]UsagePrice(nil), policy.Prices...)
 	}
 	_, span := beginAgentSpan(ctx, "model")
-	return &usageMeter{span: span, policy: policy, provider: p, ctx: ctx, record: UsageRecord{ID: identifier(), ConversationID: id, Purpose: role, ModelID: profile.ID, Model: profile.Model, EndpointID: profile.EndpointID, Provider: supplier, StartedAt: time.Now(), Units: units}}
+	recognition := profile.resolvedOperation != nil && profile.resolvedOperation.Capability == "stt"
+	return &usageMeter{recognition: recognition, span: span, policy: policy, provider: p, ctx: ctx, record: UsageRecord{operation: profile.operationID, ID: identifier(), ConversationID: id, Purpose: role, ModelID: profile.ID, Model: profile.Model, EndpointID: profile.EndpointID, Provider: supplier, StartedAt: time.Now(), Units: units}}
 }
 func (m *usageMeter) observe(raw []byte) {
 	// Count image outputs for normal generation and diagnostics, never embedding rows.
@@ -152,16 +172,65 @@ func (m *usageMeter) observe(raw []byte) {
 	}
 	var frame struct {
 		Usage json.RawMessage `json:"usage"`
+		Info  struct {
+			Duration float64 `json:"duration"`
+		} `json:"audio_info"`
+		Gemini *struct {
+			Input    *int64 `json:"promptTokenCount"`
+			Output   *int64 `json:"candidatesTokenCount"`
+			Thinking int64  `json:"thoughtsTokenCount"`
+			Cached   *int64 `json:"cachedContentTokenCount"`
+		} `json:"usageMetadata"`
 	}
-	if json.Unmarshal(raw, &frame) != nil || len(frame.Usage) == 0 || string(frame.Usage) == "null" {
+	if json.Unmarshal(raw, &frame) != nil {
 		return
 	}
+	if frame.Info.Duration > 0 && frame.Info.Duration <= 24*3600*1000 {
+		m.record.Units["audio_seconds"] = frame.Info.Duration / 1000
+		m.record.Units["provider_audio_seconds"] = frame.Info.Duration / 1000
+	}
+	if v := frame.Gemini; v != nil && len(frame.Usage) == 0 {
+		if v.Output != nil {
+			*v.Output += v.Thinking
+		}
+		frame.Usage = mustJSON(map[string]any{"input_tokens": v.Input, "output_tokens": v.Output, "prompt_cache_hit_tokens": v.Cached})
+	}
+	if len(frame.Usage) == 0 || string(frame.Usage) == "null" {
+		return
+	}
+	// A transcription receipt can specify billable seconds even for a URL
+	// input whose bytes never passed through this server.
+	if m.recognition {
+		var u struct {
+			Type    string  `json:"type"`
+			Seconds float64 `json:"seconds"`
+		}
+		if json.Unmarshal(frame.Usage, &u) == nil && u.Type == "duration" && u.Seconds > 0 && u.Seconds <= 86400 {
+			m.record.Units["audio_seconds"] = u.Seconds
+			m.record.Units["provider_audio_seconds"] = u.Seconds
+		}
+	}
+	if m.record.Model == "doubao-seed-audio-1-5-261128" {
+		var u struct {
+			Duration float64 `json:"duration_ms"`
+		}
+		if json.Unmarshal(frame.Usage, &u) == nil && u.Duration > 0 && u.Duration <= 86400000 {
+			m.record.Units["generated_audio_seconds"] = u.Duration / 1000
+		}
+	}
 	var v struct {
-		Prompt        *int64 `json:"prompt_tokens"`
-		Input         *int64 `json:"input_tokens"`
-		Completion    *int64 `json:"completion_tokens"`
-		Output        *int64 `json:"output_tokens"`
-		Total         *int64 `json:"total_tokens"`
+		Hit        *int64 `json:"prompt_cache_hit_tokens"`
+		CacheRead  *int64 `json:"cache_read_input_tokens"`
+		CacheWrite *int64 `json:"cache_creation_input_tokens"`
+		Creation   struct {
+			Hour *int64 `json:"ephemeral_1h_input_tokens"`
+		} `json:"cache_creation"`
+		Cost          *float64 `json:"cost"`
+		Prompt        *int64   `json:"prompt_tokens"`
+		Input         *int64   `json:"input_tokens"`
+		Completion    *int64   `json:"completion_tokens"`
+		Output        *int64   `json:"output_tokens"`
+		Total         *int64   `json:"total_tokens"`
 		PromptDetails struct {
 			Cached *int64 `json:"cached_tokens"`
 		} `json:"prompt_tokens_details"`
@@ -182,9 +251,28 @@ func (m *usageMeter) observe(raw []byte) {
 	if cached == nil {
 		cached = v.InputDetails.Cached
 	}
-	for _, n := range []*int64{input, output, cached, v.Total} {
+	if cached == nil {
+		cached = v.Hit
+	}
+	if v.Cost != nil && *v.Cost >= 0 && *v.Cost <= 1e9 {
+		m.record.receipt = v.Cost
+	}
+	for _, n := range []*int64{input, output, cached, v.Total, v.CacheRead, v.CacheWrite, v.Creation.Hour} {
 		if n != nil && (*n < 0 || *n > 1e12) {
 			return
+		}
+	}
+	if v.Prompt == nil && input != nil && (v.CacheRead != nil || v.CacheWrite != nil) {
+		if v.CacheRead != nil {
+			cached = v.CacheRead
+			*input += *cached
+		}
+		if v.CacheWrite != nil {
+			*input += *v.CacheWrite
+			m.record.Units["cache_write"] = float64(*v.CacheWrite)
+			if v.Creation.Hour != nil {
+				m.record.Units["cache_write_hour"] = float64(*v.Creation.Hour)
+			}
 		}
 	}
 	if cached != nil && (input == nil || *cached > *input) {
@@ -208,6 +296,24 @@ func (m *usageMeter) observe(raw []byte) {
 	}
 }
 func (m *usageMeter) finish() {
+	if capture, ok := m.ctx.Value(mediaCaptureKey{}).(*mediaCapture); ok && capture.hold(m) {
+		return
+	}
+	m.persist()
+}
+func (m *usageMeter) normalizeAudioUnits() {
+	if m.record.Model == "doubao-seed-audio-1-5-261128" && m.record.Units["generated_audio_seconds"] == 0 && m.record.Units["audio_output_seconds"] > 0 {
+		m.record.Units["generated_audio_seconds"] = m.record.Units["audio_output_seconds"]
+		m.record.Units["duration_from_file"] = 1
+	}
+	if seconds := m.record.Units["audio_seconds"]; seconds > 0 {
+		if _, ok := m.record.Units["audio_input_seconds"]; !ok && m.record.Units["provider_audio_seconds"] == 0 {
+			m.record.Units["audio_input_seconds"] = seconds
+		}
+	}
+}
+func (m *usageMeter) persist() {
+	m.normalizeAudioUnits()
 	if m.provider.RecordUsage == nil && m.span == nil {
 		return
 	}
@@ -219,7 +325,11 @@ func (m *usageMeter) finish() {
 			m.record.Status = "interrupted"
 		}
 	}
-	calculateUsageCost(&m.record, m.policy)
+	if m.async && m.err == nil {
+		m.deferTaskCost()
+	} else {
+		calculateUsageCost(&m.record, m.policy)
+	}
 	m.record.pricingResolved = true
 	if m.span != nil {
 		r := m.record
@@ -252,6 +362,10 @@ func (m *usageMeter) finish() {
 	}
 }
 func calculateUsageCost(r *UsageRecord, policy UsagePolicy) {
+	if policy.quotes != nil {
+		settleQuote(r, policy.quotes)
+		return
+	}
 	for _, p := range policy.Prices {
 		if p.ModelID != r.ModelID {
 			continue
@@ -297,6 +411,9 @@ func (s *Store) recordUsage(manager *ConfigManager) func(context.Context, UsageR
 		}
 		units, _ := json.Marshal(r.Units)
 		price, _ := json.Marshal(r.Price)
+		if r.Status == "submitted" {
+			price = mustJSON(pendingUsagePrice{r.Price, r.pendingRates})
+		}
 		_, err = s.db.ExecContext(ctx, `INSERT INTO model_usage(id,conversation_id,purpose,model_id,model,endpoint_id,provider,started_at,duration_ms,status,input_tokens,output_tokens,cached_tokens,total_tokens,units,currency,estimated_cost,price_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) ON CONFLICT(id) DO NOTHING`, r.ID, r.ConversationID, r.Purpose, r.ModelID, r.Model, r.EndpointID, r.Provider, r.StartedAt, r.DurationMS, r.Status, r.Input, r.Output, r.Cached, r.Total, string(units), r.Currency, r.Cost, string(price))
 		if err != nil {
 			slog.Error("Usage record could not be saved")
@@ -334,8 +451,11 @@ func (s *Server) usageReport(w http.ResponseWriter, r *http.Request) error {
 			*target = parsed
 		}
 	}
-	if !to.After(from) || to.Sub(from) > 367*24*time.Hour {
-		return httpError{422, "统计范围须在一年以内"}
+	if from.Before(at.Add(-usageRetention)) {
+		from = at.Add(-usageRetention)
+	}
+	if !to.After(from) || to.Sub(from) > usageRetention+time.Minute {
+		return httpError{422, fmt.Sprintf("仅保留最近 %d 天的用量记录", usageRetentionDays)}
 	}
 	group := r.URL.Query().Get("group")
 	columns := map[string]string{"model": "model_id", "provider": "provider", "conversation": "COALESCE(c.chat_root,conversation_id)", "purpose": "purpose", "day": "to_char(started_at AT TIME ZONE $6,'YYYY-MM-DD')"}
@@ -350,7 +470,7 @@ func (s *Server) usageReport(w http.ResponseWriter, r *http.Request) error {
 	// Every report includes currency-separated totals independent of the group row limit.
 	filter := ` FROM model_usage u LEFT JOIN conversations c ON c.id=u.conversation_id WHERE started_at >= $1 AND started_at < $2 AND ($3='' OR model_id=$3) AND ($4='' OR provider=$4) AND ($5='' OR COALESCE(c.chat_root,conversation_id)=$5) AND ($6<>'' OR true)`
 	args := []any{from, to, r.URL.Query().Get("model_id"), r.URL.Query().Get("provider"), r.URL.Query().Get("conversation_id"), settings.Tools.Timezone}
-	aggregate := `,currency,count(*),count(*) FILTER(WHERE status<>'completed'),COALESCE(sum(input_tokens),0),COALESCE(sum(output_tokens),0),COALESCE(sum(cached_tokens),0),COALESCE(sum(total_tokens),0),count(*) FILTER(WHERE total_tokens IS NULL),count(*) FILTER(WHERE estimated_cost IS NULL),COALESCE(sum(estimated_cost),0),count(*) FILTER(WHERE input_tokens IS NULL),count(*) FILTER(WHERE output_tokens IS NULL),count(*) FILTER(WHERE cached_tokens IS NULL)`
+	aggregate := `,currency,count(*),count(*) FILTER(WHERE status NOT IN ('completed','submitted')),COALESCE(sum(input_tokens),0),COALESCE(sum(output_tokens),0),COALESCE(sum(cached_tokens),0),COALESCE(sum(total_tokens),0),count(*) FILTER(WHERE total_tokens IS NULL),count(*) FILTER(WHERE estimated_cost IS NULL),COALESCE(sum(estimated_cost),0),count(*) FILTER(WHERE input_tokens IS NULL),count(*) FILTER(WHERE output_tokens IS NULL),count(*) FILTER(WHERE cached_tokens IS NULL)`
 	query := func(expr string, limit string) ([]UsageGroup, error) {
 		rows, e := s.Store.db.QueryContext(r.Context(), `SELECT `+expr+aggregate+filter+` GROUP BY 1,2 ORDER BY count(*) DESC`+limit, args...)
 		if e != nil {
@@ -376,24 +496,25 @@ func (s *Server) usageReport(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	calls := []UsageRecord{}
-	rows, err := s.Store.db.QueryContext(r.Context(), `SELECT u.id,COALESCE(c.chat_root,conversation_id),purpose,model_id,model,endpoint_id,provider,started_at,duration_ms,status,input_tokens,output_tokens,cached_tokens,total_tokens,units,currency,estimated_cost`+filter+` ORDER BY started_at DESC LIMIT 100`, args...)
+	rows, err := s.Store.db.QueryContext(r.Context(), `SELECT u.id,COALESCE(c.chat_root,conversation_id),purpose,model_id,model,endpoint_id,provider,started_at,duration_ms,status,input_tokens,output_tokens,cached_tokens,total_tokens,units,currency,estimated_cost,price_snapshot`+filter+` ORDER BY started_at DESC LIMIT 100`, args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var v UsageRecord
-		var raw []byte
-		if err = rows.Scan(&v.ID, &v.ConversationID, &v.Purpose, &v.ModelID, &v.Model, &v.EndpointID, &v.Provider, &v.StartedAt, &v.DurationMS, &v.Status, &v.Input, &v.Output, &v.Cached, &v.Total, &raw, &v.Currency, &v.Cost); err != nil {
+		var raw, snapshot []byte
+		if err = rows.Scan(&v.ID, &v.ConversationID, &v.Purpose, &v.ModelID, &v.Model, &v.EndpointID, &v.Provider, &v.StartedAt, &v.DurationMS, &v.Status, &v.Input, &v.Output, &v.Cached, &v.Total, &raw, &v.Currency, &v.Cost, &snapshot); err != nil {
 			return err
 		}
 		_ = json.Unmarshal(raw, &v.Units)
+		_ = json.Unmarshal(snapshot, &v.Price)
 		calls = append(calls, v)
 	}
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	writeJSON(w, 200, map[string]any{"from": from, "to": to, "timezone": settings.Tools.Timezone, "groups": groups, "totals": totals, "calls": calls, "group_limit": 1000, "call_limit": 100})
+	writeJSON(w, 200, map[string]any{"from": from, "to": to, "retention_days": usageRetentionDays, "timezone": settings.Tools.Timezone, "groups": groups, "totals": totals, "calls": calls, "group_limit": 1000, "call_limit": 100, "allowances": settings.Usage.allowances()})
 	return nil
 }
 
@@ -421,7 +542,7 @@ func (s *Store) checkUsageLimits(ctx context.Context, settings Settings, at time
 		start := periodStart(at, l.Period, settings.Tools.Timezone)
 		var tokens int64
 		var cost float64
-		err := s.db.QueryRowContext(ctx, `SELECT COALESCE(sum(total_tokens),0),COALESCE(sum(estimated_cost) FILTER(WHERE currency=$5),0) FROM model_usage WHERE started_at >= $1 AND started_at <= $2 AND ($3='all' OR ($3='model' AND model_id=$4) OR ($3='provider' AND provider=$4))`, start, at, l.Scope, l.Target, l.Currency).Scan(&tokens, &cost)
+		err := s.db.QueryRowContext(ctx, `SELECT COALESCE(sum(total_tokens),0),COALESCE(sum(COALESCE((price_snapshot->>'gross')::double precision,estimated_cost)) FILTER(WHERE currency=$5),0) FROM model_usage WHERE started_at >= $1 AND started_at <= $2 AND ($3='all' OR ($3='model' AND model_id=$4) OR ($3='provider' AND provider=$4))`, start, at, l.Scope, l.Target, l.Currency).Scan(&tokens, &cost)
 		if err != nil {
 			return err
 		}

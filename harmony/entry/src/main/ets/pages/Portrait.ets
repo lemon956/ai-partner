@@ -1,10 +1,11 @@
+import { colorsFor } from './Theme'
 import { webview } from '@kit.ArkWeb'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import hidebug from '@ohos.hidebug'
 import { Device } from '../core/Device'
 import { PortraitFiles, copyPortraitPrompt } from '../core/Portrait'
 import { VoiceMeter } from '../core/Signal'
-import { Action, OptionRow, failure, muted, toast, accent, paper } from './Kit'
+import { Action, OptionRow, failure, toast } from './Kit'
 
 @Component
 export struct PortraitSurface {
@@ -110,6 +111,7 @@ export struct PortraitSurface {
 
 @Component
 export struct PortraitEditor {
+  @StorageProp('skyTheme') skyTheme: boolean=false
   device: Device=AppStorage.get<Device>('device')!
   back: ()=>void=()=>{}
   private files?: PortraitFiles
@@ -182,10 +184,10 @@ export struct PortraitEditor {
   }
   build() {
     if(!this.files) {
-      Text('请先在聊天页选择机器人').fontColor(muted)
+      Text('请先在聊天页选择机器人').fontColor(colorsFor(this.skyTheme).muted)
     } else {
       Column({space:8}) {
-        Text(this.busy?'正在同步…':'「'+this.name+'」的形象由管理后台分配').fontColor(muted).fontSize(14)
+        Text(this.busy?'正在同步…':'「'+this.name+'」的形象由管理后台分配').fontColor(colorsFor(this.skyTheme).muted).fontSize(14)
         Stack() {
           if(this.mode==='off' || this.state==='failed') {
             SymbolGlyph($r('sys.symbol.leaf')).fontColor(['#CCF3D7']).fontSize(46)
@@ -201,10 +203,10 @@ export struct PortraitEditor {
             },(v:number)=>String(v))
           }
         }.height(300).width('100%').borderRadius(24).clip(true).backgroundColor('#1C3B34')
-        Text(this.hint()).fontSize(14).fontColor(muted)
+        Text(this.hint()).fontSize(14).fontColor(colorsFor(this.skyTheme).muted)
         if(this.ram>=512) {
-          if(this.advice) { Text(this.advice).fontSize(14).fontColor(accent) }
-          Text('HarmonyOS · '+this.modelName+' · '+this.ram+' MiB'+(this.textureLimit>0?' · 贴图上限 '+this.textureLimit+' px':'')).fontSize(13).fontColor(muted)
+          if(this.advice) { Text(this.advice).fontSize(14).fontColor(colorsFor(this.skyTheme).accent) }
+          Text('HarmonyOS · '+this.modelName+' · '+this.ram+' MiB'+(this.textureLimit>0?' · 贴图上限 '+this.textureLimit+' px':'')).fontSize(13).fontColor(colorsFor(this.skyTheme).muted)
           if(this.state!=='loading') { Action({title:'同步本机配置到管理后台',press:()=>this.shareProfile()}) }
         }
         if(this.mode==='custom' && (this.state==='animated' || this.state==='articulated' || this.state==='static')) {
@@ -216,7 +218,7 @@ export struct PortraitEditor {
           }.width('100%').justifyContent(FlexAlign.SpaceEvenly)
         }
         if(this.state==='animated'||this.state==='articulated'){Action({title:'预览通话动作',press:()=>this.demo=Date.now()})}
-        Button('保存显示设置').width('100%').height(48).backgroundColor(accent).fontColor(paper)
+        Button('保存显示设置').width('100%').height(48).backgroundColor(colorsFor(this.skyTheme).primaryAction).fontColor(colorsFor(this.skyTheme).paper)
           .enabled(this.state!=='loading' && this.state!=='failed').onClick(()=>this.save())
         OptionRow({title:'显示 · '+this.files!.label(),marked:this.mode!=='off',press:()=>this.show(this.saved?'custom':'builtin')})
         OptionRow({title:'只显示叶片',marked:this.mode==='off',press:()=>this.show('off')})

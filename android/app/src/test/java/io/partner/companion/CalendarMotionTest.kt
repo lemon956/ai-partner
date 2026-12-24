@@ -70,6 +70,137 @@ class CalendarMotionTest {
         host.store.preferences.edit().putString("server",base).putString("credential","fixture-envelope").putString("expires","2099-01-01T00:00:00Z").apply()
         ReflectionHelpers.setField(host.store,"cachedBase",base);ReflectionHelpers.setField(host.store,"cachedEnvelope","fixture-envelope");ReflectionHelpers.setField(host.store,"cachedToken","ps_"+"a".repeat(64))
     }
+    @Test fun savedServicesKeepCredentialsSeparateAndRetainTheActiveServiceOnFailure()=activity {host->
+        val key=javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        fun withKey(store:SessionStore):SessionStore {
+            ReflectionHelpers.setField(store,"deviceKey",lazyOf(key))
+            return store
+        }
+        val first="https://home.example.org"
+        val second="http://192.168.1.10:8000"
+        val expiry="2099-01-01T00:00:00Z"
+        val one="ps_"+"a".repeat(64);val two="ps_"+"b".repeat(64)
+        val store=withKey(host.store)
+        store.remember(first,one,expiry,"家里的电脑")
+        store.remember(second,two,expiry,"局域网")
+        store.remember(first,one,expiry,"家里的电脑")
+        val restored=withKey(SessionStore(host))
+        assertEquals(one,restored.current().token)
+        assertEquals(two,restored.saved(second).token)
+        assertEquals("",restored.saved(second+"/other").token)
+        assertEquals(listOf(first,second),restored.services().map {it.base})
+        assertFalse(store.preferences.all.toString().contains(one));assertFalse(store.preferences.all.toString().contains(two))
+        host.navigate("connection");advance();capture(host,"services")
+        click(host,"添加服务")
+        assertEquals("service_editor",host.page)
+        host.handleBackNavigation();assertEquals("connection",host.page)
+        val saved=store.saved(second)
+        assertThrows(IllegalStateException::class.java){store.selectVerified(saved.copy(token=one))}
+        assertEquals(first,store.current().base)
+        store.selectVerified(saved)
+        assertEquals(second,store.current().base)
+        assertEquals(one,store.saved(first).token)
+        store.renameService(first,"云端")
+        assertEquals("云端",store.services().last().label)
+        store.disconnect();assertTrue(store.current().token.isBlank())
+        assertEquals(one,store.saved(first).token)
+        store.forget(second)
+        assertEquals(first,store.services().single().base)
+        val mock=MockWebServer()
+        mock.enqueue(MockResponse().setResponseCode(503))
+        mock.start()
+        try {
+            val url=mock.url("/").toString().trimEnd('/')
+            store.remember(url,two,expiry,"离线服务")
+            store.remember(first,one,expiry,"云端")
+            host.navigate("connection");click(host,"离线服务");advance()
+            val dialog=org.robolectric.shadows.ShadowDialog.getLatestDialog() as MotionSheet
+            views(dialog.window!!.decorView).filterIsInstance<TextView>().single {it.text=="切换到此服务"}.performClick()
+            waitFor {mock.requestCount==1 && views(host.body).any {it is TextView && it.text=="云端"}}
+            assertEquals("Bearer "+two,mock.takeRequest().getHeader("Authorization"))
+            assertEquals(first,store.current().base)
+        } finally {mock.shutdown()}
+    }
+
+    @Test fun personalPhotoAndNameSyncWithoutCreatingChatAttachments() {
+        val writes=CopyOnWriteArrayList<RecordedRequest>()
+        val identity=obj("user_name" to "林初","user_avatar" to "","messages" to 10,"memories" to 4,"calls" to 2)
+        val server=MockWebServer()
+        server.dispatcher=object:Dispatcher() {
+            override fun dispatch(request:RecordedRequest):MockResponse {
+                if(request.method!="GET")writes.add(request)
+                if(request.path=="/api/me/profile" && request.method=="PATCH") {
+                    val patch=org.json.JSONObject(request.body.clone().readUtf8())
+                    for(key in listOf("user_name","user_avatar"))if(patch.has(key))identity.put(key,patch.getString(key))
+                }
+                if(request.path?.startsWith("/api/usage?")==true){
+                    val totals=obj("currency" to "CNY","requests" to 18,"total_tokens" to 42600,"estimated_cost" to 0.1264)
+                    val daily=listOf(3200,4800,0,8000,6220,10000,6000).mapIndexed {i,n->obj("currency" to "CNY","key" to "2026-12-0${i+1}","total_tokens" to n,"requests" to 3)}
+                    return MockResponse().setBody(obj("totals" to JSONArray().put(totals),"groups" to JSONArray(if(request.path!!.contains("group=day"))daily else listOf(obj("key" to "示例模型","currency" to "CNY","total_tokens" to 42600,"requests" to 18)))).toString())
+                }
+                return MockResponse().setBody(identity.toString())
+            }
+        }
+        server.start()
+        try { activity {host->
+            fakeSession(host,server.url("/").toString().trimEnd('/'))
+            host.navigate("profile")
+            waitFor {host.settings.optString("user_name")=="林初"}
+            views(host.body).single {it.contentDescription=="修改名称，林初"}.performClick()
+            val editor=org.robolectric.shadows.ShadowDialog.getLatestDialog() as MotionSheet
+            val rows=views(editor.window!!.decorView)
+            rows.filterIsInstance<android.widget.EditText>().single().setText(" 青禾 ")
+            rows.filterIsInstance<TextView>().single {it.text=="保存名称"}.performClick()
+            waitFor {host.settings.optString("user_name")=="青禾"}
+            val rename=org.json.JSONObject(writes.single().body.clone().readUtf8())
+            assertEquals("林初",rename.getString("previous_name"))
+            assertEquals("青禾",rename.getString("user_name"))
+            assertFalse(rename.has("user_avatar"))
+            advance()
+            views(host.body).single {it.contentDescription=="更换头像"}.performClick()
+            val chooser=shadowOf(host).nextStartedActivityForResult
+            assertEquals("image/*",chooser.intent.type)
+            val fixture=File(host.cacheDir,"test-avatar.png")
+            val bitmap=Bitmap.createBitmap(620,420,Bitmap.Config.ARGB_8888)
+            Canvas(bitmap).apply {
+                drawColor(Color.rgb(233,236,240))
+                val paint=android.graphics.Paint().apply { color=Color.rgb(67,75,85) }
+                drawCircle(310f,154f,75f,paint)
+                drawCircle(310f,420f,164f,paint)
+            }
+            fixture.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
+            bitmap.recycle()
+            val result=android.content.Intent().setData(android.net.Uri.fromFile(fixture))
+            host.media.result(chooser.requestCode,android.app.Activity.RESULT_OK,result)
+            waitFor {org.robolectric.shadows.ShadowDialog.getLatestDialog()!==editor}
+            val preview=org.robolectric.shadows.ShadowDialog.getLatestDialog() as MotionSheet
+            assertEquals(1,writes.size)
+            advance();capture(host,"profile-preview",preview)
+            views(preview.window!!.decorView).filterIsInstance<TextView>().single {it.text=="使用这张头像"}.performClick()
+            waitFor {host.userAvatar.isNotBlank()}
+            assertEquals(2,writes.size)
+            assertTrue(writes.all {it.path=="/api/me/profile"&&it.method=="PATCH"})
+            val photo=org.json.JSONObject(writes.last().body.clone().readUtf8())
+            assertFalse(photo.has("user_name"))
+            val bytes=android.util.Base64.decode(photo.getString("user_avatar"),android.util.Base64.DEFAULT)
+            val saved=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+            assertEquals(256,saved.width); assertEquals(256,saved.height)
+            assertTrue(host.images.isEmpty());assertTrue(host.pendingFiles.isEmpty())
+            waitFor {views(host.body).any {it is TextView && it.text=="10"}}
+            waitFor {views(host.body).any {it is UsageChart}}
+            advance();capture(host,"profile-photo");capture(host,"profile-compact",width=320,height=720)
+            capture(host,"profile-tablet",width=740,height=980)
+            layout(host)
+            val face=views(host.body).first {it.contentDescription=="更换头像，长按恢复默认头像"}
+            val canvasBitmap=Bitmap.createBitmap(face.width,face.height,Bitmap.Config.ARGB_8888)
+            face.draw(Canvas(canvasBitmap))
+            assertEquals(0,Color.alpha(canvasBitmap.getPixel(0,0)))
+            assertEquals(255,Color.alpha(canvasBitmap.getPixel(face.width/2,face.height/2)))
+            host.privacy.set("photos",false)
+            host.previewProfileAvatar(photo.getString("user_avatar"))
+            assertSame(preview,org.robolectric.shadows.ShadowDialog.getLatestDialog())
+        } } finally {server.shutdown()}
+    }
     @Test fun calendarSettingsHasToolbarAndSystemBackWithPrivacyReturningToItsSource()=activity {host->
         host.navigate("preferences");click(host,"应用设置");click(host,"日历管理")
         assertEquals("calendar_settings",host.page);assertEquals("返回应用设置",host.topBar.getChildAt(0).contentDescription)
@@ -142,10 +273,10 @@ class CalendarMotionTest {
         }
         File(System.getProperty("partner.ui.output"),"switch-contrast.json").writeText(report.toString(2));Palette.configure(host.resources.configuration)
     }
-    @Test fun rapidNavigationFinishesWithNoTranslationAndRootNavigationViewsKeepIdentity()=activity {host->
-        val tab=host.bottomNavigation.getChildAt(3)
+    @Test fun rapidNavigationFinishesWithNoTranslationAndKeepsToolbar()=activity {host->
+        val toolbar=host.topBar
         host.navigate("app_settings");advance(64);host.navigate("calendar_settings");advance(32);host.handleBackNavigation();advance()
-        assertEquals("app_settings",host.page);assertSame(tab,host.bottomNavigation.getChildAt(3))
+        assertEquals("app_settings",host.page);assertSame(toolbar,host.topBar)
         assertEquals(1f,host.scroll.alpha,0f);assertEquals(0f,host.scroll.translationX,0f);assertEquals(0f,host.scroll.translationY,0f)
         host.navigate("privacy");advance();host.refreshPrivacyScreen()
         assertEquals(1f,host.scroll.alpha,0f);assertEquals(0f,host.scroll.translationX,0f)

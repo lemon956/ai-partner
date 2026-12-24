@@ -114,6 +114,19 @@ func (g GlobalRouting) checkPrivate(p Profile) error {
 	return nil
 }
 
+// A pause is reversible. Check that the stored bindings, classifiers and
+// orders will still work on resume, without changing the live candidate pool.
+// Service switches, privacy filters and explicit exclusions still apply.
+func (s Settings) bindingValidationView() Settings {
+	if slices.ContainsFunc(s.Profiles, func(p Profile) bool { return !p.Enabled }) {
+		s.Profiles = slices.Clone(s.Profiles)
+		for i := range s.Profiles {
+			s.Profiles[i].Enabled = true
+		}
+	}
+	return s
+}
+
 func (s Settings) validateGlobalRouting() error {
 	g := s.GlobalRouting
 	for role, b := range s.Bindings {

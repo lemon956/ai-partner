@@ -36,6 +36,13 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
     private var cameraFile:File?=null
     private var cameraUri:Uri?=null
     private var pendingExport:ByteArray?=null
+    fun chooseAvatar() {
+        host.requirePrivacyAccess("photos","仅使用你选择的照片作为个人头像。") {
+            pickVersion=host.pageVersion
+            pickRevision=host.store.current().revision
+            host.startActivityForResult(Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).apply { type="image/*" },108)
+        }
+    }
     fun chooseImages() {host.requirePrivacyAccess("photos","选择你愿意发送的照片。") {chooseImagesAllowed()}}
     private fun chooseImagesAllowed() { pickVersion=host.pageVersion;pickRevision=host.store.current().revision;host.startActivityForResult(Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).apply {type="image/*";putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX,4)},101) }
     fun chooseAudio()=chooseFiles()
@@ -48,7 +55,7 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
         try {host.startActivityForResult(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {putExtra(android.provider.MediaStore.EXTRA_OUTPUT,uri);clipData=android.content.ClipData.newUri(host.contentResolver,"拍照",uri);addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)},104)}
         catch(e:android.content.ActivityNotFoundException){file.delete();cameraFile=null;cameraUri=null;host.toast("此设备没有可用的相机应用")}
     }
-    fun imageInput(uri:Uri,displayName:String?=null):JSONObject {
+    fun imageInput(uri:Uri,displayName:String?=null,avatar:Boolean=false):JSONObject {
         val data=bytes(uri,24*1024*1024);require(data.isNotEmpty()){ "图片为空" }
         val bounds=BitmapFactory.Options().apply {inJustDecodeBounds=true};BitmapFactory.decodeByteArray(data,0,data.size,bounds)
         require(bounds.outWidth in 1..20000&&bounds.outHeight in 1..20000&&bounds.outWidth.toLong()*bounds.outHeight<=100_000_000){"图片尺寸无效或过大"}
@@ -56,7 +63,23 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
             decoder.allocator=android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
             val ratio=minOf(1.0,1600.0/maxOf(info.size.width,info.size.height));decoder.setTargetSize(maxOf(1,(info.size.width*ratio).toInt()),maxOf(1,(info.size.height*ratio).toInt()))
         }
-        val out=ByteArrayOutputStream();bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,86,out);bitmap.recycle()
+        val out=ByteArrayOutputStream()
+        if(avatar) {
+            // Never upload the margins outside the square shown in the picker preview.
+            val edge=minOf(bitmap.width,bitmap.height)
+            val left=(bitmap.width-edge)/2
+            val top=(bitmap.height-edge)/2
+            val size=minOf(edge,256)
+            val cropped=android.graphics.Bitmap.createBitmap(size,size,android.graphics.Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(cropped).apply {
+                drawColor(android.graphics.Color.WHITE)
+                drawBitmap(bitmap,android.graphics.Rect(left,top,left+edge,top+edge),android.graphics.Rect(0,0,size,size),
+                    android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            }
+            cropped.compress(android.graphics.Bitmap.CompressFormat.JPEG,92,out)
+            cropped.recycle()
+        } else bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,86,out)
+        bitmap.recycle()
         require(out.size()<=2*1024*1024){"压缩后的图片仍超过2MiB"}
         return obj("name" to (displayName?:name(uri)).take(120),"content_type" to "image/jpeg","data" to Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP))
     }
@@ -85,8 +108,15 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
     } ?: error("文件无法读取")
     private fun name(uri:Uri):String { host.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) return it.getString(0) }; return "attachment" }
     fun result(code:Int,result:Int,intent:Intent?) {
-        if(code !in 101..107)return
+        if(code !in 101..108)return
         if(result!=Activity.RESULT_OK||pickVersion!=host.pageVersion||pickRevision!=host.store.current().revision) {if(code==104){cameraFile?.delete();cameraFile=null;cameraUri=null};if(code==107)pendingExport=null;return}
+        if(code==108) {
+            val uri=intent?.data?:return
+            if(host.page=="profile" && host.privacy.allowed("photos")) {
+                host.task({ imageInput(uri,"avatar.jpg",avatar=true).getString("data") }) {host.previewProfileAvatar(it)}
+            }
+            return
+        }
         if(code==104){val uri=cameraUri;cameraUri=null;if(uri!=null)addImages(listOf(uri));return}
         if(code==107){val data=pendingExport;pendingExport=null;intent?.data?.let {uri->if(data!=null)host.task({host.contentResolver.openOutputStream(uri,"wt")!!.use {it.write(data)}}){host.toast("音频已保存")}};return}
         if(code==103){intent?.data?.let {uri->host.task({c->host.api.checked(host.api.request(c,"/export").execute()).use {response->host.contentResolver.openOutputStream(uri,"wt")!!.use {output->response.body!!.byteStream().use {it.copyTo(output)}}}}){host.toast("个人数据已导出")}};return}
