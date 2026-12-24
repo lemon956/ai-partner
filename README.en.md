@@ -18,7 +18,7 @@ Last time, it started raining halfway there. Partner might ask, “Did you make 
 
 **“I'm tired. Could you just keep me company?”**
 
-[Choose a companion](docs/companion-biographies.md) and tell them how you like to talk, even if that means listening first and saving advice for later. [Start a call](docs/realtime-voice.md), follow the live captions and interrupt whenever you like. Each companion has a separate chat. Calls have their own history.
+[Choose a companion](docs/companion-biographies.md) and tell them how you like to talk, even if that means listening first and saving advice for later. [Start a call](docs/realtime-voice.md), follow the live captions and interrupt whenever you like. Each companion has a separate chat. Calls have their own history. Build from source to give each companion a [3D avatar](docs/call-avatar.md) that can wave hello.
 
 **“I'd love to go back on Friday.”**
 
@@ -62,7 +62,7 @@ and docker compose up -d
 2. Sign in to the [local admin console](http://127.0.0.1:8000/admin/). Follow the [illustrated setup guide](docs/admin-configuration.md) to connect a provider, add a model and assign it to daily chat (`日常对话`). Run the verification.
 3. Sign in to [web chat](http://127.0.0.1:8000/) with `PARTNER_ACCESS_TOKEN` from the deployment directory’s `.env` file. To connect a phone to the same backend, configure [LAN access](docs/deployment.md#局域网访问) or an [HTTPS gateway](docs/gateway.md).
 
-[Documentation in Chinese](docs/README.md) · [How it works](docs/principles.md) · [Memory evaluation](docs/memory-lab.md) · [Build from source](docs/deployment.md) · [Development](docs/development.md) · [Releases](docs/publishing.md)
+[Documentation in Chinese](docs/README.md) · [Usage and budgets](docs/usage-budget.md) · [How it works](docs/principles.md) · [Memory evaluation](docs/memory-lab.md) · [Build from source](docs/deployment.md) · [Development](docs/development.md) · [Releases](docs/publishing.md)
 
 ## License
 

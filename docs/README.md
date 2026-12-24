@@ -12,9 +12,10 @@
 | --- | --- |
 | 在手机上聊 | [Android 安装](android-client.md) · [鸿蒙签名与打包](harmony-client.md) · [隐私与权限](privacy-and-companions.md) |
 | 记住近况和约定 | [配置记忆](memory-settings.md) · [记忆评测](memory-lab.md) |
-| 打电话、发图片和语音 | [实时通话](realtime-voice.md) · [聊天媒体](chat-media.md) |
+| 打电话、发图片和语音 | [实时通话](realtime-voice.md) · [3D 通话形象](call-avatar.md) · [聊天媒体](chat-media.md) |
 | 用系统日历提醒 | [日程和生活事件](tools-and-reminders.md) · [日历连接器](calendar-connectors.md) |
 | 接入外部工具 | [联网搜索](web-search.md) · [MCP 工具](mcp-presets.md) · [地图](map-sources.md) |
+| 查看费用和设置提醒 | [用量与预算](usage-budget.md) · [价格来源与计费规则](design/model-pricing.md) |
 | 设置模型和备用服务 | [模型路由](model-routers.md) · [后台字段](admin-reference.md) · [外部服务](services.md) |
 | 查看一次请求 | [链路追踪](agent-tracing.md) · [模型测试](model-evaluation.md) |
 | 让设备连上服务 | [局域网访问](deployment.md#局域网访问) · [HTTPS 引导](lan-https.md) · [网关配置](gateway.md) |

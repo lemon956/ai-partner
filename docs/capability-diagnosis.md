@@ -44,4 +44,4 @@ Android的“聊天功能 → 会话工具 → 工具连接状态 → 检查能�
 
 ## 原生设备权限
 
-0.6.0 在“我的 → 隐私设置”核对本机开关和系统授权；能力自检同时展示该状态。聊天每轮提供有界 client_context，AI 可调用 device.request_permission 展示授权按钮，不能自动授权。服务配置自检与设备权限分开，详情见[隐私与机器人](privacy-and-companions.md)。
+在“更多 → 隐私设置”核对本机开关和系统授权；能力自检同时展示该状态。聊天每轮提供有界 client_context，AI 可调用 device.request_permission 展示授权按钮，不能自动授权。服务配置自检与设备权限分开，详情见[隐私与机器人](privacy-and-companions.md)。

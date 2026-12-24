@@ -1,6 +1,6 @@
 # 外部服务与通用兼容配置
 
-内置预设使用方法见[首次接入图解](admin-configuration.md)。
+内置预设使用方法见[首次接入图解](admin-configuration.md)。需要记录费用时，先按[用量与预算](usage-budget.md)配置服务，再核对[计费平台与查询范围](design/model-pricing.md)。
 
 如果你在用火山方舟，可以先[创建密钥并批量添加模型](ark-model-discovery.md)。要打电话，请另外[开通并绑定实时语音](realtime-voice.md#豆包语音控制台)。搜索服务见[联网与浏览器](web-search.md)。
 

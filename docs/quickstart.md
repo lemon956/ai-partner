@@ -2,6 +2,8 @@
 
 先用公开镜像在本机启动栖伴，再到管理后台接通第一个文字模型。准备好 Docker、支持 `configs.content` 的 Docker Compose v2、curl 和 OpenSSL。在命令框上方选择 **Bash / Zsh** 或 **Fish**。选择会在各页间保留，行内命令两者通用。
 
+> **版本提示**　快速安装使用已发布的 0.8.17 镜像。后台截图和功能指南跟随仓库主分支。要使用[个人资料](companion-biographies.md)、[3D 通话形象](call-avatar.md)和新版[用量与预算](usage-budget.md)，请按[源码部署指南](deployment.md)构建服务。手机端功能也需要相应版本的客户端。
+
 ## 1. 下载镜像版 Compose
 
 在**新的空目录**中执行。也可以[直接下载部署文件](../deploy/compose.ghcr.yaml)，命名为 `compose.yaml`。
@@ -85,13 +87,13 @@ docker compose up -d --force-recreate partner
 
 首次打开「功能概览」时，显示「未分配」是正常的。先依次完成左侧三个入口，其他功能以后按需开启。
 
-![新安装的功能概览，① 服务与密钥，② 模型库，③ 功能模型](images/setup/navigation.png)
+![新安装的功能概览，模型服务下有服务与密钥、模型库和功能模型三个配置入口](images/setup/navigation.png)
 
 | 顺序 | 需要准备 |
 | --- | --- |
-| ① 服务与密钥 | 供应商的服务地址和 API Key |
-| ② 模型库 | 账号已开通的模型 ID |
-| ③ 功能模型 | 为「日常对话」选模型 |
+| 服务与密钥 | 供应商的服务地址和 API Key |
+| 模型库 | 账号已开通的模型 ID |
+| 功能模型 | 为「日常对话」选模型 |
 
 **[继续看图配置第一个模型 →](admin-configuration.md)**
 

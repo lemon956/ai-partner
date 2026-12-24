@@ -18,7 +18,7 @@
 
 **「今天有点累，陪我说说话吧。」**
 
-给[喜欢的伙伴](docs/companion-biographies.md)选一个名字和聊天风格，告诉它你希望先被倾听。想听见回应时，可以[打电话](docs/realtime-voice.md)，边听边看字幕，随时插话。每位伙伴都有自己的聊天，通话记录单独保存。
+给[喜欢的伙伴](docs/companion-biographies.md)选一个名字和聊天风格，告诉它你希望先被倾听。想听见回应时，可以[打电话](docs/realtime-voice.md)，边听边看字幕，随时插话。每位伙伴都有自己的聊天，通话记录单独保存。源码版还可以给每位伙伴选一个[通话形象](docs/call-avatar.md)，让它在打招呼时向你挥手。
 
 **「周五傍晚，想再去走走。」**
 
@@ -62,7 +62,7 @@ and docker compose up -d
 2. 打开[本机管理后台](http://127.0.0.1:8000/admin/)，按[配置图解](docs/admin-configuration.md)接入第一个模型，绑定「日常对话」并验证。
 3. 用部署目录 `.env` 中的 `PARTNER_ACCESS_TOKEN` 登录[聊天网页](http://127.0.0.1:8000/)。手机需要连接同一后端，请先配置[局域网访问](docs/deployment.md#局域网访问)或 [HTTPS 网关](docs/gateway.md)。
 
-[全部文档](docs/README.md) · [工作原理](docs/principles.md) · [记忆评测](docs/memory-lab.md) · [源码部署](docs/deployment.md) · [开发与测试](docs/development.md) · [版本发布](docs/publishing.md)
+[全部文档](docs/README.md) · [用量与预算](docs/usage-budget.md) · [工作原理](docs/principles.md) · [记忆评测](docs/memory-lab.md) · [源码部署](docs/deployment.md) · [开发与测试](docs/development.md) · [版本发布](docs/publishing.md)
 
 ## 许可证
 
