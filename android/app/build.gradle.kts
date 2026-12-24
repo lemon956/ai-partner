@@ -8,7 +8,7 @@ val signingValues = Properties().apply { if (useLocalKey) signingFile.inputStrea
 android {
     namespace = "io.partner.companion"
     compileSdk = 35
-    defaultConfig { applicationId = "io.partner.companion"; minSdk = 34; targetSdk = 35; versionCode = 880; versionName = "0.8.8"; testInstrumentationRunner = "android.test.InstrumentationTestRunner" }
+    defaultConfig { applicationId = "io.partner.companion"; minSdk = 34; targetSdk = 35; versionCode = 890; versionName = "0.8.9"; testInstrumentationRunner = "android.test.InstrumentationTestRunner" }
     signingConfigs {
         if (useLocalKey) create("localRelease") {
             storeFile = signingFile.parentFile.resolve(signingValues.getProperty("storeFile"))
@@ -24,7 +24,7 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    sourceSets.getByName("debug").assets.srcDir(rootProject.file("../.build/call-assets"))
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("../.build/call-assets"))
     sourceSets.getByName("main").assets.srcDir(rootProject.file("../.build/native-model-assets"))
     packaging { jniLibs { useLegacyPackaging = true; excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so") } }
     buildFeatures { buildConfig = true }
@@ -61,4 +61,20 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.18")
 }
 
-tasks.named("preBuild").configure {doFirst {check(rootProject.file("../.build/native-deps/sherpa-onnx-2.0.4.aar").isFile&&rootProject.file("../.build/native-model-assets/speaker/campplus.onnx").isFile){"请先运行 python3 scripts/prepare-voiceprint.py"}}}
+val prepareCallAvatar by tasks.registering(Exec::class) {
+    val repo = rootProject.file("..")
+    workingDir(repo)
+    commandLine("node", "scripts/prepare-call-avatar.mjs")
+    inputs.file(repo.resolve("scripts/prepare-call-avatar.mjs"))
+    inputs.file(repo.resolve("frontend/package-lock.json"))
+    inputs.dir(repo.resolve("frontend/src/avatar"))
+    outputs.dir(repo.resolve(".build/call-assets/portrait"))
+}
+tasks.named("preBuild").configure {
+    dependsOn(prepareCallAvatar)
+    doFirst {
+        check(rootProject.file("../.build/native-deps/sherpa-onnx-2.0.4.aar").isFile && rootProject.file("../.build/native-model-assets/speaker/campplus.onnx").isFile) {
+            "请先运行 python3 scripts/prepare-voiceprint.py"
+        }
+    }
+}

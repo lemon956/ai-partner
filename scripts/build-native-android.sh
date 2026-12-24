@@ -11,6 +11,9 @@ fi
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$partner_root/.build/gradle-cache}"
 partner_voiceprint_args=()
 for partner_build_arg in "$@"; do if [[ "$partner_build_arg" == "--offline" ]]; then partner_voiceprint_args+=(--offline); fi; done
+if [[ ! -f "$partner_root/frontend/node_modules/vite/dist/node/index.js" || ! -d "$partner_root/frontend/node_modules/three" || ! -d "$partner_root/frontend/node_modules/fflate" ]]; then
+    npm --prefix "$partner_root/frontend" ci --no-audit --no-fund "${partner_voiceprint_args[@]}"
+fi
 python3 "$partner_root/scripts/prepare-voiceprint.py" "${partner_voiceprint_args[@]}"
 python3 "$partner_root/scripts/generate-android-signing.py"
 "$partner_root/android/gradlew" -p "$partner_root/android" assembleRelease testDebugUnitTest lintRelease --no-daemon --console=plain "$@"

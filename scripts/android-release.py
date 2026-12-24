@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from zipfile import ZipFile
 
 import apksigcopier
 
@@ -23,6 +24,10 @@ def sha(path):
 
 
 def identity(path):
+    with ZipFile(path) as apk:
+        for asset in ("index.html", "portrait.js", "sprout.glb", "three-LICENSE", "fflate-LICENSE"):
+            if not apk.getinfo("assets/portrait/" + asset).file_size:
+                raise SystemExit("Empty call avatar asset: " + asset)
     info = subprocess.check_output([SDK / "aapt", "dump", "badging", path], text=True)
     match = re.match(r"package: name='io\.partner\.companion' versionCode='(\d+)' versionName='(\d+\.\d+\.\d+)'", info)
     if not match or "application-debuggable" in info:

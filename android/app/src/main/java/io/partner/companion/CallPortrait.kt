@@ -56,8 +56,9 @@ class CallPortrait(private val host:MainActivity,private val cameraChanged:(Stri
     private var viewerDialog:Dialog?=null
 
     companion object {
-        fun available(host:MainActivity)=BuildConfig.DEBUG &&
-            runCatching {host.assets.list("portrait")?.contains("portrait.js")==true}.getOrDefault(false)
+        fun available(host:MainActivity)=runCatching {
+            host.assets.list("portrait")?.toSet()?.containsAll(listOf("index.html","portrait.js","sprout.glb")) == true
+        }.getOrDefault(false)
     }
 
     fun attach(container:FrameLayout, placeholder:View) {

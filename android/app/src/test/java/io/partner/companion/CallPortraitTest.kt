@@ -6,7 +6,6 @@ import android.webkit.WebView
 import android.widget.TextView
 import android.widget.FrameLayout
 import org.junit.Assert.*
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -55,11 +54,11 @@ class CallPortraitTest {
         }finally{controller.pause().stop().destroy()}
     }
 
-    @Test fun debugPortraitIsLocalAndDetachedWithCall() {
+    @Test fun bundledPortraitIsLocalAndDetachedWithCall() {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
         val host=controller.get()
         try {
-            assumeTrue(CallPortrait.available(host))
+            assertTrue(CallPortrait.available(host))
             host.navigate("call_settings")
             assertTrue(flatten(host.body).filterIsInstance<TextView>().any {it.text.toString()=="通话形象"})
             val call=CallScene(host,"小芽",true,{},{},{},{})
