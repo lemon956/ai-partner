@@ -409,7 +409,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 	if err := s.Store.db.PingContext(ctx); err != nil {
 		return httpError{503, "PostgreSQL 暂时不可用。"}
 	}
-	writeJSON(w, 200, map[string]any{"status": "ok", "version": "0.8.17", "auth_required": s.Config.AccessToken != ""})
+	writeJSON(w, 200, map[string]any{"status": "ok", "version": "0.8.18", "auth_required": s.Config.AccessToken != ""})
 	return nil
 }
 

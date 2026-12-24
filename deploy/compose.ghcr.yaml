@@ -18,7 +18,7 @@ services:
     restart: unless-stopped
 
   partner:
-    image: ${PARTNER_IMAGE:-ghcr.io/lemon956/ai-partner:0.8.17}
+    image: ${PARTNER_IMAGE:-ghcr.io/lemon956/ai-partner:0.8.18}
     ports:
       - "${PARTNER_HTTP_BIND_ADDRESS:-127.0.0.1}:8000:8000"
     environment:
