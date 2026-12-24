@@ -26,13 +26,14 @@
 ### 维护者签名
 
 1. 在 `android/app/build.gradle.kts` 中更新 `versionName` 和递增的 `versionCode`。先核对已备份的正式签名文件。正式发布必须沿用原有密钥。Fork 请配置自己的包名和证书指纹，并同步修改 `scripts/android-release.py` 中的包名校验和 `CERT`。
-2. 使用与工作流一致的 Linux 构建环境、JDK 17、Android SDK 35、Build Tools 35.0.0、Python 3.11+ 和标准 zlib。设置 `JAVA_HOME`、`ANDROID_HOME`。在干净的源码目录执行以下命令。
+2. 使用与工作流一致的 Linux 构建环境、JDK 17、Node.js 24、npm、Android SDK 35、Build Tools 35.0.0、Python 3.11+ 和标准 zlib。设置 `JAVA_HOME`、`ANDROID_HOME`。在干净的源码目录执行以下命令。
 
 **Bash / Zsh · Fish**
 
 ```sh
 python3 -m venv .build/release-tools
 .build/release-tools/bin/pip install --only-binary=:all: --require-hashes -r scripts/android-release-requirements.txt
+npm --prefix frontend ci
 bash scripts/build-native-android.sh
 .build/release-tools/bin/python scripts/android-release.py extract .build/android-native/partner-release.apk
 ```
@@ -72,8 +73,8 @@ bash scripts/build_site.sh
 **Bash / Zsh · Fish**
 
 ```sh
-git tag v0.8.17
-git push origin v0.8.17
+git tag v0.8.18
+git push origin v0.8.18
 ```
 
 工作流先校验标签与应用版本，在临时数据库上验证 Linux AMD64 版的健康接口、前后台和鉴权，成功后构建并推送 Linux AMD64 与 ARM64 镜像。使用 Actions 自带的 `GITHUB_TOKEN`。标签包括版本号和 `sha-` 加提交的前 12 位，安装文件固定到版本号。核对 [Actions](https://github.com/lemon956/ai-partner/actions) 后，可执行以下命令检查镜像。
@@ -81,8 +82,8 @@ git push origin v0.8.17
 **Bash / Zsh · Fish**
 
 ```sh
-docker buildx imagetools inspect ghcr.io/lemon956/ai-partner:0.8.17
-docker pull ghcr.io/lemon956/ai-partner:0.8.17
+docker buildx imagetools inspect ghcr.io/lemon956/ai-partner:0.8.18
+docker pull ghcr.io/lemon956/ai-partner:0.8.18
 ```
 
 默认安装文件只替换应用和网关的本地构建。数据库、网关、无头浏览器、Playwright 等第三方镜像沿用各自的上游来源。网关、浏览器等均为可选项。

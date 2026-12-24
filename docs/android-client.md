@@ -1,19 +1,19 @@
 # Android 客户端
 
-[下载 Android 0.8.8 安装包](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk) · [SHA-256 校验文件](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk.sha256?download=1) · [历史版本与源码](https://github.com/lemon956/ai-partner/releases)
+[下载 Android 0.8.9 安装包](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk) · [SHA-256 校验文件](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk.sha256?download=1) · [历史版本与源码](https://github.com/lemon956/ai-partner/releases)
 
 适用于 **Android 14 及以上**。使用原生鸿蒙请查看[鸿蒙签名与打包图解](harmony-client.md)。
 
-> 公开的 0.8.8 安装包早于新版抽屉、个人主页和 3D 通话功能。要体验下文的新版界面，请[从当前源码构建](#构建与安装)，并连接[相同版本的后端](deployment.md)。
+> Android 0.8.9 支持新版抽屉、个人主页和 3D 通话。建议配合[服务端 0.8.18](quickstart.md)使用。已安装官方 0.8.8 的用户可直接覆盖安装。
 
 ## 安装与更新
 
 1. 在手机上下载 `partner-android.apk`，打开文件并按系统提示安装。GitHub 列出的 `Source code` 是源码压缩包。
 2. 更新时请使用相同签名的安装包覆盖安装。如果系统提示签名冲突，请先核对安装来源。自行编译的包和官方包通常使用不同密钥，卸载会清除本机设置和未发送草稿。
 
-![栖伴 GitHub Release 的 Assets，第一项是 APK，第二项是校验文件](images/setup/android-download.png)
+![栖伴 GitHub Release 的 Assets，下载 APK 和同名校验文件](images/setup/android-download.png)
 
-截图来源为[栖伴在 GitHub Releases 发布的 Android 安装包](https://github.com/lemon956/ai-partner/releases/tag/android-v0.8.8)。
+截图来源为[栖伴在 GitHub Releases 发布的 Android 安装包](https://github.com/lemon956/ai-partner/releases/tag/android-v0.8.9)。
 
 3. 准备[已部署的服务](quickstart.md)、服务地址和个人访问令牌。模型、服务商密钥、机器人和路由统一在独立的管理后台配置。
 
@@ -58,7 +58,7 @@ apksigner verify --print-certs partner-android.apk
 
 ## 构建与安装
 
-自行开发时，安装 JDK 17、Python 3、Android SDK Platform 35 和 Build Tools 35.0.0。将 `JAVA_HOME`、`ANDROID_HOME` 指向各自的安装目录，使用完整项目源码，在仓库根目录执行以下命令。
+自行开发时，安装 JDK 17、Node.js 24 和 npm、Python 3、Android SDK Platform 35 和 Build Tools 35.0.0。将 `JAVA_HOME`、`ANDROID_HOME` 指向各自的安装目录，使用完整项目源码，在仓库根目录执行以下命令。
 
 **Bash / Zsh · Fish**
 
@@ -67,6 +67,6 @@ bash scripts/build-native-android.sh
 adb install -r .build/android-native/partner-release.apk
 ```
 
-第一条命令准备校验过的声纹模型与依赖、构建、测试、执行 Lint 并输出 APK。第二条命令仅在已连接并授权 USB 调试的手机上使用。
+第一条命令准备声纹模型与依赖、打包离线 3D 通话资源、执行测试和 Lint，并输出 APK。Node.js 仅在构建时使用。第二条命令仅在已连接并授权 USB 调试的手机上使用。
 
 构建脚本首次生成本地 RSA 3072 位密钥，再次构建时沿用同一密钥。请加密备份 `.signing/partner-release.p12` 和 `.signing/signing.properties`，不要提交或分享。维护者发布流程见[发布 Android 安装包](publishing.md#发布-android-安装包)。

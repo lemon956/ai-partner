@@ -2,13 +2,13 @@
 
 <p align="center"><strong>Someone who remembers the walk you never finished.</strong></p>
 <p align="center"><a href="README.md">简体中文</a> · English</p>
-<p align="center"><a href="https://lemon956.github.io/ai-partner/">Website</a> · <a href="https://lemon956.github.io/ai-partner/quickstart.html">Setup guide</a> · <a href="https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk">Download Android APK</a> · <a href="https://lemon956.github.io/ai-partner/harmony-client.html">Build for HarmonyOS</a></p>
+<p align="center"><a href="https://lemon956.github.io/ai-partner/">Website</a> · <a href="https://lemon956.github.io/ai-partner/quickstart.html">Setup guide</a> · <a href="https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk">Download Android APK</a> · <a href="https://lemon956.github.io/ai-partner/harmony-client.html">Build for HarmonyOS</a></p>
 
 Partner is a personal AI companion you host on your computer or server. Send a voice note, call for a chat, or come back a few days later. The memories you choose to keep can help Partner pick up where you left off.
 
 ![Partner on Android. A conversation about a walk cut short by rain, a call with Xiaoya, and a memory of the willow by the lake.](docs/images/partner-android.png)
 
-<sub>Android screens with fictional conversations and memories. The center shows a local 3D preview of Xiaoya. The public APK uses the voice call interface.</sub>
+<sub>Android screens with fictional conversations and memories. The center shows Xiaoya, the built-in 3D avatar, during a call.</sub>
 
 ## The little things you share
 
@@ -18,7 +18,7 @@ Last time, it started raining halfway there. Partner might ask, “Did you make 
 
 **“I'm tired. Could you just keep me company?”**
 
-[Choose a companion](docs/companion-biographies.md) and tell them how you like to talk, even if that means listening first and saving advice for later. [Start a call](docs/realtime-voice.md), follow the live captions and interrupt whenever you like. Each companion has a separate chat. Calls have their own history. Build from source to give each companion a [3D avatar](docs/call-avatar.md) that can wave hello.
+[Choose a companion](docs/companion-biographies.md) and tell them how you like to talk, even if that means listening first and saving advice for later. [Start a call](docs/realtime-voice.md), follow the live captions and interrupt whenever you like. Each companion has a separate chat. Calls have their own history. On Android, give each companion a [3D avatar](docs/call-avatar.md) that can wave hello.
 
 **“I'd love to go back on Friday.”**
 
@@ -41,7 +41,7 @@ Install Docker Compose v2 with `configs.content` support, curl and OpenSSL. The 
 umask 077
 mkdir partner && cd partner &&
     curl -fsSL https://lemon956.github.io/ai-partner/compose.yaml -o compose.yaml &&
-    printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env &&
+    printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\nPARTNER_ADMIN_USERNAME=admin\nPARTNER_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env &&
     docker compose up -d
 ```
 
@@ -52,13 +52,13 @@ umask 077
 mkdir partner
 and cd partner
 and curl -fsSL https://lemon956.github.io/ai-partner/compose.yaml -o compose.yaml
-and printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\n' (openssl rand -hex 32) (openssl rand -hex 32) > .env
+and printf 'POSTGRES_PASSWORD=%s\nPARTNER_ACCESS_TOKEN=%s\nPARTNER_ADMIN_USERNAME=admin\nPARTNER_ADMIN_PASSWORD=%s\n' (openssl rand -hex 32) (openssl rand -hex 32) (openssl rand -hex 32) > .env
 and docker compose up -d
 ```
 
 </details>
 
-1. [Set up admin access](docs/quickstart.md#4-登录管理后台). For builds from the current source, set `PARTNER_ADMIN_USERNAME` and `PARTNER_ADMIN_PASSWORD` in `.env` before startup. You can also [store a password hash](docs/deployment.md#设置管理员账号). The published 0.8.17 image still uses token login.
+1. Open `.env` in your deployment directory to find `PARTNER_ADMIN_USERNAME` and the generated `PARTNER_ADMIN_PASSWORD`. When upgrading from an earlier image, [set up admin access](docs/quickstart.md#4-登录管理后台) first.
 2. Sign in to the [local admin console](http://127.0.0.1:8000/admin/). Follow the [illustrated setup guide](docs/admin-configuration.md) to connect a provider, add a model and assign it to daily chat (`日常对话`). Run the verification.
 3. Sign in to [web chat](http://127.0.0.1:8000/) with `PARTNER_ACCESS_TOKEN` from the deployment directory’s `.env` file. To connect a phone to the same backend, configure [LAN access](docs/deployment.md#局域网访问) or an [HTTPS gateway](docs/gateway.md).
 

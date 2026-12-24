@@ -4,7 +4,7 @@
 
 | 平台 | 安装 | 开发 |
 | --- | --- | --- |
-| Android | [下载 APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.8/partner-android.apk) | [构建与签名](android-client.md#构建与安装) |
+| Android | [下载 APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk) | [构建与签名](android-client.md#构建与安装) |
 | HarmonyOS | [在自己的手机上运行](harmony-client.md#自动签名) | [调试证书与打包](harmony-client.md#手动签名) |
 
 手机需要连接[已部署的服务](quickstart.md)。Docker 镜像只包含服务端、PC 网页与管理后台。当前不提供 iOS 安装包。电脑端日历接入见[日历连接器](calendar-connectors.md)。
