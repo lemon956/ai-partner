@@ -11,13 +11,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: false
+  group: android-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && '-manual' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      ROBOLECTRIC_VERSION: 14-robolectric-10818077-i7
+      ROBOLECTRIC_SHA256: 3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701
     steps:
       - uses: actions/checkout@v6
         with:
@@ -46,17 +49,25 @@ jobs:
           python3 scripts/prepare-voiceprint.py
       # 所有 Robolectric 用例使用 API 34。预取并验证运行时，避免在每个
       # 测试类初始化时并发下载大文件，网络错误也会明确归到准备步骤。
+      - uses: actions/cache@v5
+        with:
+          path: .build/robolectric-cache/org/robolectric/android-all-instrumented/${{ env.ROBOLECTRIC_VERSION }}/*.jar
+          key: robolectric-android-${{ env.ROBOLECTRIC_SHA256 }}
       - name: Prepare the pinned Android 14 test runtime
         run: |
           set -euo pipefail
-          version=14-robolectric-10818077-i7
+          version=$ROBOLECTRIC_VERSION
           jar="org/robolectric/android-all-instrumented/$version/android-all-instrumented-$version.jar"
           dest=".build/robolectric-cache/$jar"
-          digest=3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701
+          if [[ -f "$dest" ]] && echo "$ROBOLECTRIC_SHA256  $dest" | sha256sum --check -; then
+            exit 0
+          fi
           mkdir -p "$(dirname "$dest")"
-          for repo in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
-            if curl -fsSL --retry 2 --connect-timeout 15 --max-time 180 "$repo/$jar" -o "$dest.part" &&
-               echo "$digest  $dest.part" | sha256sum --check -; then
+          # 不在单个源上自动重试，避免 429 的 Retry-After 阻塞切换。
+          for repo in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            echo "Fetching Android $version from $repo"
+            if curl -fsSL --connect-timeout 15 --max-time 180 "$repo/$jar" -o "$dest.part" &&
+               echo "$ROBOLECTRIC_SHA256  $dest.part" | sha256sum --check -; then
               mv "$dest.part" "$dest"
               exit 0
             fi
