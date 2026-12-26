@@ -73,7 +73,14 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            admin/package-lock.json
+      # 后台直接导入 frontend/src 的形象渲染器、图片组件，依赖从源文件目录解析。
+      - name: Install shared Web components for the admin build
+        if: matrix.app == 'admin'
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build

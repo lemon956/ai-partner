@@ -44,10 +44,41 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/release-tools"
           "$RUNNER_TEMP/release-tools/bin/pip" install --only-binary=:all: --require-hashes -r scripts/android-release-requirements.txt
           python3 scripts/prepare-voiceprint.py
+      # 所有 Robolectric 用例使用 API 34。预取并验证运行时，避免在每个
+      # 测试类初始化时并发下载大文件，网络错误也会明确归到准备步骤。
+      - name: Prepare the pinned Android 14 test runtime
+        run: |
+          set -euo pipefail
+          version=14-robolectric-10818077-i7
+          jar="org/robolectric/android-all-instrumented/$version/android-all-instrumented-$version.jar"
+          dest=".build/robolectric-cache/$jar"
+          digest=3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701
+          mkdir -p "$(dirname "$dest")"
+          for repo in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+            if curl -fsSL --retry 2 --connect-timeout 15 --max-time 180 "$repo/$jar" -o "$dest.part" &&
+               echo "$digest  $dest.part" | sha256sum --check -; then
+              mv "$dest.part" "$dest"
+              exit 0
+            fi
+          done
+          echo "::error::Failed to download and verify Robolectric $version"
+          exit 1
       - name: Run Android unit and Robolectric tests
+        id: unit
         run: |
           ./android/gradlew -p android --no-daemon --console=plain -PpartnerUnsignedRelease=true \
             :app:testDebugUnitTest
+      - name: Identify failing Android tests
+        if: failure() && steps.unit.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          for report in Path("android/app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              for test in ElementTree.parse(report).iter("testcase"):
+                  if test.find("failure") is not None or test.find("error") is not None:
+                      print(f"::error::{test.get('classname')}.{test.get('name')} failed")
+          PY
       - name: Build without a signing key
         run: |
           ./android/gradlew -p android --no-daemon --console=plain -PpartnerUnsignedRelease=true \
