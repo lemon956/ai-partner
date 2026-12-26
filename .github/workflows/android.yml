@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # 一次推送可能包含多次提交，需要对比推送前后的签名目录。
+          fetch-depth: 0
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -48,20 +50,40 @@ jobs:
         run: |
           ./android/gradlew -p android --no-daemon --console=plain -PpartnerUnsignedRelease=true \
             :app:assembleRelease :app:lintRelease
+      - name: Check APK contents and identify release builds
+        id: inspect
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/release-tools/bin/python" scripts/android-release.py check \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+
+          # 开发中的 APK 可能仍使用上次发布的版本号。只有本次推送
+          # 未改签名数据时才只检查构建，手动运行和发布标签始终验签。
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
+            if [[ "$BEFORE" == 0000000000000000000000000000000000000000 ]]; then
+              BEFORE=$(git hash-object -t tree /dev/null)
+            fi
+            changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- android/signatures/)
+            if [[ -z "$changed" ]]; then
+              echo "Build checks passed. No signing metadata changed in this push."
+              exit 0
+            fi
+          fi
+          echo "verify=true" >> "$GITHUB_OUTPUT"
       - name: Reproduce and verify the locally signed APK
         id: verify
+        if: steps.inspect.outputs.verify == 'true'
         run: |
           set -euo pipefail
           tag=()
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag=(--tag "$GITHUB_REF_NAME"); fi
           "$RUNNER_TEMP/release-tools/bin/python" scripts/android-release.py reproduce \
             android/app/build/outputs/apk/release/app-release-unsigned.apk "${tag[@]}"
-          if [[ -f .build/android-release/partner-android.apk ]]; then
-            cp LICENSE .build/android-release/
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          fi
+          cp LICENSE .build/android-release/
       - uses: actions/upload-artifact@v6
-        if: steps.verify.outputs.signed == 'true'
+        if: steps.verify.outcome == 'success'
         with:
           name: partner-android
           path: |

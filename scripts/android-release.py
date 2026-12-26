@@ -46,13 +46,19 @@ def verify(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["extract", "reproduce"])
+    parser.add_argument("action", choices=["check", "extract", "reproduce"])
     parser.add_argument("apk", type=Path)
     parser.add_argument("--tag")
     args = parser.parse_args()
+    if args.tag is not None and args.action != "reproduce":
+        parser.error("--tag requires reproduce")
     code, version = identity(args.apk)
     if args.tag is not None and args.tag != "android-v" + version:
         raise SystemExit("Android version and tag differ")
+    if args.action == "check":
+        print("Checked release manifest and call avatar assets:", version, code)
+        print("Unsigned APK SHA-256:", sha(args.apk))
+        return
     metadata = ROOT / "android/signatures" / code
     if args.action == "extract":
         verify(args.apk)
@@ -69,15 +75,18 @@ def main():
         print("Public metadata for", version, "in", metadata)
         return
 
-    print("Unsigned APK SHA-256:", sha(args.apk), flush=True)
-    if not metadata.exists() and args.tag is None:
-        print("Build only. No signature for this version code.")
-        return
+    # 进入复现模式后必须完整验签，缺少签名数据也不能视为成功。
+    if not all((metadata / name).is_file() for name in BLOCK | {"sha256"}):
+        raise SystemExit(f"Missing signing metadata for {version} (versionCode {code}): {metadata}")
     expected = (metadata / "sha256").read_text().strip()
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as work:
         out = Path(work) / APK
-        apksigcopier.do_patch(str(metadata), str(args.apk), str(out))
+        try:
+            apksigcopier.do_patch(str(metadata), str(args.apk), str(out))
+        except apksigcopier.APKSigningBlockError as exc:
+            raise SystemExit(f"Signing block for {version} ({code}) does not match this APK. "
+                             f"Check the release commit and build environment. {exc}") from exc
         if sha(out) != expected:
             raise SystemExit("APK differs from the signed build. Check source, JDK, SDK and dependency versions.")
         verify(out)

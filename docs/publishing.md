@@ -42,7 +42,12 @@ bash scripts/build-native-android.sh
 
 ### 在 GitHub 上验证与发布
 
-打开 [Android APK 工作流](https://github.com/lemon956/ai-partner/actions/workflows/android.yml)。主分支提交签名数据后会自动验证，也可手动运行。Actions 从源码构建未签名包，按 [F-Droid 的可复现构建方法](https://f-droid.org/en/docs/Reproducible_Builds/)附上公开签名，再核对整个 APK 的 SHA-256 和签名证书。私钥只在维护者本地使用。
+打开 [Android APK 工作流](https://github.com/lemon956/ai-partner/actions/workflows/android.yml)。每次运行都会编译 Release 包、执行 lint，并检查包名、版本和离线通话资源。
+
+- **日常构建**　主分支修改发布脚本或工作流、未变更签名目录时，只执行上述检查，不生成下载包。
+- **发布验证**　主分支推送签名数据、手动运行工作流或推送 Android 版本标签时，Actions 还会按 [F-Droid 的可复现构建方法](https://f-droid.org/en/docs/Reproducible_Builds/)附上公开签名，核对整个 APK 的 SHA-256 和签名证书。手动运行时请选择对应的发布标签或与签名匹配的分支。签名数据缺失或不匹配会导致验证失败。
+
+私钥只在维护者本地使用。只有推送 Android 版本标签并通过验证后，工作流才会创建 GitHub Release。
 
 确认对应提交验证通过后，用下列命令发布。将示例版本替换为实际 `versionName`，确认当前提交与已验证版本一致。
 
