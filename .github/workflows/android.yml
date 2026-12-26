@@ -2,11 +2,9 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths:
-      - 'android/signatures/**'
-      - 'scripts/android-release*'
-      - '.github/workflows/android.yml'
     tags: ['android-v*.*.*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -46,6 +44,10 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/release-tools"
           "$RUNNER_TEMP/release-tools/bin/pip" install --only-binary=:all: --require-hashes -r scripts/android-release-requirements.txt
           python3 scripts/prepare-voiceprint.py
+      - name: Run Android unit and Robolectric tests
+        run: |
+          ./android/gradlew -p android --no-daemon --console=plain -PpartnerUnsignedRelease=true \
+            :app:testDebugUnitTest
       - name: Build without a signing key
         run: |
           ./android/gradlew -p android --no-daemon --console=plain -PpartnerUnsignedRelease=true \
@@ -53,15 +55,15 @@ jobs:
       - name: Check APK contents and identify release builds
         id: inspect
         env:
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/release-tools/bin/python" scripts/android-release.py check \
             android/app/build/outputs/apk/release/app-release-unsigned.apk
 
-          # 开发中的 APK 可能仍使用上次发布的版本号。只有本次推送
-          # 未改签名数据时才只检查构建，手动运行和发布标签始终验签。
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
+          # 分支与 PR 都按本次差异选择验签，避免沿用相同版本号的历史签名。
+          # 手动验证和发布标签始终验签，PR 不会上传可下载的正式包。
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ) ]]; then
             if [[ "$BEFORE" == 0000000000000000000000000000000000000000 ]]; then
               BEFORE=$(git hash-object -t tree /dev/null)
             fi
@@ -83,7 +85,7 @@ jobs:
             android/app/build/outputs/apk/release/app-release-unsigned.apk "${tag[@]}"
           cp LICENSE .build/android-release/
       - uses: actions/upload-artifact@v6
-        if: steps.verify.outcome == 'success'
+        if: github.event_name != 'pull_request' && steps.verify.outcome == 'success'
         with:
           name: partner-android
           path: |

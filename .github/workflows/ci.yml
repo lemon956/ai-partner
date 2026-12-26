@@ -1,0 +1,145 @@
+name: Partner CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# 日常验证只读仓库，不读取个人部署配置、模型密钥或移动端签名。
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Go / PostgreSQL + pgvector
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: partner_test
+          POSTGRES_USER: partner
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -h 127.0.0.1 -U partner -d partner_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Vet and build the server
+        run: |
+          go vet ./backend/...
+          CGO_ENABLED=0 go build -buildvcs=false -o "$RUNNER_TEMP/partner" ./backend/cmd/partner
+      - name: Run unit, integration and race tests with an isolated database
+        env:
+          PARTNER_TEST_DATABASE_URL: postgres://partner:ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/partner_test?sslmode=disable
+        run: |
+          export PARTNER_BENCH_REPORT="$RUNNER_TEMP/memory-benchmark.json"
+          go test -race -count=1 -timeout=12m ./backend/...
+          python3 scripts/memory_benchmark.py "$PARTNER_BENCH_REPORT" \
+            --baseline "$RUNNER_TEMP/memory-benchmark.top1.json" --output "$RUNNER_TEMP/comparison.json"
+
+  web:
+    name: ${{ matrix.app }} / tests and production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [frontend, admin]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+
+  scripts:
+    name: Deployment and evaluation scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
+  docker:
+    name: Docker / Compose, amd64 smoke test and arm64 build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate Compose and start a disposable application stack
+        run: bash scripts/check_image.sh
+      - name: Cross-build for arm64 without pushing an image
+        run: docker buildx build --platform linux/arm64 --output=type=cacheonly .
+
+  harmony:
+    name: HarmonyOS / client tests and unsigned HAP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CLI_ARCHIVE: commandline-tools-linux-x64-5.1.0.840.zip
+      CLI_SHA256: 1dcefa4741dc289277560b2802040e0c45b433898d8db453d711d5376e0478f1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check client and device logic
+        run: |
+          npm --prefix frontend ci --no-audit --no-fund
+          bash scripts/test-native-harmony.sh
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      # 只缓存原始压缩包。每次解压前都验证摘要，避免复用被改动的工具目录。
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/${{ env.CLI_ARCHIVE }}
+          key: harmony-cli-${{ env.CLI_SHA256 }}
+      - name: Prepare HarmonyOS 5.1 SDK (API 18)
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$CLI_ARCHIVE" ]]; then
+            curl -fSL --retry 3 --connect-timeout 30 --max-time 900 \
+              "https://repo.huaweicloud.com/harmonyos/ohpm/5.1.0/$CLI_ARCHIVE" -o "$CLI_ARCHIVE"
+          fi
+          echo "$CLI_SHA256  $CLI_ARCHIVE" | sha256sum --check -
+          unzip -q "$CLI_ARCHIVE"
+          echo "HARMONY_CLI=$RUNNER_TEMP/command-line-tools" >> "$GITHUB_ENV"
+      - name: Compile and inspect the unsigned release package
+        run: bash scripts/build-native-harmony.sh

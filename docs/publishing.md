@@ -19,6 +19,21 @@
 
 截图来源为[GitHub Docs · 包的访问权限与可见性](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)。
 
+## 日常检查
+
+向 `main` 推送代码或提交以 `main` 为目标的 PR 时，在 [Actions](https://github.com/lemon956/ai-partner/actions) 查看以下检查。日常检查不需要配置供应商密钥或移动端私钥。
+
+| 工作流 | 检查内容 |
+| --- | --- |
+| [Partner CI](https://github.com/lemon956/ai-partner/actions/workflows/ci.yml) | Go 静态检查、编译、竞态检测、临时 PostgreSQL 与 pgvector 集成测试、离线记忆评测 |
+| Partner CI | Web 客户端和管理后台分别安装锁定依赖、运行测试、检查类型并生成生产构建 |
+| Partner CI | 鸿蒙客户端和设备交互测试、未签名 HAP 编译、包内权限和资源校验 |
+| Partner CI | 部署与评测脚本测试、两份 Compose 配置检查、AMD64 镜像启动和鉴权测试、ARM64 交叉构建 |
+| [Android APK](https://github.com/lemon956/ai-partner/actions/workflows/android.yml) | 单元测试、Robolectric、Release 编译、lint、清单和离线形象资源检查 |
+| [Partner documentation](https://github.com/lemon956/ai-partner/actions/workflows/pages.yml) | PR 及影响文档的主分支改动会检查命令示例并构建站点，只有主分支可以部署 |
+
+鸿蒙工作流使用[华为云命令行工具](https://repo.huaweicloud.com/harmonyos/ohpm/5.1.0/)，解压前核对 SHA-256。HAP 只用于构建检查，安装到设备前请按[鸿蒙客户端指南](harmony-client.md)签名。手动运行 Partner CI 可重跑服务端、前端、鸿蒙、脚本和镜像检查，无需发布新版本。
+
 ## 发布 Android 安装包
 
 用户从 [GitHub Releases](https://github.com/lemon956/ai-partner/releases) 下载 `partner-android.apk`。每次发布同时提供 SHA-256 文件和对应标签的源码。Android 标签以 `android-v` 开头，服务端镜像使用单独的 `v` 标签。
@@ -44,8 +59,8 @@ bash scripts/build-native-android.sh
 
 打开 [Android APK 工作流](https://github.com/lemon956/ai-partner/actions/workflows/android.yml)。每次运行都会编译 Release 包、执行 lint，并检查包名、版本和离线通话资源。
 
-- **日常构建**　主分支修改发布脚本或工作流、未变更签名目录时，只执行上述检查，不生成下载包。
-- **发布验证**　主分支推送签名数据、手动运行工作流或推送 Android 版本标签时，Actions 还会按 [F-Droid 的可复现构建方法](https://f-droid.org/en/docs/Reproducible_Builds/)附上公开签名，核对整个 APK 的 SHA-256 和签名证书。手动运行时请选择对应的发布标签或与签名匹配的分支。签名数据缺失或不匹配会导致验证失败。
+- **日常构建**　主分支推送和 PR 未变更签名目录时，只检查构建和测试结果，不生成下载包。
+- **发布验证**　改动签名数据、手动运行工作流或推送 Android 版本标签时，Actions 还会按 [F-Droid 的可复现构建方法](https://f-droid.org/en/docs/Reproducible_Builds/)附上公开签名，核对整个 APK 的 SHA-256 和签名证书。手动运行时请选择对应的发布标签或与签名匹配的分支。签名数据缺失或不匹配会导致验证失败。PR 不上传签名包。
 
 私钥只在维护者本地使用。只有推送 Android 版本标签并通过验证后，工作流才会创建 GitHub Release。
 
