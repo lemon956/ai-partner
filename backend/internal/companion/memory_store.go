@@ -50,9 +50,16 @@ func enqueuePeriodic(ctx context.Context, tx *sql.Tx, conversationID string, int
 }
 
 func (s *Store) FinishMemoryTurn(ctx context.Context, assistantID, content, status, sourceID string, policy MemoryPolicy) (bool, error) {
+	return s.finishMemoryTurn(ctx, assistantID, content, status, sourceID, policy, nil)
+}
+func (s *Store) finishMemoryTurn(ctx context.Context, assistantID, content, status, sourceID string, policy MemoryPolicy, watch *operationWatch) (bool, error) {
+	var data any
+	if watch != nil {
+		data = string(mustJSON(watch))
+	}
 	queued := false
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(ctx, "UPDATE messages SET content=$1,status=$2 WHERE id=$3 AND status='streaming'", content, status, assistantID)
+		result, err := tx.ExecContext(ctx, "UPDATE messages SET content=$1,status=$2,operation=$4 WHERE id=$3 AND status='streaming'", content, status, assistantID, data)
 		if err != nil {
 			return err
 		}

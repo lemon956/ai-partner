@@ -93,7 +93,7 @@ func testPermissionOffer(t *testing.T, platform string) {
 	device := permissionFixture()
 	device.Platform = platform
 	raw := client.request("POST", "/api/conversations/"+c.ID+"/messages", map[string]any{"content": "今晚八点在手机日历安排休息", "client_context": device}, 200)
-	if planning != 1 || final != 1 || !strings.Contains(string(raw), "permission_required") {
+	if planning != 1 || final != 0 || !strings.Contains(string(raw), "permission_required") || !strings.Contains(string(raw), "event: operation") {
 		t.Fatal(planning, final, string(raw))
 	}
 	runs, e := store.ToolRuns(ctx, c.ID)
@@ -107,6 +107,22 @@ func testPermissionOffer(t *testing.T, platform string) {
 	}
 	if err := json.Unmarshal(runs[0].Result, &binding); err != nil || binding.Device != device.DeviceID || binding.Chat != c.ID || binding.Source == "" {
 		t.Fatal("native dialog requires a device-bound live turn", binding, err)
+	}
+	msgs, e := store.Messages(ctx, c.ID)
+	if e != nil || len(msgs) != 2 || msgs[1].Operation == nil || msgs[1].Operation.Phase != "approval" {
+		t.Fatal(msgs, e)
+	}
+	device.Permissions["calendar"] = ClientPermission{State: "granted", Kind: "runtime"}
+	probe := func() string {
+		return string(client.request("POST", "/api/conversations/"+c.ID+"/operations", map[string]any{"ids": []string{msgs[1].ID}, "client_context": device}, 200))
+	}
+	device.DeviceID = "another-device"
+	if result := probe(); !strings.Contains(result, "approval") {
+		t.Fatal(result)
+	}
+	device.DeviceID = binding.Device
+	if result := probe(); !strings.Contains(result, "已获得系统日历授权") || strings.Contains(result, "owner") {
+		t.Fatal(result)
 	}
 	var count int
 	_ = store.db.QueryRowContext(ctx, "SELECT count(*) FROM calendar_events").Scan(&count)

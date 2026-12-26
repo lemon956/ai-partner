@@ -32,6 +32,8 @@ class MainActivity : Activity() {
     lateinit var composerDock:LinearLayout
     var chatScrollY=0
     var followChat=true
+    val chatOperations = ChatOperations(this)
+    var chatLoadVersion=0L
     var latestButton:Button?=null
     var wideLayout=false
     var historyDialog:Dialog?=null
@@ -135,7 +137,7 @@ class MainActivity : Activity() {
         setContentView(root)
         topBar=row().apply { minimumHeight=dp(64);setPadding(dp(12),dp(6),dp(12),dp(6));contentDescription="页面工具栏" }
         root.addView(topBar,LinearLayout.LayoutParams(-1,-2))
-        scroll = ScrollView(this).apply { isFillViewport = true;isVerticalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_IF_CONTENT_SCROLLS }
+        scroll = ChatViewport(this).apply { isFillViewport = true;isVerticalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_IF_CONTENT_SCROLLS }
         body = column().apply { setPadding(dp(pageInset()),dp(8),dp(pageInset()),dp(20)) }
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
@@ -143,9 +145,7 @@ class MainActivity : Activity() {
         root.addView(composerDock,LinearLayout.LayoutParams(-1,-2))
         val appearances=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         window.insetsController?.setSystemBarsAppearance(if(Palette.dark)0 else appearances,appearances)
-        scroll.setOnScrollChangeListener { _,_,y,_,_ ->
-            if(page=="chat") { followChat=(scroll.getChildAt(0)?.height ?: 0)-scroll.height-y<dp(64);latestButton?.visibility=if(sending&&!followChat)View.VISIBLE else View.GONE }
-        }
+        (scroll as ChatViewport).bind()
     }
     override fun onConfigurationChanged(config:android.content.res.Configuration) {
         super.onConfigurationChanged(config)
@@ -164,6 +164,7 @@ class MainActivity : Activity() {
     private fun handleIncomingShare(value:Intent){if(callDialog!=null)stopCall();if(page!="chat")navigate("chat");shareInbox.receive(value)}
     override fun onResume() { super.onResume(); foreground=true; refreshPrivacyOnResume();nativeActions.resume();shareInbox.resume();if(privacy.allowed("calendar"))calendar.start(); notices.start();if(store.current().token.isNotEmpty())BackgroundSync.schedule(this);if(page=="chat" && selected.isNotEmpty() && !sending)loadMessages();if(page=="agenda")showAgenda(agendaTab);if(page=="calendar_settings"){body.removeAllViews();showCalendarSettings()} }
     override fun onStop() {
+        chatOperations.stop()
         portraitPreview?.close();portraitPreview=null
         voiceprintCalibrationCancel?.invoke();NativeDraftStore.save(this);nativeActions.cancelLocation();foreground=false;openSheets.toList().forEach {it.dismiss()};AppMotion.reset(scroll);stopCall(); media.stopAll(); calendar.stop(); notices.stop(); stopGeneration()
         historyDialog?.dismiss();super.onStop()
@@ -191,7 +192,7 @@ class MainActivity : Activity() {
         if(page=="chat") { NativeDraftStore.save(this);draft=composer?.text?.toString() ?: draft;chatScrollY=scroll.scrollY }
         if(destination!="chat") { stopCall(); media.cancelRecording() }
         scroll.background=null
-        page=destination; pageVersion++; composer=null; messageList=null; body.removeAllViews();body.gravity=Gravity.TOP;body.setPadding(dp(pageInset()),dp(8),dp(pageInset()),dp(20))
+        chatOperations.stop();page=destination; pageVersion++; composer=null; messageList=null; body.removeAllViews();body.gravity=Gravity.TOP;body.setPadding(dp(pageInset()),dp(8),dp(pageInset()),dp(20))
         composerDock.removeAllViews();composerDock.visibility=if(page=="chat")View.VISIBLE else View.GONE
         if(destination!="chat")getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken,0)
         updateChrome()

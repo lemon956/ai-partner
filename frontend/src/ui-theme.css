@@ -411,3 +411,17 @@ dialog::backdrop { background: #151b1e73; backdrop-filter: blur(4px); }
 .call-history-list>button{text-align:left;justify-content:flex-start;min-height:48px;padding:12px 16px;}
 
 .companion-row-title{display:flex;align-items:center;gap:10px}.companion-archive-row{display:flex;gap:12px;align-items:center;justify-content:space-between}.companion-archive-row>button:first-child{flex:1;text-align:left}.companion-archive-row small{display:block;margin-top:6px}
+
+.operation-chip { display:inline-flex; align-items:center; gap:12px; padding:10px 16px; border-radius:18px; color:var(--text-primary); background:var(--bg-sent); max-width:100%; overflow-wrap:anywhere; }
+.operation-chip strong {font-size:15px;font-weight:550}
+.operation-chip small {display:block;font-size:13px;margin-top:3px}
+.operation-chip svg {flex:none}
+@media (prefers-reduced-motion:reduce) { .operation-chip .spin {animation:none} }
+@media (max-width: 760px) {
+  .app-shell:not([data-theme="sky"]) .message.user .message-content {background:#D9E7FC;color:#202427}
+  .app-shell:not([data-theme="sky"]) .message.assistant .message-content:not(:empty) {background:#F3F4F6;color:#202427;border-radius:6px 18px 18px;padding:10px 14px;width:fit-content}
+  @media (prefers-color-scheme:dark) {
+    .app-shell:not([data-theme="sky"]) .message.user .message-content {background:#2D486B;color:#F1F2F4}
+    .app-shell:not([data-theme="sky"]) .message.assistant .message-content:not(:empty) {background:#282C31;color:#F1F2F4}
+  }
+}

@@ -292,7 +292,7 @@ function chatApproval(accept){
   new Function('exports','confirm','livePermission','obj','str','toast',outputText)(out,confirm,wire.livePermission,wire.obj,wire.str,()=>{})
   const tool={state:'succeeded',name:'device.get_location',result:{...request,expires_at:new Date(Date.now()+120000).toISOString()}}
   const chat=Object.assign(new out.Chat(),{device,tools:[tool],onChat:()=>true,active:true,alive:true,
-    generation:1,conversation:'chat',bottom:()=>events.push('map')})
+    generation:1,conversation:'chat',poll:async()=>{state.receiptChecks=(state.receiptChecks||0)+1},bottom:()=>events.push('map')})
   return {state,events,chat,trigger:()=>chat.handlePrompt(tool,'chat','request',1)}
 }
 test('a live chat requests sharing once and replaces approval with the receipt without a second tap',async()=>{
@@ -300,6 +300,7 @@ test('a live chat requests sharing once and replaces approval with the receipt w
   await Promise.all([trigger(),trigger()])
   assert.deepEqual(events,['分享一次','map'])
   assert.equal(chat.tools[0].result.status,'located')
+  assert.equal(state.receiptChecks,1)
   assert.equal(chat.locating,'')
   assert.equal(state.grants,1)
   assert.equal(state.claims,1)

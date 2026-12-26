@@ -346,6 +346,7 @@ type Conversation struct {
 }
 
 type Message struct {
+	Operation      *OperationStatus    `json:"operation,omitempty"`
 	Attachments    []MessageAttachment `json:"attachments,omitempty"`
 	Audio          *AudioInfo          `json:"audio,omitempty"`
 	Sequence       int64               `json:"sequence"`

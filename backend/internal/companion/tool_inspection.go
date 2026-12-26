@@ -191,7 +191,19 @@ func (s *Store) recentToolFacts(ctx context.Context, conversation string, before
     ), turns AS (
         SELECT *,row_number() OVER (ORDER BY sequence DESC) AS ago FROM recent
     )
-    SELECT m.ago,t.name,t.state,t.created_at,
+    SELECT m.ago,t.name,
+        CASE
+          WHEN t.state<>'succeeded' THEN t.state
+          WHEN t.name IN ('calendar.create','calendar.update','calendar.cancel') THEN
+            COALESCE((SELECT d.state FROM device_commands d WHERE d.event_id=t.result->>'id'
+              AND d.event_version::text=t.result->>'version' LIMIT 1),'unknown')
+          WHEN t.name LIKE 'device.%' AND t.name<>'device.list' THEN COALESCE(t.result->>'status','unknown')
+          WHEN t.name='generate_video' THEN COALESCE((SELECT v.state FROM video_generations v WHERE v.task_id=t.result->>'id'),'unknown')
+          WHEN t.name LIKE 'mcp.%' THEN
+            CASE WHEN t.result->'structuredContent'->>'status' IN ('queued','running','pending','accepted','failed','canceled')
+              THEN t.result->'structuredContent'->>'status' ELSE 'responded' END
+          ELSE t.state
+        END,t.created_at,
         CASE WHEN t.name IN ('search.web','web.read','browser.page') THEN t.result END
     FROM turns m JOIN tool_runs t ON t.conversation_id=m.conversation_id
         AND ((m.role='user' AND t.message_id=m.id)
@@ -227,7 +239,7 @@ func (s *Store) recentToolFacts(ctx context.Context, conversation string, before
 	return facts
 }
 
-const toolEvidenceGuidance = `问到工具或信息来源时，依据 current_tool_usage 和 recent_tool_usage 回答，turns_ago=0 为本轮，1 为上一轮，按用户所指轮次说明。被问如何搜索时先说实际服务或搜索引擎，不要只报 search.web，区分引擎、浏览器运行环境和资料网站。按记录说明切换和读取情况，搜索命中只代表候选摘要，只有成功提取正文的页面才算读过。reported_engines 只是服务报告的上游，未报告时不要猜测。available_tools_now 和 search_order_now 仅是当前可选项，不证明过去用过或现在一定可用。缺少对应记录就直说无法核实。工具执行成功不等于用户设备操作完成。平时不主动罗列工具。`
+const toolEvidenceGuidance = `问到工具或信息来源时，依据 current_tool_usage 和 recent_tool_usage 回答，turns_ago=0 为本轮，1 为上一轮，按用户所指轮次说明。被问如何搜索时先说实际服务或搜索引擎，不要只报 search.web，区分引擎、浏览器运行环境和资料网站。按记录说明切换和读取情况，搜索命中只代表候选摘要，只有成功提取正文的页面才算读过。reported_engines 只是服务报告的上游，未报告时不要猜测。available_tools_now 和 search_order_now 仅是当前可选项，不证明过去用过或现在一定可用。缺少对应记录就直说无法核实。仅按回执说明操作结果。pending、running、claimed、queued 是执行中，opened 仅打开界面，responded 只代表服务响应。不要重新执行尚未完成的操作，也不要让用户自行查询。平时不主动罗列工具。`
 
 // A per-turn snapshot is shared by planning and answering. Reuse the planner's
 // actual definitions instead of probing MCP servers again for introspection.

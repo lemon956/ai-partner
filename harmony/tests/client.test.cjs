@@ -297,3 +297,22 @@ test('stale and unrelated tools cannot leave an approval on another reply',()=>{
   run.state='failed'
   assert.deepEqual(visible([request,reply]),[])
 })
+
+test('operation receipt targets only the original turn and never overwrites newer text',()=>{
+  const {applyReceipts}=require('../../.build/hmos/test-js/core/Wire.js')
+  let msgs=applyMessage([], 'start',{user:{id:'u',role:'user'},assistant:{id:'a',role:'assistant'}})
+  msgs=applyMessage(msgs,'activity',{title:'打开地图',phase:'running'})
+  assert.equal(msgs[1].activity.phase,'running')
+  msgs=applyMessage(msgs,'operation',{assistant_id:'a',operation:{title:'打开地图',phase:'approval'}})
+  msgs=applyMessage(msgs,'done',{status:'completed'})
+  assert.equal(msgs[1].activity,undefined)
+  assert.equal(msgs[1].operation.phase,'approval')
+  msgs=applyMessage(msgs,'start',{user:{id:'u2',role:'user'},assistant:{id:'next',role:'assistant',content:'新的回复'}})
+  msgs=applyReceipts(msgs,[{id:'a',operation:{title:'打开地图',phase:'listening'}}])
+  assert.equal(msgs[1].operation.phase,'listening')
+  msgs=applyReceipts(msgs,[{id:'a',content:'已打开地图。',status:'completed'},{id:'next',content:'旧内容'}])
+  assert.equal(msgs[1].operation,undefined)
+  assert.equal(msgs[1].content,'已打开地图。')
+  assert.equal(msgs[3].content,'新的回复')
+  assert.equal(msgs.length,4)
+})

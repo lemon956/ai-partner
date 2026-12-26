@@ -87,9 +87,10 @@ fun MainActivity.showComposer() {
     }
     inputRow.addView(iconButton("plus","添加图片或其他内容") { showAttachmentSheet() }.apply { isEnabled=!sending })
     if(!voiceInputMode||sending)inputRow.addView(iconButton(if(sending)"stop" else "send",if(sending)"停止生成" else "发送消息",Palette.accent,Palette.onAccent,48) {if(sending){stopGeneration();loadMessages()}else sendMessage(if(imageMode)"image" else "chat")})
-    latestButton=button("回到最新回复") {followChat=true;latestButton?.visibility=android.view.View.GONE;scroll.post {scroll.scrollTo(0,(body.height-scroll.height).coerceAtLeast(0))}}.apply {visibility=if(sending&&!followChat)android.view.View.VISIBLE else android.view.View.GONE;setTextColor(Palette.accentText)}
+    latestButton=button("回到最新回复") {followLatest(true);chatOperations.dock()}.apply {visibility=if(!followChat)android.view.View.VISIBLE else android.view.View.GONE;setTextColor(Palette.accentText)}
     composerDock.addView(latestButton,LinearLayout.LayoutParams(-1,dp(48)))
     composerDock.addView(inputRow,LinearLayout.LayoutParams(-1,-2))
+    chatOperations.dock()
 }
 private fun MainActivity.showAttachmentSheet() = showChatFeatures()
 fun MainActivity.showChatFeatures(category:String="media") {
@@ -181,14 +182,14 @@ fun MainActivity.renderMessages() {
     val latestUser=messages.lastOrNull {it.optString("role")=="user"}?.optString("id")
     var source=""
     messages.forEachIndexed { index,message ->
-        if(sendingVoice&&message.optString("role")=="assistant"&&message.optString("status")=="streaming"&&message.optString("content").isBlank()&&message.optJSONObject("audio")==null)return@forEachIndexed
+        if(sendingVoice&&message.optString("role")=="assistant"&&message.optString("status")=="streaming"&&message.optString("content").isBlank()&&message.optJSONObject("audio")==null&&!message.has("activity")&&!message.has("operation"))return@forEachIndexed
         val user=message.optString("role")=="user"
         val id=message.optString("id")
         if(user)source=id
         val status=message.optString("status")
-        val lane=row().apply {gravity=if(user)android.view.Gravity.END else android.view.Gravity.START}
+        val lane=row().apply {tag="turn-$id";gravity=if(user)android.view.Gravity.END else android.view.Gravity.START}
         val bubble=column().apply {
-            if(user){background=rounded(Palette.sentBubble,18);setPadding(dp(16),dp(10),dp(16),dp(10))}else setPadding(0,dp(4),0,0)
+            if(user){background=rounded(Palette.sentBubble,18);setPadding(dp(14),dp(10),dp(14),dp(10))}else setPadding(0,dp(4),0,0)
             setOnLongClickListener {showMessageActions(message);true}
         }
         if(!user&&(index==0||messages[index-1].optString("role")=="user")) {
@@ -198,12 +199,14 @@ fun MainActivity.renderMessages() {
         val audio=message.optJSONObject("audio")
         val hasImages=message.optJSONArray("images")?.length()?.let {it>0} ?: false
         val files=message.optJSONArray("attachments")?.objects().orEmpty()
+        val operation=message.optJSONObject("operation") ?: message.optJSONObject("activity")
+        val videoJob=files.any {it.optString("kind")=="video_job"}
         val transcript=audio!=null
         if(audio!=null) {
             val seconds=kotlin.math.ceil(audio.optInt("duration_ms")/1000.0).toInt()
             bubble.addView(button(if(seconds>0)"${seconds}″" else "语音回复"){media.playMessage(id)}.apply {
                 contentDescription="语音消息，${if(seconds>0)"${seconds}秒，" else ""}点击播放，长按更多操作"
-                background=ripple(if(user)Palette.sentBubble else Palette.secondaryControl,16);setTextColor(messageInk)
+                background=ripple(if(user)Palette.sentBubble else Palette.receivedBubble,16);setTextColor(messageInk)
                 val voiceIcon=Glyph(if(media.isPlaying(id))"stop" else "volume",messageInk).apply {setBounds(0,0,dp(22),dp(22))};compoundDrawablePadding=dp(12)
                 setCompoundDrawables(if(user)null else voiceIcon,null,if(user)voiceIcon else null,null)
                 minimumWidth=dp((120+seconds.coerceAtMost(30)*3).coerceAtMost(220));setOnLongClickListener {showMessageActions(message);true}
@@ -214,19 +217,22 @@ fun MainActivity.renderMessages() {
         val value=content.ifEmpty {if(status=="streaming"&&!hasImages&&audio==null&&files.isEmpty())"···" else ""}
         val text=label(value,store.fontSize()).apply {
             setTextColor(messageInk)
+            if(!user){background=rounded(Palette.receivedBubble,18);setPadding(dp(14),dp(10),dp(14),dp(10))}
             layoutParams=LinearLayout.LayoutParams(-2,-2);setTextIsSelectable(true)
-            maxWidth=(messageWidth()*(if(user).76f else 1f)).toInt()
+            maxWidth=(messageWidth()*(if(user).76f else .90f)).toInt()
             setLineSpacing(dp(6).toFloat(),1f)
             if(value=="···"){setTextColor(Palette.muted);contentDescription="正在回复"}
             if(!user&&status!="streaming"){this.text=replySpans(content);movementMethod=android.text.method.LinkMovementMethod.getInstance();setLinkTextColor(Palette.accentText)}
         }
-        if(value.isNotEmpty()||audio==null&&!hasImages&&files.isEmpty()){bubble.addView(text);messageTexts[id]=text}
+        if(operation!=null)bubble.addView(chatOperations.indicator(operation),LinearLayout.LayoutParams(-2,-2))
+        else if(videoJob&&!user)bubble.addView(chatOperations.indicator(obj("title" to "生成视频","phase" to "listening")),LinearLayout.LayoutParams(-2,-2))
+        else if(value.isNotEmpty()||audio==null&&!hasImages&&files.isEmpty()){bubble.addView(text);messageTexts[id]=text}
         message.optJSONArray("images")?.objects()?.forEach {image ->bubble.addView(media.preview(image).apply {background=rounded(Palette.surface,16);clipToOutline=true;contentDescription="查看回复图片"},LinearLayout.LayoutParams((messageWidth()*(if(user).76f else .9f)).toInt(),-2).apply {topMargin=dp(8)})}
         files.forEach {file->bubble.addView(attachmentView(file),LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(8)});if(file.optString("kind")=="video_job")media.watchVideo(file.optString("id"))}
         if(status=="interrupted"||status=="failed")bubble.addView(caption(if(status=="failed")"回复未完成" else "已停止回复").apply {if(user&&Palette.sky)setTextColor(Palette.sentInk) else if(status=="failed")setTextColor(Palette.danger)})
         val endOfTurn=messages.getOrNull(index+1)?.optString("role")!="assistant"
-        if(!user && endOfTurn)nativeActions.renderTurn(bubble,source,actionsBySource[source].orEmpty(),source==latestUser)
-        if(!user&&audio==null&&!hasImages&&status!="streaming"&&index==messages.lastIndex) {
+        if(!user && endOfTurn)nativeActions.renderTurn(bubble,source,actionsBySource[source].orEmpty(),source==latestUser || message.has("operation"))
+        if(!user&&operation==null&&!videoJob&&audio==null&&!hasImages&&status!="streaming"&&index==messages.lastIndex) {
             bubble.addView(iconButton("more","回复更多操作",tint=Palette.muted,size=48){showMessageActions(message)})
         }
         lane.addView(bubble,LinearLayout.LayoutParams(if(user)-2 else -1,-2))
@@ -242,7 +248,10 @@ fun MainActivity.renderMessages() {
     }
     renderPermissionRequests(list)
     shareInbox.render(list)
-    if(store.enabled("autoScroll")&&followChat)main.post {scroll.fullScroll(android.view.View.FOCUS_DOWN)} else scroll.post {scroll.scrollTo(0,previous)}
+    chatOperations.schedule()
+    chatOperations.dock()
+    if(store.enabled("autoScroll")&&followChat)followLatest()
+    else if(!followChat)scroll.post {if(!followChat && list===messageList)scroll.scrollTo(0,previous)}
 }
 private fun MainActivity.copyReply(text:String) { (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("回复",text));toast("已复制") }
 private fun MainActivity.showMessageActions(message:JSONObject) {
@@ -265,7 +274,9 @@ private fun MainActivity.showMessageActions(message:JSONObject) {
 fun MainActivity.loadMessages() {
     if(selected.isEmpty()) { showChatWithoutReload();return }
     val id=selected
-    task({ c -> Triple(api.array(c,"/conversations/$id/messages"),api.array(c,"/conversations/$id/tool-runs"),api.objectValue(c,"/conversations/$id")) }) { (values,tools,conversation) -> if(id==selected) {selected=conversation.optString("id",id);companionID=conversation.optString("companion_id","default");activeCompanionName=companions.firstOrNull {it.optString("id")==companionID}?.optString("name")?:conversation.optString("companion_name");RecentChat.remember(this); messages.clear(); messages.addAll(values.objects());toolEvents.clear();toolEvents.addAll(tools.objects());toolEvents.forEach {acceptPermissionTool(it)};showChatWithoutReload() } }
+    val version=++chatLoadVersion
+    val generation=chatGeneration
+    task({ c -> Triple(api.array(c,"/conversations/$id/messages"),api.array(c,"/conversations/$id/tool-runs"),api.objectValue(c,"/conversations/$id")) }) { (values,tools,conversation) -> if(id==selected && generation==chatGeneration && version==chatLoadVersion && !sending) {selected=conversation.optString("id",id);companionID=conversation.optString("companion_id","default");activeCompanionName=companions.firstOrNull {it.optString("id")==companionID}?.optString("name")?:conversation.optString("companion_name");RecentChat.remember(this); messages.clear(); messages.addAll(values.objects());permissionRequests.entries.removeAll {it.value.has("source_message_id") && !privacy.allowed(it.key)};toolEvents.clear();toolEvents.addAll(tools.objects());toolEvents.forEach {acceptPermissionTool(it)};showChatWithoutReload() } }
 }
 fun MainActivity.conversationDetails() {
     if(selected.isEmpty())return
@@ -275,8 +286,12 @@ fun MainActivity.conversationDetails() {
     }
 }
 fun MainActivity.acceptChatEvent(type:String,data:JSONObject) {
+    val current=messages.find { it.optString("id")==assistant }
+    val finishedActivity=type in listOf("delta","audio","attachment","image","operation","done","error") && current?.remove("activity")!=null
     when(type) {
-        "start" -> { permissionRequests.clear();permissionActions.clear();val user=data.getJSONObject("user"); val reply=data.getJSONObject("assistant"); if(messages.none { it.optString("id")==user.optString("id") })messages.add(user); messages.removeAll { it.optString("id")==reply.optString("id") }; messages.add(reply); assistant=reply.getString("id"); if(sendingVoice){pendingVoice=null}else if(!preserveDraftForTurn){NativeDraftStore.clear(this);draft=""; images.clear();pendingFiles.clear();imageMode=false;composer?.setText("")};if(page=="chat")showComposer() }
+        "activity" -> current?.put("activity",data)
+        "start" -> { followChat=true;permissionRequests.clear();permissionActions.clear();val user=data.getJSONObject("user"); val reply=data.getJSONObject("assistant"); if(messages.none { it.optString("id")==user.optString("id") })messages.add(user); messages.removeAll { it.optString("id")==reply.optString("id") }; messages.add(reply); assistant=reply.getString("id"); if(sendingVoice){pendingVoice=null}else if(!preserveDraftForTurn){NativeDraftStore.clear(this);draft=""; images.clear();pendingFiles.clear();imageMode=false;composer?.setText("")};if(page=="chat")showComposer() }
+        "operation" -> messages.find { it.optString("id")==data.optString("assistant_id",assistant) }?.put("operation",data.getJSONObject("operation"))
         "delta" -> messages.find { it.optString("id")==assistant }?.let { it.put("content",it.optString("content")+data.optString("text")) }
         "image" -> messages.find { it.optString("id")==data.optString("assistant_id",assistant) }?.let { val a=it.optJSONArray("images") ?: JSONArray(); a.put(data.getJSONObject("image"));it.put("images",a) }
         "attachment" -> messages.find {it.optString("id")==data.optString("assistant_id",assistant)}?.let {val files=it.optJSONArray("attachments")?:JSONArray();files.put(data.getJSONObject("attachment"));it.put("attachments",files)}
@@ -292,8 +307,8 @@ fun MainActivity.acceptChatEvent(type:String,data:JSONObject) {
         "error" -> alert("回复未完成",data.optString("message","请重试"))
     }
     if(page=="chat") {
-        if(type=="delta") { messageTexts[assistant]?.text=messages.find { it.optString("id")==assistant }?.optString("content");if(store.enabled("autoScroll")&&followChat)scroll.post { scroll.fullScroll(android.view.View.FOCUS_DOWN) } }
-        else renderMessages()
+        if(type=="delta"&&!finishedActivity) { messageTexts[assistant]?.text=messages.find { it.optString("id")==assistant }?.optString("content");followLatest() }
+        else if(type!="heartbeat"){renderMessages();if(type=="start")followLatest(true)}
     }
 }
 fun MainActivity.sendMessage(mode:String,voice:Boolean=false,overrideText:String?=null,shared:JSONObject?=null,sharedAccepted:(()->Unit)?=null) {

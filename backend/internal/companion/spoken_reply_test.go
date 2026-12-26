@@ -233,7 +233,7 @@ func TestSpokenReplyKeepsStreamingAndHonorsCancellation(t *testing.T) {
 	}
 }
 
-func TestSpokenReplyCorrectionDoesNotReplayCalendar(t *testing.T) {
+func TestSpokenReplyReadsActualReceiptWithoutReplayingCalendar(t *testing.T) {
 	ctx := context.Background()
 	store := testStore(t)
 	target := systemCalendarTarget(t, store)
@@ -263,9 +263,28 @@ func TestSpokenReplyCorrectionDoesNotReplayCalendar(t *testing.T) {
 	defer host.Close()
 	client := testClient{t: t, url: host.URL}
 	c := decoded[Conversation](t, client.request("POST", "/api/conversations", nil, 201))
+	ack := make(chan error, 1)
+	go func() {
+		for range 100 {
+			cmd, err := store.ClaimDeviceCommand(ctx, "system-fixture")
+			if err != nil {
+				ack <- err
+				return
+			}
+			if cmd != nil {
+				ack <- store.AckDeviceCommand(ctx, cmd.DeviceID, cmd.ID, DeviceAck{LeaseToken: cmd.LeaseToken, Success: true, ExternalID: "clock"})
+				return
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		ack <- context.DeadlineExceeded
+	}()
 	body := string(client.request("POST", "/api/conversations/"+c.ID+"/messages", map[string]string{"content": "五分钟后提醒我休息，语音告诉我结果"}, 200))
+	if err := <-ack; err != nil {
+		t.Fatal(err)
+	}
 	events, err := store.CalendarEvents(ctx, store.clockNow(), store.clockNow().Add(time.Hour))
-	if err != nil || len(events) != 1 || tools.Load() != 1 || replies.Load() != 2 || !strings.Contains(body, "event: audio") || strings.Contains(body, "我不能发语音") {
+	if err != nil || len(events) != 1 || tools.Load() != 1 || replies.Load() != 0 || !strings.Contains(body, "系统日历已添加日程") || !strings.Contains(body, "event: audio") || strings.Contains(body, "我不能发语音") {
 		t.Fatal(err, len(events), tools.Load(), replies.Load(), body)
 	}
 }

@@ -92,7 +92,7 @@ func TestMissingVideoRequestUsesSemanticConfigurationDiagnosis(t *testing.T) {
 	}
 }
 
-func TestCalendarReceiptSurvivesFailedConfirmationWithoutDuplicateExecution(t *testing.T) {
+func TestCalendarReceiptReplacesPendingReplyWithoutDuplicateExecution(t *testing.T) {
 	store := testStore(t)
 	target := systemCalendarTarget(t, store)
 	settings := DefaultSettings()
@@ -116,7 +116,7 @@ func TestCalendarReceiptSurvivesFailedConfirmationWithoutDuplicateExecution(t *t
 	client := testClient{t: t, url: host.URL}.withAdmin(store)
 	c := decoded[Conversation](t, client.request("POST", "/api/conversations", nil, 201))
 	body := string(client.request("POST", "/api/conversations/"+c.ID+"/messages", map[string]string{"content": "五分钟后提醒我睡觉"}, 200))
-	if !strings.Contains(body, "日程已提交：睡觉") || !strings.Contains(body, "确认回复生成失败") {
+	if !strings.Contains(body, "event: operation") || strings.Contains(body, "event: delta") || strings.Contains(body, "event: error") {
 		t.Fatal(body)
 	}
 	reminders, e := store.CalendarEvents(context.Background(), store.clockNow(), store.clockNow().Add(time.Hour))
@@ -124,8 +124,40 @@ func TestCalendarReceiptSurvivesFailedConfirmationWithoutDuplicateExecution(t *t
 		t.Fatal(reminders, e)
 	}
 	messages, e := store.Messages(context.Background(), c.ID)
-	if e != nil || !strings.Contains(messages[len(messages)-1].Content, "日程已提交") {
+	if e != nil || len(messages) != 2 || messages[1].Operation == nil || messages[1].Content != "" {
 		t.Fatal(messages, e)
+	}
+	ctx := context.Background()
+	pending := store.recentToolFacts(ctx, c.ID, messages[1].Sequence+1)
+	if len(pending) == 0 || pending[0].State != "pending" {
+		t.Fatal("queue admission is not completion", pending)
+	}
+	cmd, e := store.ClaimDeviceCommand(ctx, "system-fixture")
+	if e != nil || cmd == nil {
+		t.Fatal(cmd, e)
+	}
+	if e = store.AckDeviceCommand(ctx, cmd.DeviceID, cmd.ID, DeviceAck{LeaseToken: cmd.LeaseToken, Success: true, ExternalID: "device-1"}); e != nil {
+		t.Fatal(e)
+	}
+	for range 2 {
+		if e = store.settleOperations(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	history, e := store.Messages(ctx, c.ID)
+	if e != nil || len(history) != 2 || history[1].ID != messages[1].ID || history[1].Operation != nil || history[1].Content != "系统日历已添加日程「睡觉」。" {
+		t.Fatal(history, e)
+	}
+	facts := store.recentToolFacts(ctx, c.ID, history[1].Sequence+1)
+	if len(facts) == 0 || facts[0].State != "succeeded" {
+		t.Fatal("missing calendar receipt in follow-up", facts)
+	}
+	if next, e := store.ClaimDeviceCommand(ctx, cmd.DeviceID); e != nil || next != nil {
+		t.Fatal(next, e)
+	}
+	body = string(client.request("POST", "/api/conversations/"+c.ID+"/operations", operationCheck{IDs: []string{messages[1].ID}}, 200))
+	if !strings.Contains(body, history[1].Content) || strings.Contains(body, "external_id") {
+		t.Fatal(body)
 	}
 }
 

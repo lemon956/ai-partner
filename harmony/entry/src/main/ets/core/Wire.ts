@@ -72,14 +72,14 @@ export function replyActions(messages: Obj[], index: number, tools: Obj[], devic
     if (str(tool,'state')!=='succeeded' || str(a,'device_id')!==device ||
       str(a,'conversation_id')!==conversation || str(a,'source_message_id')!==id(request)) continue
     const name=str(tool,'name'), status=str(a,'status')
-    if (name==='device.request_permission' && status==='permission_required' && latest) {
+    if (name==='device.request_permission' && status==='permission_required' && (latest || !!reply['operation'])) {
       actions.push(a)
       continue
     }
     if (!name.startsWith('device.') || name!==str(a,'action') || !str(a,'action_id')) continue
     if (status==='located' && name==='device.get_location' && a['location'] ||
         status==='opened' && name==='device.open_map' ||
-        latest && status==='pending' && Date.parse(str(a,'expires_at'))>now) actions.push(a)
+        (latest || !!reply['operation']) && status==='pending' && Date.parse(str(a,'expires_at'))>now) actions.push(a)
   }
   return actions.filter(a=>str(a,'status')!=='permission_required' ||
     !actions.some(other=>!!other['action_id'] && str(a,'permission')===str(other,'permission')))
@@ -184,6 +184,9 @@ export function applyMessage(messages: Obj[], event: string, data: Obj): Obj[] {
   } else if (next.length) {
     const msg = next[next.length-1]
     if (str(msg,'role') !== 'assistant' || str(data,'assistant_id',id(msg)) !== id(msg)) return next
+    if (event === 'activity') msg.activity = data
+    if (['delta','image','audio','attachment','operation','done','error'].includes(event)) delete msg.activity
+    if (event === 'operation') msg.operation = obj(data.operation)
     if (event === 'delta') msg.content = str(msg,'content') + str(data,'text')
     if (event === 'audio') { msg.audio = obj(data.audio); msg.content = str(data,'transcript',str(msg,'content')) }
     if (event === 'image' || event === 'attachment') msg[event+'s'] = rows(msg[event+'s']).concat([obj(data[event])])
@@ -191,4 +194,21 @@ export function applyMessage(messages: Obj[], event: string, data: Obj): Obj[] {
     if (event === 'capability_diagnosis') msg.capability_diagnostics = rows(data.reports)
   }
   return next
+}
+
+// Match by assistant ID even when a more recent turn is streaming.
+export function applyReceipts(messages: Obj[], updates: Obj[]): Obj[] {
+  return messages.map(msg=>{
+    if (!msg['operation'] || str(msg,'role')!=='assistant') return msg
+    const update=updates.find(v=>id(v)===id(msg))
+    if (!update) return msg
+    const next: Obj=Object.assign({},msg)
+    if (update['operation']) next['operation']=update['operation']
+    else {
+      delete next['operation']
+      next['content']=str(update,'content')
+      next['status']=str(update,'status','completed')
+    }
+    return next
+  })
 }

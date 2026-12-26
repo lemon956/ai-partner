@@ -122,7 +122,7 @@ fun MainActivity.finishPrivacyGrant() {
     val granted=privacy.systemGranted(id);privacy.set(id,granted)
     call?.refreshContext()
     if(granted){if(id=="calendar")calendar.start();if(foreground)after?.invoke()else pendingPrivacyAction=after}
-    else toast("授权尚未完成，可在隐私设置中重试或打开系统授权管理")
+    else {chatOperations.denied(id);toast("授权尚未完成，可在隐私设置中重试或打开系统授权管理")}
     refreshPrivacyScreen()
 }
 fun MainActivity.refreshPrivacyOnResume(){

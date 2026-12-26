@@ -31,7 +31,8 @@ object Palette {
     val chart get()=tone(0x505966,0xB8C2CE,0x3978B6,0x99CDFB)
     val inset get()=tone(0xF4F6F6,0x282C31,0xE8F1FA,0x243E56)
     val line get()=tone(0xDFE3E4,0x41464E,0xD5E2EE,0x425D74)
-    val sentBubble get()=tone(0xF1F3F4,0x32363C,0x2B6CAF,0x285C91)
+    val sentBubble get()=tone(0xD9E7FC,0x2D486B,0x2B6CAF,0x285C91)
+    val receivedBubble get()=tone(0xF3F4F6,0x282C31,0xFFFFFF,0x1B3148)
     val pinnedSurface get()=tone(0xF4F5F7,0x32363C,0xE8F1E1,0x254137)
     val sentInk get()=if(sky)Color.WHITE else ink
     val highlight get()=if(sky)tone(0x43673C,0xB2DA9C) else if(dark)accent else accentText

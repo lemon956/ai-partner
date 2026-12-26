@@ -3,7 +3,7 @@ import { DraftCache } from '../core/Drafts'
 import { curves } from '@kit.ArkUI'
 import { closeAfterDrag, revealFraction } from './DrawerMotion'
 import { Device, names, clockLabel } from '../core/Device'
-import { Obj, str, id, num, obj, rows, dateText, wav, applyMessage, hasMessageAudio, showMessageText, replyActions, livePermission } from '../core/Wire'
+import { Obj, str, id, num, obj, rows, dateText, wav, applyMessage, applyReceipts, hasMessageAudio, showMessageText, replyActions, livePermission } from '../core/Wire'
 import { message, uuid, b64 } from '../core/Api'
 import { Recorder } from '../core/Audio'
 import { Player, VoiceClips, copy, attachment, fileName, imageURL, pick, save, cache, mediaBytes, share, mimeOf } from '../core/Media'
@@ -58,6 +58,11 @@ export struct Chat {
   @State loading: boolean=false
   @State error: string=''
   @State following: boolean=true
+  @State disconnected: boolean=false
+  @State receiptID: string=''
+  private denied: string[]=[]
+  private frame: number=-1
+  private forceBottom: boolean=false
   @State expanded: string[]=[]
   @State playing: string=''
   @State showSheet: boolean=false
@@ -107,7 +112,7 @@ export struct Chat {
       this.switchTo(initial)
     }
     else this.error='请在管理后台启用机器人'
-    this.videoTimer=setInterval(()=>this.poll(),4000)
+    this.videoTimer=setInterval(()=>this.poll(),2000)
   }
   aboutToDisappear(): void {
     this.persistDraft()
@@ -116,6 +121,7 @@ export struct Chat {
     this.cancelHold()
     this.player.stop()
     clearInterval(this.videoTimer)
+    clearTimeout(this.frame)
   }
   private appState(): void {
     if (!this.active) {
@@ -187,6 +193,9 @@ export struct Chat {
     }
     this.messages=[]
     this.tools=[]
+    this.denied=[]
+    this.receiptID=''
+    this.disconnected=false
     this.expanded=[]
     this.following=true
     this.restore()
@@ -206,18 +215,24 @@ export struct Chat {
       if (rev===this.generation) {
         this.messages=items
         this.tools=tools
-        this.bottom(true)
+        this.bottom(this.following)
       }
     } catch(e) { if (rev===this.generation) this.error=message(e as Error) }
     finally { if (rev===this.generation) this.loading=false }
   }
   private bottom(force: boolean=false): void {
-    if (force || (this.following && this.device.store.enabled('autoScroll'))) {
-      setTimeout(()=>{if(this.alive && this.messages.length) this.scroll.scrollEdge(Edge.Bottom)},35)
-    }
+    if (force) {this.following=true;this.forceBottom=true}
+    if (this.frame!==-1 || !this.following || !this.forceBottom && !this.device.store.enabled('autoScroll')) return
+    this.frame=setTimeout(()=>{
+      this.frame=-1
+      if (this.alive && this.following && this.messages.length) {
+        this.scroll.scrollToIndex(this.messages.length-1+(this.voice['data'] && this.busy?1:0),false,ScrollAlign.END)
+      }
+      this.forceBottom=false
+    },0)
   }
   private async poll(): Promise<void> {
-    if (!this.active || this.busy || this.loading || this.polling || this.layer) return
+    if (!this.alive || !this.active || this.loading || this.polling || this.layer) return
     const rev=this.generation
     const fresh=this.tools.filter(t=>{
       const a=obj(t['result'])
@@ -230,12 +245,36 @@ export struct Chat {
     }
     this.polling=true
     try {
+      const pending=this.messages.filter(m=>!!m['operation'] && str(m,'status')!=='streaming').slice(0,32)
+      if (pending.length) {
+        const denied=this.denied.slice()
+        const answer=await this.device.api.get('/conversations/'+this.conversation+'/operations','POST',
+          {ids:pending.map(m=>id(m)),client_context:this.device.snapshot(),denied:denied})
+        if (rev!==this.generation || !this.alive) return
+        this.denied=this.denied.filter(k=>!denied.includes(k))
+        this.disconnected=false
+        const updates=rows(answer['updates'])
+        for (const update of updates) {
+          if (update['operation']) continue
+          const index=this.messages.findIndex(m=>id(m)===id(update))
+          if (index<0) continue
+          if (index!==this.messages.length-1 || !this.following) this.receiptID=id(update)
+          if (index>0) {
+            const source=id(this.messages[index-1])
+            this.tools=this.tools.filter(t=>str(t,'name')!=='device.request_permission' ||
+              str(obj(t['result']),'source_message_id')!==source)
+          }
+        }
+        this.messages=applyReceipts(this.messages,updates)
+        this.bottom()
+      }
+      if (this.busy) return
       for (const job of jobs) {
         const result=await this.device.api.get('/video-generations/'+job)
         if (rev!==this.generation || this.busy) return
         if (['succeeded','failed','canceled'].includes(str(result,'state'))) {await this.load();break}
       }
-    } catch (_) {} finally {this.polling=false}
+    } catch (_) {if (rev===this.generation) this.disconnected=true} finally {this.polling=false}
   }
   private async refreshBots(): Promise<void> {
     const bots=await this.device.api.list('/companions')
@@ -392,7 +431,7 @@ export struct Chat {
         } else if (type==='error') detail=str(data,'message','回复未完成')
         else this.messages=applyMessage(this.messages,type,data)
         if (type==='done') done=true
-        this.bottom()
+        this.bottom(type==='start')
       })
       if (detail || !done) throw new Error(detail || '回复连接中断，请刷新记录')
     } catch(e) {
@@ -501,9 +540,11 @@ export struct Chat {
       return
     }
     this.promptedSource=source
-    if (await this.device.promptTool(tool,conversation,source) && rev===this.generation && this.alive) {
-      this.clearPermission(a)
-      toast('已允许，可继续刚才的请求')
+    try {
+      if (await this.device.promptTool(tool,conversation,source) && rev===this.generation && this.alive) this.clearPermission(a)
+    } catch(e) {
+      if (rev===this.generation) { this.denied.push(id(tool));this.clearPermission(a) }
+      throw e as Error
     }
   }
   private currentLocation(a: Obj,rev: number): boolean {
@@ -527,10 +568,14 @@ export struct Chat {
         return
       }
       if (str(a,'status')==='permission_required') {
-        if (!cancel) await this.device.grant(permission)
-        this.clearPermission(a)
-        if (cancel) return
-        toast('已允许，请继续对话')
+        const tool=this.tools.find(t=>str(t,'name')==='device.request_permission' &&
+          str(obj(t['result']),'source_message_id')===str(a,'source_message_id'))
+        try {
+          if (!cancel) await this.device.grant(permission)
+        } finally {
+          if (tool && (cancel || !this.device.allowed(permission))) this.denied.push(id(tool))
+          this.clearPermission(a)
+        }
         return
       }
       const rev=this.generation
@@ -545,8 +590,8 @@ export struct Chat {
       if (result['fallback']) toast('该分类无法直达，已打开系统设置')
       if (['located','opened'].includes(str(result,'status')) && ['location','maps'].includes(permission) &&
         str(a,'conversation_id')===this.conversation) this.bottom()
-      if (str(result,'permission')==='clock' && ['scheduled','opened'].includes(str(result,'status'))) toast('系统已接收定时任务，可在应用设置中取消')
-    } finally {this.acting=false}
+      if (str(result,'permission')==='clock' && str(result,'status')==='scheduled') toast('系统已接收定时任务，可在应用设置中取消')
+    } finally {this.acting=false;this.poll()}
   }
   private async contactChoice(name: string,number: string): Promise<void> {
     const index=await choose(name+' '+number,['打开拨号器','添加到草稿'])
@@ -827,6 +872,32 @@ export struct Chat {
     return '打开'
   }
   @Builder
+  activityChip(op: Obj) {
+    Row({space:10}) {
+      if (this.device.store.enabled('motion') && str(op,'phase')!=='approval') {
+        LoadingProgress().width(18).height(18).color(colorsFor(this.skyTheme).accent)
+      } else {
+        SymbolGlyph($r('sys.symbol.clock')).fontSize(18).fontColor([colorsFor(this.skyTheme).accent])
+      }
+      Column({space:2}) {
+        Text(str(op,'title')).fontSize(15).fontWeight(FontWeight.Medium).fontColor(colorsFor(this.skyTheme).ink)
+        Text(this.disconnected?'重新连接中':str(op,'phase')==='approval'?'等待确认':str(op,'phase')==='running'?'处理中':'正在跟踪')
+          .fontSize(12).fontColor(colorsFor(this.skyTheme).accent)
+      }.alignItems(HorizontalAlign.Start).flexShrink(1)
+    }.accessibilityGroup(true)
+  }
+  private operationIndex(): number {
+    return this.messages.findIndex((m,i)=>id(m)===this.receiptID ||
+      (!this.receiptID && !!m['operation'] && (!this.following || i<this.messages.length-1)))
+  }
+  private jumpToOperation(): void {
+    const i=this.operationIndex()
+    if (i<0) return
+    this.following=i===this.messages.length-1
+    this.scroll.scrollToIndex(i,false,ScrollAlign.CENTER)
+    this.receiptID=''
+  }
+  @Builder
   bubble(msg: Obj, mine: boolean,index: number) {
     Column({space:6}) {
       Column({space:8}) {
@@ -835,7 +906,11 @@ export struct Chat {
             duration:num(obj(msg['audio']),'duration_ms'),playing:this.playing===id(msg),
             play:()=>this.play(msg).catch(failure),menu:()=>this.menu(msg).catch(failure)})
         }
-        if (showMessageText(msg, this.expanded.includes(id(msg)))) {
+        if (msg['operation']) {
+          this.activityChip(obj(msg['operation']))
+         } else if (msg['activity']) {
+          this.activityChip(obj(msg['activity']))
+        } else if (showMessageText(msg, this.expanded.includes(id(msg)))) {
           Text(str(msg,'content')).fontSize(this.font).fontColor(mine?colorsFor(this.skyTheme).sentInk:colorsFor(this.skyTheme).ink).lineHeight(this.font*1.58)
             .enableDataDetector(!mine).dataDetectorConfig({types:[TextDataDetectorType.URL]})
             .gesture(LongPressGesture().onAction(()=>this.menu(msg).catch(failure)))
@@ -848,14 +923,18 @@ export struct Chat {
         })
         ForEach(rows(msg['attachments']),(file:Obj)=>{
           Row({space:10}) {
+            if (str(file,'kind')==='video_job') {
+              this.activityChip({title:'生成视频',phase:'listening'})
+            } else {
             SymbolGlyph(str(file,'kind')==='audio'?$r('sys.symbol.waveform'):str(file,'kind').startsWith('video')?$r('sys.symbol.video'):$r('sys.symbol.folder')).fontSize(21).fontColor([mine?colorsFor(this.skyTheme).sentIcon:colorsFor(this.skyTheme).accent])
-            Text(str(file,'kind')==='video_job'?'视频任务 · 查看进度':str(file,'name','文件')).fontColor(mine?colorsFor(this.skyTheme).sentInk:colorsFor(this.skyTheme).ink).fontSize(15).maxLines(3)
+            Text(str(file,'name','文件')).fontColor(mine?colorsFor(this.skyTheme).sentInk:colorsFor(this.skyTheme).ink).fontSize(15).maxLines(3)
+            }
           }.constraintSize({minHeight:48,maxWidth:'100%'}).onClick(()=>{
             if (str(file,'kind')==='video_job') this.fileMenu(file).catch(failure)
             else this.showPreview(file)
           }).gesture(LongPressGesture().onAction(()=>this.fileMenu(file).catch(failure)))
         })
-        if (!str(msg,'content') && !msg['audio'] && !rows(msg['images']).length && !rows(msg['attachments']).length) {
+        if (!msg['activity'] && !msg['operation'] && !str(msg,'content') && !msg['audio'] && !rows(msg['images']).length && !rows(msg['attachments']).length) {
           Text(str(msg,'status')==='streaming'?'···':'回复未完成').fontColor(mine?colorsFor(this.skyTheme).sentInk:colorsFor(this.skyTheme).muted)
         }
         ForEach(rows(msg['capability_diagnostics']),(r:Obj)=>{
@@ -863,7 +942,7 @@ export struct Chat {
         })
       }.constraintSize({maxWidth:mine?'84%':'90%'}).alignItems(mine?HorizontalAlign.End:HorizontalAlign.Start)
       .padding({left:14,right:14,top:msg['audio']?0:10,bottom:msg['audio'] && !this.expanded.includes(id(msg))?0:10})
-      .backgroundColor(mine?colorsFor(this.skyTheme).sentBubble:(hasMessageAudio(msg)?colorsFor(this.skyTheme).controlSurface:colorsFor(this.skyTheme).paper))
+      .backgroundColor(mine?colorsFor(this.skyTheme).sentBubble:(colorsFor(this.skyTheme).controlSurface))
       .borderRadius({topLeft:mine?18:6,topRight:mine?6:18,bottomLeft:18,bottomRight:18})
       if (!mine) {
         ForEach(this.actions(index),(a:Obj,i:number)=>{this.actionChip(a,'map-'+id(msg)+'-'+str(a,'action_id',String(i)))})
@@ -1009,7 +1088,8 @@ export struct Chat {
         if (!this.messages.length && !this.loading) { ListItem() {this.startChat()} }
         ForEach(this.messages,(msg:Obj,index:number)=>{
           ListItem() { this.bubble(msg,str(msg,'role')==='user',index) }
-        },(msg:Obj)=>id(msg)+'-'+str(msg,'content').length+'-'+str(msg,'status')+'-'+rows(msg['images']).length+'-'+rows(msg['attachments']).length+'-'+!!msg['audio'])
+            .onAreaChange((old,area)=>{if(index===this.messages.length-1 && old.height!==area.height)this.bottom()})
+        },(msg:Obj)=>id(msg)+'-'+str(msg,'content').length+'-'+str(msg,'status')+'-'+rows(msg['images']).length+'-'+rows(msg['attachments']).length+'-'+!!msg['audio']+'-'+str(obj(msg['operation']),'phase')+'-'+str(obj(msg['operation']),'title')+'-'+str(obj(msg['activity']),'title'))
         if (this.voice['data'] && this.busy) {
           ListItem() {
             Row() {
@@ -1024,7 +1104,23 @@ export struct Chat {
           }
         }
       }.width('100%').layoutWeight(1).padding({left:gutter-12,right:gutter-12}).scrollBar(BarState.Off)
-      .onDidScroll((offset:number)=>{if(offset<0)this.following=false}).onReachEnd(()=>this.following=true)
+      .onAreaChange((old,area)=>{if(old.height!==area.height)this.bottom()})
+      .onDidScroll((offset:number,state:ScrollState)=>{
+        if(offset<0 && state===ScrollState.Scroll){this.following=false;this.forceBottom=false}
+      }).onReachEnd(()=>this.following=true)
+      if (!this.following || this.operationIndex()>=0) {
+        Row({space:8}) {
+          if (this.operationIndex()>=0) {
+            Button(this.receiptID?'查看操作结果':'查看进行中的操作').height(48).fontSize(14)
+              .backgroundColor(colorsFor(this.skyTheme).tint).fontColor(colorsFor(this.skyTheme).ink)
+              .onClick(()=>this.jumpToOperation())
+          }
+          if (!this.following) {
+            Button('回到最新').height(48).fontSize(14).backgroundColor(colorsFor(this.skyTheme).controlSurface)
+              .fontColor(colorsFor(this.skyTheme).accent).onClick(()=>this.bottom(true))
+          }
+        }
+      }
       if (this.inbox && !this.layer) {Action({title:'继续分享',press:()=>this.layer='share'})}
       if (this.error) {
         Row() {

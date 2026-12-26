@@ -36,20 +36,15 @@ func toolCompletionReceipt(runs []ToolRun) string {
 			if json.Unmarshal(run.Result, &event) != nil || event.ID == "" {
 				continue
 			}
-			action := "日程已提交：" + event.Title + "；等待目标日历确认写入。"
 			if event.SyncState == "synced" {
-				action = "目标日历已确认写入：" + event.Title
+				lines = append(lines, "系统日历已"+calendarActions[run.Name]+"「"+event.Title+"」。")
 			}
-			if event.Status == "cancelled" {
-				action = "日程取消已提交；等待目标日历确认删除。"
-				if event.SyncState == "synced" {
-					action = "目标日历已确认删除日程。"
-				}
-			}
-			lines = append(lines, action)
 		default:
-			if strings.HasPrefix(run.Name, "mcp.") || run.Name == "subscription.create" || run.Name == "life_event.update" {
-				lines = append(lines, "工具操作已完成："+run.Name+"，请查看执行卡片。")
+			if run.Name == "life_event.update" {
+				lines = append(lines, "已更新事件跟进状态。")
+			}
+			if strings.HasPrefix(run.Name, "mcp.") && mcpOutcome(run.Result) == "completed" {
+				lines = append(lines, "外部服务已确认操作完成。")
 			}
 		}
 	}

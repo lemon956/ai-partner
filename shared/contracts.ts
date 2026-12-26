@@ -29,7 +29,10 @@ export type ProtocolCompatibility={task?:TaskCompatibility;id:string;name:string
 export type ProtocolDefinition={task?:TaskCompatibility;native_tools?:boolean;driver?:string;defaults?:Record<string,unknown>;wire?:WireCompatibility;id:string;name:string;version:number;capabilities:Capability[];invocations:InvocationMode[];capability_invocations?:Partial<Record<Capability,InvocationMode[]>>;transport:string;framing:string;paths:Record<string,string>;model_field:string;input_sources?:string[];description:string;fields?:ProtocolField[]};
 export type MessageAudio = {kind?:'sound';id:string;name:string;content_type:string;duration_ms:number;client_id:string;transcript_only?:boolean};
 export type MessageAttachment={id:string;name:string;kind:string;content_type:string;size:number;text?:string;state?:string};
+export type OperationStatus = { title:string; phase:'approval'|'listening'|'running'; kind:string };
 export type Message = {
+ operation?:OperationStatus;
+ activity?:OperationStatus;
  attachments?:MessageAttachment[];
  audio?:MessageAudio;
  images?: ImageInput[];
@@ -147,6 +150,8 @@ export type AdminConfig = {
 
 
 export type StreamEvent =
+  | {event:'activity'; data:OperationStatus}
+  | {event:'operation';data:{assistant_id:string;operation:OperationStatus}}
   | {event:'avatar.actions'; data:{assistant_id:string;actions:unknown}}
  | {event:'attachment';data:{attachment:MessageAttachment;assistant_id:string}}
   | {event:'image';data:{image:ImageInput;assistant_id:string}}

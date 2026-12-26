@@ -727,6 +727,11 @@ func (s *Server) runAgentTools(ctx context.Context, settings Settings, profile P
 				continue
 			}
 			seen[fingerprint] = true
+			if media != nil {
+				if err := emit("activity", OperationStatus{Title: operationTitle(call.Name), Phase: "running", Kind: "tool"}); err != nil {
+					return runs, "客户端已断开，剩余工具没有执行。"
+				}
+			}
 			var executor *agentMediaTurn
 			callContext := work
 			if generationRole(call.Name) != "" {
@@ -735,7 +740,14 @@ func (s *Server) runAgentTools(ctx context.Context, settings Settings, profile P
 			} else if err := emit("tool", map[string]any{"name": call.Name, "state": "running"}); err != nil {
 				return runs, "客户端已断开，剩余工具没有执行。"
 			}
-			run, err := s.executeTool(callContext, call.Name, call.Arguments, fmt.Sprintf("message:%s:%d", user.ID, len(runs)), conversation, user.ID, settings.Tools, executor)
+			key := fmt.Sprintf("message:%s:%d", user.ID, len(runs))
+			var run ToolRun
+			var err error
+			if media != nil && definition.Write && strings.HasPrefix(call.Name, "mcp.") {
+				run, err = s.chatExternalTool(callContext, call, key, conversation, user.ID, settings.Tools)
+			} else {
+				run, err = s.executeTool(callContext, call.Name, call.Arguments, key, conversation, user.ID, settings.Tools, executor)
+			}
 			if err != nil {
 				if executor != nil {
 					executor.err = ProviderError("媒体工具记录保存失败，请检查已有结果")

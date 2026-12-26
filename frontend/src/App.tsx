@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BookOpen, Check, ChevronDown, CircleHelp, Download, Feather, Heart, Menu,
   MessageCircle, Moon, Plus, Search, Settings2, ShieldCheck, SlidersHorizontal,
   Sparkles, Square, Trash2, X, Pencil, Plug, LoaderCircle, LogOut, Phone, CalendarDays, Image, Pin } from 'lucide-react';
@@ -226,6 +226,8 @@ export default function App() {
   const [memoryJobs, setMemoryJobs] = useState<Record<string, MemoryJobStatus>>({});
   const [shortMemory, setShortMemory] = useState<{ summary: string; working_state: { topic: string; goal: string; open_questions?: string[] } } | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const follow = useRef(true), revealSend = useRef(false), lastScroll = useRef(0);
+  const [receiptOffline,setReceiptOffline] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const abort = useRef<AbortController | null>(null);
   const loadVersion = useRef(0);
@@ -294,7 +296,40 @@ export default function App() {
     const read = () => { void api<NonNullable<typeof shortMemory>>(`/conversations/${selected}/memory-state`).then(value => { if (active) setShortMemory(value); }).catch(() => {}); };
     read(); const timer = setInterval(read, 5000); return () => { active = false; clearInterval(timer); };
   }, [connected, selected]);
-  useEffect(() => { if(preferences.value.autoScroll)bottom.current?.scrollIntoView({ behavior: 'auto', block: 'end' }); }, [messages, sending, view]);
+  const watched=messages.filter(m=>m.operation && m.status!=='streaming').slice(0,32).map(m=>m.id).join('|');
+  useEffect(()=>{
+    setReceiptOffline(false);
+    if (!connected || !selected || view!=='chat' || !watched) return;
+    const controller=new AbortController();
+    let timer:ReturnType<typeof setTimeout>;
+    async function poll(){
+      let delay=1800;
+      try {
+        const {updates}=await api<{updates:Pick<Message,'id'|'content'|'status'|'operation'>[]}>(
+          `/conversations/${selected}/operations`,'POST',{ids:watched.split('|')},controller.signal);
+        if(controller.signal.aborted)return;
+        setReceiptOffline(false);
+        setMessages(items=>items.map(m=>{
+          const update=m.operation && updates.find(v=>v.id===m.id);
+          if(!update)return m;
+          return {...m,operation:update.operation,status:update.status,content:update.content};
+        }));
+      }catch{
+        if(controller.signal.aborted)return;
+        setReceiptOffline(true);delay=5000;
+      }
+      timer=setTimeout(poll,delay);
+    }
+    void poll();
+    return ()=>{clearTimeout(timer);controller.abort()};
+  },[connected,selected,view,watched]);
+  useLayoutEffect(()=>{
+    const node=bottom.current?.parentElement;
+    if(!node || !(revealSend.current || follow.current && preferences.value.autoScroll))return;
+    node.scrollTop=node.scrollHeight;
+    lastScroll.current=node.scrollTop;
+    revealSend.current=false;
+  },[messages,sending,view,preferences.value.autoScroll]);
   useEffect(() => {
     if (textarea.current) { textarea.current.style.height = 'auto'; textarea.current.style.height = `${Math.min(textarea.current.scrollHeight, 160)}px`; }
   }, [draft]);
@@ -314,7 +349,7 @@ export default function App() {
   const openConversation = async (id: string,preserveDraft=false) => {
     if (sending) return;
     const version = ++loadVersion.current;
-    changeView('chat');if(!preserveDraft)setImages([]); setSelected(id); setMessages([]); setToolRuns([]); setLoading(true);
+    follow.current=true;changeView('chat');if(!preserveDraft)setImages([]); setSelected(id); setMessages([]); setToolRuns([]); setLoading(true);
     try { const [items,runs,conversation] = await Promise.all([api<Message[]>(`/conversations/${id}/messages`),api<{id?:string;name:string;state:string;result?:unknown;error?:string}[]>(`/conversations/${id}/tool-runs`),api<Conversation>(`/conversations/${id}`)]); if (version === loadVersion.current) {setSelected(conversation.id);setMessages(items);setToolRuns(runs);setCompanionID(conversation.companion_id||'default');setConversations(current=>current.some(v=>v.id===conversation.id)?current: [conversation,...current]);} }
     catch (error) { setNotice((error as Error).message); }
     finally { if (version === loadVersion.current) setLoading(false); }
@@ -351,16 +386,21 @@ export default function App() {
       await chatStream(conversationId, content, abort.current.signal, event => {
         if (event.event === 'start') {
           started = true; assistantId = event.data.assistant.id;
+          follow.current=true;revealSend.current=true;
           setMessages(previous => [...previous, ...(event.data.user?[event.data.user]:[]), event.data.assistant]);
+        } else if(event.event==='activity') {
+          setMessages(items=>items.map(m=>m.id===assistantId?{...m,activity:event.data}:m));
+        } else if(event.event==='operation') {
+          setMessages(items=>items.map(m=>m.id===assistantId?{...m,activity:undefined,operation:event.data.operation}:m));
         } else if (event.event === 'delta') {
-          setMessages(previous => previous.map(m => m.id === assistantId ? { ...m, content: m.content + event.data.text } : m));
+          setMessages(previous => previous.map(m => m.id === assistantId ? { ...m, activity:undefined, content: m.content + event.data.text } : m));
         } else if(event.event==='audio'){setMessages(previous=>previous.map(m=>m.id===event.data.assistant_id?{...m,audio:event.data.audio,...(event.data.transcript?{content:event.data.transcript}:{})}:m));
         } else if(event.event==='attachment'){setMessages(previous=>previous.map(m=>m.id===event.data.assistant_id?{...m,attachments:[...(m.attachments||[]),event.data.attachment]}:m));
         } else if(event.event==='image'){setMessages(previous=>previous.map(m=>m.id===event.data.assistant_id?{...m,images:[...(m.images||[]),event.data.image]}:m));
         } else if (event.event === 'tool') {setToolRuns(previous=>[event.data,...previous.filter(v=>event.data.id?v.id!==event.data.id&&(v.id||v.name!==event.data.name):true)].slice(0,10));
         } else if (event.event === 'error') setNotice(event.data.message);
         else if (event.event === 'done') {
-          setMessages(previous => previous.map(m => m.id === assistantId ? { ...m, status: event.data.status } : m));
+          setMessages(previous => previous.map(m => m.id === assistantId ? { ...m, activity:undefined, status: event.data.status } : m));
         }
       }, sentImages, imageMode?'image':'chat');
     } catch (error) {
@@ -511,7 +551,11 @@ export default function App() {
       {notice && <div className="notice" role={connected ? "status" : "alert"}><CircleHelp size={17} /><span>{notice}</span><button className="icon-button" onClick={() => setNotice('')} aria-label="关闭提示"><X size={16} /></button></div>}
 
       {view === 'chat' && connected && <div className="chat-layout"><section className="chat-panel" aria-label="聊天">
-        <div className="message-scroll">
+        <div className="message-scroll" onScroll={({currentTarget:n})=>{
+          if(n.scrollHeight-n.scrollTop-n.clientHeight<24)follow.current=true;
+          else if(n.scrollTop<lastScroll.current)follow.current=false;
+          lastScroll.current=n.scrollTop;
+        }}>
           {messages.length === 0 ? <div className="welcome"><span className="welcome-mark"><Moon size={32} strokeWidth={1.4} /><span /></span>
             <p className="eyebrow">一个属于你的安静角落</p><h1>{settings?.user_name ? `${settings.user_name}，` : ''}这一刻，想聊些什么？</h1>
             <p className="welcome-description">一点小事，一些心情，或者还没整理好的想法。<br />都可以慢慢说。</p>
@@ -522,7 +566,12 @@ export default function App() {
               <div className="message-avatar">{message.role === 'assistant' ? <Moon size={18} /> : (settings?.user_name?.slice(0, 1) || '你')}</div>
               <div className="message-body"><div className="message-author">{message.role === 'assistant' ? companionName : settings?.user_name || '你'}</div>
                 {message.audio&&<MessageAudio message={message}/>}
-                <div className="message-content">{(!message.audio?.transcript_only&&message.content) || (message.images?.length||message.audio||message.attachments?.length ? '' : (message.status === 'streaming' ? <span className="thinking"><span /><span /><span /></span> : '这次回复没有生成完整内容。'))}</div>
+                {message.operation || message.activity && message.status==='streaming' && !message.audio && !message.attachments?.length && !message.images?.length ?
+                  <div className="operation-chip" role="status">
+                    {message.operation?.phase==='approval'?<ShieldCheck size={20}/>:<LoaderCircle className="spin" size={20}/>}
+                    <div><strong>{(message.operation||message.activity)?.title}</strong><small>{message.operation ? receiptOffline?'重新连接中':message.operation.phase==='approval'?'等待确认':'正在跟踪':'处理中'}</small></div>
+                  </div> :
+                <div className="message-content">{(!message.audio?.transcript_only&&message.content) || (message.images?.length||message.audio||message.attachments?.length ? '' : (message.status === 'streaming' ? <span className="thinking"><span /><span /><span /></span> : '这次回复没有生成完整内容。'))}</div>}
                 {!!message.images?.length && <ImagePreviews images={message.images} />}
                 {!!message.attachments?.length&&<MessageAttachments message={message} updated={fresh=>setMessages(items=>items.map(m=>m.id===fresh.id?m.status==='streaming'?{...fresh,content:m.content,status:m.status}:fresh:m))}/>}
                 {message.role === 'user' && message.memory_job_id && <MemoryJobBadge job={memoryJobs[message.memory_job_id]} />}

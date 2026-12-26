@@ -180,6 +180,9 @@ var personalAvatarSchema string
 //go:embed migrations/033_pricing.sql
 var pricingSchema string
 
+//go:embed migrations/034_chat_operations.sql
+var operationSchema string
+
 func (s *Store) migrate(ctx context.Context) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(73916021)"); err != nil {
@@ -193,7 +196,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_migrations").Scan(&version); err != nil {
 			return err
 		}
-		if version > 33 {
+		if version > 34 {
 			return errors.New("数据库版本高于当前应用，请升级应用")
 		}
 		if version == 0 {
@@ -468,6 +471,14 @@ func (s *Store) migrate(ctx context.Context) error {
 				return err
 			}
 		}
+		if version < 34 {
+			if _, err := tx.ExecContext(ctx, operationSchema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(34)"); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, adminAccountSchema); err != nil {
 			return err
 		}
@@ -632,8 +643,11 @@ func (s *Store) DeleteConversation(ctx context.Context, id string) error {
 func scanMessage(row scanner) (Message, error) {
 	var value Message
 	var created time.Time
-	var images, audio, attachments []byte
-	err := row.Scan(&value.ID, &value.ConversationID, &value.Role, &value.Content, &value.Status, &value.MemoryAllowed, &created, &images, &value.Sequence, &audio, &attachments)
+	var images, audio, attachments, operation []byte
+	err := row.Scan(&value.ID, &value.ConversationID, &value.Role, &value.Content, &value.Status, &value.MemoryAllowed, &created, &images, &value.Sequence, &audio, &attachments, &operation)
+	if err == nil && len(operation) > 0 {
+		err = json.Unmarshal(operation, &value.Operation)
+	}
 	if err == nil {
 		err = json.Unmarshal(images, &value.Images)
 	}
@@ -651,7 +665,7 @@ func scanMessage(row scanner) (Message, error) {
 const chatScope = "conversation_id IN (SELECT id FROM conversations WHERE id=$1 OR chat_root=$1)"
 
 func (s *Store) Messages(ctx context.Context, id string) ([]Message, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,conversation_id,role,content,status,memory_allowed,created_at,images,sequence,audio,attachments
+	rows, err := s.db.QueryContext(ctx, `SELECT id,conversation_id,role,content,status,memory_allowed,created_at,images,sequence,audio,attachments,operation
 		FROM messages WHERE `+chatScope+` ORDER BY sequence`, id)
 	if err != nil {
 		return nil, err
@@ -690,8 +704,8 @@ func (s *Store) Messages(ctx context.Context, id string) ([]Message, error) {
 
 // Context reads are bounded before decoding image payloads, independent of full history display.
 func (s *Store) ContextMessages(ctx context.Context, id string, limit int) ([]Message, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,conversation_id,role,content,status,memory_allowed,created_at,images,sequence,audio,attachments
- FROM messages WHERE `+chatScope+` AND NOT memory_hidden AND status IN ('completed','interrupted')
+	rows, err := s.db.QueryContext(ctx, `SELECT id,conversation_id,role,content,status,memory_allowed,created_at,images,sequence,audio,attachments,operation
+ FROM messages WHERE `+chatScope+` AND NOT memory_hidden AND operation IS NULL AND status IN ('completed','interrupted')
  AND (content<>'' OR jsonb_array_length(images)>0 OR jsonb_array_length(attachments)>0) ORDER BY sequence DESC LIMIT $2`, id, limit)
 	if err != nil {
 		return nil, err
@@ -1168,7 +1182,7 @@ func (s *Store) Export(ctx context.Context) (map[string]any, error) {
 			}
 			item := make(map[string]any)
 			for i, column := range columns {
-				if column == "search_document" || column == "search_tokens" {
+				if column == "search_document" || column == "search_tokens" || table == "messages" && column == "operation" {
 					continue
 				}
 				if data, ok := values[i].([]byte); ok {

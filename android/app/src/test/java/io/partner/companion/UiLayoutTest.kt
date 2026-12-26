@@ -58,6 +58,50 @@ class UiLayoutTest {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup();val activity=controller.get()
         try { shadowOf(Looper.getMainLooper()).idle();block(activity) } finally { controller.pause().stop().destroy() }
     }
+    @Test fun newTurnAndReceiptFollowMeasuredHeightButRespectReadingHistory()=activity { host ->
+        fun frame(height:Int) {
+            host.root.measure(View.MeasureSpec.makeMeasureSpec(390,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY))
+            host.root.layout(0,0,390,height)
+            host.root.viewTreeObserver.dispatchOnPreDraw()
+        }
+        assertNotEquals(Palette.sentBubble,Palette.receivedBubble)
+        host.activeCompanionName="林栖"
+        repeat(8) { i ->
+            host.messages.add(obj("role" to "user","id" to "u$i","content" to when(i){ 7->"家附近新开了一个公园。";6->"我想换个节奏。";else->"最近总是睡到很晚。" }))
+            host.messages.add(obj("role" to "assistant","id" to "a$i","content" to when(i){7->"想去走走吗？清晨应该很安静。";6->"有没有什么一直想做的小事？";else->"早上醒来还是会累吗？"},"status" to "completed"))
+        }
+        host.showChatWithoutReload()
+        frame(844)
+        host.followChat=false
+        host.scroll.scrollTo(0,0)
+        host.acceptChatEvent("start",obj("user" to obj("id" to "u","role" to "user","content" to "明天早上八点提醒我去散步。"),
+            "assistant" to obj("id" to "a","role" to "assistant","status" to "streaming")))
+        frame(844)
+        assertTrue(host.scroll.scrollY > 0)
+        assertEquals(host.body.height-host.scroll.height,host.scroll.scrollY)
+        host.acceptChatEvent("activity",obj("title" to "添加日程","phase" to "running"))
+        assertTrue(host.messages.last().has("activity"))
+        host.acceptChatEvent("operation",obj("assistant_id" to "a","operation" to obj("kind" to "calendar","title" to "添加日程「晨间散步」","phase" to "listening")))
+        host.acceptChatEvent("done",obj("status" to "completed"))
+        frame(545)
+        assertEquals(host.body.height-host.scroll.height,host.scroll.scrollY)
+        frame(844)
+        capture(host.root,"chat-operation")
+        assertTrue(views(host.root).any {it.contentDescription=="添加日程「晨间散步」，正在跟踪"})
+        host.composer!!.setText("保留这份草稿")
+        host.followChat=false
+        host.scroll.scrollTo(0,10)
+        host.chatOperations.apply(listOf(obj("id" to "a","status" to "completed","content" to "系统日历已添加日程「晨间散步」。")))
+        frame(844)
+        assertEquals(10,host.scroll.scrollY)
+        assertEquals("保留这份草稿",host.composer!!.text.toString())
+        assertFalse(host.messages.last().has("operation"))
+        assertEquals(18,host.messages.size)
+        assertTrue(views(host.root).any {it.tag=="operation-jump"})
+        views(host.root).first {it.tag=="operation-jump"}.performClick()
+        frame(844)
+        capture(host.root,"chat-operation-result")
+    }
     @Test fun launchShowsConversationAndKeepsComposerOutsideTheMessageScroller()=activity { activity ->
         assertEquals("chat",activity.page)
         assertSame(activity.root,activity.composerDock.parent)

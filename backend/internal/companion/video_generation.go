@@ -303,6 +303,7 @@ func (p *CompatibleProvider) finalizeVideoGeneration(ctx context.Context, id str
 		status := "completed"
 		metadata := []MessageAttachment{}
 		if state == "succeeded" {
+			content = "视频已生成。"
 			if e := saveVideoMeasurements(ctx, tx, id, data); e != nil {
 				return e
 			}
@@ -315,7 +316,7 @@ func (p *CompatibleProvider) finalizeVideoGeneration(ctx context.Context, id str
 			content = "视频生成未完成：" + detail
 			status = "failed"
 		}
-		if _, e := tx.ExecContext(ctx, "UPDATE messages SET content=CASE WHEN $2='' THEN content ELSE content||E'\n'||$2 END,status=$3,"+
+		if _, e := tx.ExecContext(ctx, "UPDATE messages SET content=CASE WHEN $2='' THEN content ELSE concat_ws(E'\n',NULLIF(content,''),$2::text) END,status=$3,"+
 			`attachments=COALESCE((SELECT jsonb_agg(item) FROM jsonb_array_elements(attachments) item WHERE item->>'id' IS DISTINCT FROM $5::text), '[]'::jsonb) || $4::jsonb
 			WHERE id=$1`, assistant, content, status, string(mustJSON(metadata)), id); e != nil {
 			return e

@@ -53,6 +53,9 @@ func (w *ToolWorker) Run(ctx context.Context) {
 	}
 }
 func (w *ToolWorker) RunOnce(ctx context.Context, at time.Time) error {
+	if err := w.Store.settleOperations(ctx); err != nil && ctx.Err() == nil {
+		slog.Warn("operation receipt check deferred")
+	}
 	settings, err := w.Store.EffectiveSettings(ctx, w.Manager)
 	if err != nil {
 		return err

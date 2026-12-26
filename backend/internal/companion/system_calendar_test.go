@@ -139,7 +139,7 @@ func TestSystemCalendarWorkflowContinuesReadAndPreservesPendingState(t *testing.
 	if e.SyncState != "pending" {
 		t.Fatal(e)
 	}
-	if !strings.Contains(toolCompletionReceipt(runs), "等待目标日历") {
+	if toolCompletionReceipt(runs) != "" {
 		t.Fatal(toolCompletionReceipt(runs))
 	}
 }

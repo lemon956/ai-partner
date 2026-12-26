@@ -87,8 +87,10 @@ class NativeDeviceActions(private val host:MainActivity,private val launcher:(In
     internal fun renderTurn(parent:LinearLayout,source:String,actions:List<JSONObject>,current:Boolean){
         if(source.isBlank())return
         actions.forEach {a->
+            val status=a.optString("status")
             val isMap=a.optString("permission") in mapPermissions
-            if(!isMap || current || a.optString("status") in listOf("located","opened"))renderAction(parent,a)
+            if (isMap && status in listOf("located","opened") ||
+                status in listOf("pending","claimed") && (!isMap || current)) renderAction(parent,a)
         }
         if(current)host.renderMapPermissions(parent,source,actions.map {it.optString("permission")})
     }
@@ -126,7 +128,7 @@ class NativeDeviceActions(private val host:MainActivity,private val launcher:(In
         val expired=runCatching {Instant.parse(action.getString("expires_at")).isBefore(Instant.now())}.getOrDefault(true)
         val group=host.column().apply {background=host.rounded(Palette.inset,20);setPadding(host.dp(16),host.dp(12),host.dp(16),host.dp(12));contentDescription="手机操作：${action.optString("title")}"}
         group.addView(host.label(action.optString("title"),17,true));group.addView(host.label(NativeActionIntents.summary(action),15))
-        val description=when {status=="pending"&&expired->"这项操作已过期，请重新提出请求";status=="pending"->if(scene==null)"查看后打开系统应用，具体操作在系统中确认。"else "打开系统应用会结束当前通话。";status=="opened"&&action.optBoolean("fallback")->"本机无法直达该分类，已打开系统设置首页。";else->action.optString("detail")}
+        val description=when {status=="pending"&&expired->"这项操作已过期，请重新提出请求";status=="pending"->if(scene==null)"确认后将打开系统应用。"else "打开系统应用会结束当前通话。";status=="opened"&&action.optBoolean("fallback")->"本机无法直达该分类，已打开系统设置首页。";else->action.optString("detail")}
         group.addView(host.caption(description))
         if(status=="pending"&&!expired){val lane=host.row();val allowed=runCatching {host.privacy.allowed(permission)}.getOrDefault(false)
             val launchTitle=when(action.optString("action")){"device.create_alarm","device.start_timer"->"打开系统时钟";"device.pick_contact"->"选择联系人";"device.open_dialer"->"打开拨号器";else->"打开系统设置"}
