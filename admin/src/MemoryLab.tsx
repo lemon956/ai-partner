@@ -21,6 +21,7 @@ const fields=[
 const initialUser={user:'小禾',persona:'爱喝茶，也喜欢参加读书会。'};
 const localKey='partner-memory-lab-v1';
 type Library={users:LabUser[];scenarios:Scenario[]};
+// 从本机恢复用户自己维护的场景，浏览器存储不可用时仍可使用内置样例。
 function loadLibrary():Library{
   try{
     const v=JSON.parse(localStorage.getItem(localKey)||'null');
@@ -30,6 +31,7 @@ function loadLibrary():Library{
   return {users:[],scenarios:[]};
 }
 
+// 场景由按顺序执行的步骤组成，既能推进模拟时间，也能指定期望行为供回归检查。
 function StepEditor({item,index,mock,update,remove}:{item:Step;index:number;mock:boolean;update:(patch:Partial<Step>)=>void;remove?:()=>void}){
   const [editing,setEditing]=useState(false);
   const save=['remember','periodic','update'].includes(item.action);
@@ -62,6 +64,7 @@ function StepEditor({item,index,mock,update,remove}:{item:Step;index:number;mock
   </div>;
 }
 
+// 统一协调场景编辑、题库评测和结果展示，各种运行模式所需的模型与成本不同。
 export default function MemoryLab({active,saved}:{active:boolean;saved:Policy}){
   const [standard,setStandard]=useState(true),[advanced,setAdvanced]=useState(false);
   const [mode,setMode]=useState<Mode>('mock');
@@ -92,6 +95,7 @@ export default function MemoryLab({active,saved}:{active:boolean;saved:Policy}){
     try{localStorage.setItem(localKey,JSON.stringify(data));setLibrary(data);setNotice('本机实验资料已更新');setError('');}
     catch{setError('浏览器存储不可用，仍可运行本次实验。');}
   }
+  // 自定义场景保存在当前浏览器，覆盖同名内容前需要确认，不能替换内置用例。
   function saveScenario(){
     const name=window.prompt('场景名称，保存在当前浏览器',presets.some(s=>s.name===scenario.name)?scenario.name+' · 副本':scenario.name)?.trim();
     if(!name)return;

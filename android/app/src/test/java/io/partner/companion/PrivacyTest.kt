@@ -15,6 +15,7 @@ import org.json.JSONObject
 @Config(sdk=[34])
 class PrivacyTest {
     private fun activity(test:(MainActivity)->Unit){val controller=Robolectric.buildActivity(MainActivity::class.java).setup();try{test(controller.get())}finally{controller.pause().stop().destroy()}}
+    // 通话开始后系统权限依然可能改变，重新读取的快照也要及时同步给当前会话。
     @Test fun activeCallGetsNewSnapshotOnManualAndSystemPermissionChanges()=activity {host->
         val updates=mutableListOf<JSONObject>()
         host.call=object:VoiceSession {
@@ -31,6 +32,7 @@ class PrivacyTest {
         assertEquals("granted",updates.last().getJSONObject("permissions").getJSONObject("calendar").getString("state"))
         host.call=null
     }
+    // 授权被拒绝时不应继续执行需要该权限的系统操作。
     @Test fun deniedPermissionDoesNotExecuteActionAndPreservesDraft()=activity {host->
         host.draft="留住这段话";host.composer!!.setText(host.draft);var executed=false
         host.requestPrivacyGrant("microphone"){executed=true}

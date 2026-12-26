@@ -4,6 +4,7 @@ import java.io.BufferedReader
 
 /** BufferedReader decodes UTF-8 across byte boundaries; SSE records end at a blank line. */
 object EventStream {
+    // 按空行分隔 SSE 事件并合并数据行，网络读取的分块大小与单条消息的长度无关。
     fun read(reader: BufferedReader, receive: (String, String) -> Unit) {
         var type = "message"
         val data = StringBuilder()

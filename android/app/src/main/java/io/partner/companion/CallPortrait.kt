@@ -13,6 +13,7 @@ import android.widget.*
 import io.partner.companion.audio.PartnerPCMPlayback
 import java.io.File
 
+// 根据渲染器确认的模型范围提供景别，只显示当前形象可以实际展示的选项。
 internal fun portraitChoices(scope:String):List<Pair<String,String>> {
     if(scope!="bust" && scope!="whole")return emptyList()
     return buildList {
@@ -26,6 +27,7 @@ internal fun portraitChoices(scope:String):List<Pair<String,String>> {
 }
 
 private const val ORIGIN = "https://portrait.invalid"
+// 宿主负责下载与缓存，形象 WebView 只读取允许的本地资源。
 // The host synchronizes a cache. The rendering WebView has no network access.
 class CallPortrait(private val host:MainActivity,private val cameraChanged:(String?)->Unit={}) {
     private val settings=host.store.preferences
@@ -68,6 +70,7 @@ class CallPortrait(private val host:MainActivity,private val cameraChanged:(Stri
             if(changed && target===container){mode=cache.mode;rotation=0;zoom=1f;show()}
         }
     }
+    // 异步同步当前服务的模型，结束后核对连接和页面生命周期，避免显示上一个服务的形象。
     private fun synchronize(done:(Boolean)->Unit) {
         if(connection.base.isEmpty()||connection.token.isEmpty()){done(false);return}
         host.io.execute {
@@ -124,6 +127,7 @@ class CallPortrait(private val host:MainActivity,private val cameraChanged:(Stri
         web?.let { sendPose(it) }
     }
 
+    // 将通话状态、动作计划和音频播放进度交给渲染器，让动作以实际听到的声音为时间基准。
     private fun sendPose(view:WebView, level:Float=0f, demo:Boolean=false) {
         val angle=if(mode=="custom")rotation else 0
         val scale=if(mode=="custom")zoom else 1f
@@ -134,6 +138,7 @@ class CallPortrait(private val host:MainActivity,private val cameraChanged:(Stri
         view.evaluateJavascript("window.pose?.('$phase',$level,$angle,$scale,${!ValueAnimator.areAnimatorsEnabled()},$position,$quoted)",null)
     }
 
+    // 限制渲染页可以访问的资源范围，不开放任意文件地址或通用原生脚本桥接。
     // A closed WebGL surface. All requests are answered from an explicit local
     // allowlist. Neither the Android JS bridge nor file/content URLs are enabled.
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -170,6 +175,7 @@ class CallPortrait(private val host:MainActivity,private val cameraChanged:(Stri
                 return true
             }
             override fun onPageFinished(v:WebView,url:String){
+                // 页面加载完成时模型可能还在解析，需要等渲染器报告就绪后再判断可用景别。
                 fun waitForModel(remaining:Int){
                     if(web!==v)return
                     v.evaluateJavascript("window.portraitState?.()"){value->
@@ -218,6 +224,7 @@ class CallPortrait(private val host:MainActivity,private val cameraChanged:(Stri
         val framing=if(file==null)"builtin" else cache.frame
         view.loadUrl(ORIGIN+"/index.html?"+framing+if(demo)"" else "&shot="+shot)
     }
+    // 销毁渲染视图前解除宿主引用，防止旧回调继续修改通话画面。
     private fun disposeWeb() {
         val old=web?:return;web=null
         (old.parent as? ViewGroup)?.removeView(old);old.destroy()

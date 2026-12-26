@@ -76,6 +76,7 @@ func TestPricingVolcengineSpeechPresets(t *testing.T) {
 	}
 }
 
+// 在不同用量和价格分档下核对金额，防止计量单位换算或档位切换出现偏差。
 func TestPricingExactUsageAndTiers(t *testing.T) {
 	at := time.Date(2026, 12, 23, 1, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
@@ -344,6 +345,7 @@ func TestPricingSecondarySources(t *testing.T) {
 	}
 }
 
+// 同一个模型可能提供多项独立操作，结算只能使用实际调用操作对应的报价。
 func TestPricingOperationIsolation(t *testing.T) {
 	cfg := billingFixture(t, "https://api.openai.com/v1", "gpt-4.1-mini", nil)
 	cfg.Endpoints = append(cfg.Endpoints, ModelEndpoint{ID: "other", BaseURL: "https://api.deepseek.com/v1", Name: "其他", Adapter: "compatible", Enabled: true})
@@ -394,6 +396,7 @@ func TestPricingConfigCompatibility(t *testing.T) {
 	}
 }
 
+// 明确的免费调用和无法获得价格的调用必须分别统计。
 func TestPricingFreeVsUnavailable(t *testing.T) {
 	now := time.Now()
 	unit := int64(1)
@@ -456,6 +459,7 @@ func TestPricingArkActivationRatesAndQuotaShareRequest(t *testing.T) {
 	}
 }
 
+// 历史报表只汇总调用当时保存的金额，不能用后续同步的新价格补写旧调用。
 func TestPricingReportUsesStoredCostsOnly(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
@@ -527,6 +531,7 @@ func TestPricingTextEmbeddingValidation(t *testing.T) {
 	}
 }
 
+// 如果无法唯一确定本次使用的计费操作，应保留未知状态，不能任选一项报价。
 func TestPricingAmbiguousOperationIsNotCharged(t *testing.T) {
 	q := quote{ModelID: "x", Operation: "chat", Rates: []UsagePrice{{Currency: "CNY", Input: 1}}}
 	v := q

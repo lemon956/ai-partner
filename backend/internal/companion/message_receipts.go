@@ -8,6 +8,7 @@ import (
 
 type clientMessageKey struct{}
 
+// 通过客户端消息标识找回已接收的轮次，帮助客户端区分网络断线与服务端从未收到消息。
 func (s *Server) messageReceipt(w http.ResponseWriter, r *http.Request) error {
 	if e := s.requireConversation(r.Context(), r.PathValue("id")); e != nil {
 		return e

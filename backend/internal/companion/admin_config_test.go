@@ -10,6 +10,7 @@ import (
 	"testing"
 )
 
+// 管理员口令不应作为模型密钥被引用，也不能出现在供用户下载的配置中。
 func TestAdminCredentialsDoNotReachModelSecretsOrAdminExports(t *testing.T) {
 	m := testManager(t)
 	const pw = "configuration sample secret!"

@@ -29,6 +29,7 @@ export function clockText(value:string){
 function microseconds(iso:string){
  return Date.parse(iso)*1000+Number((iso.match(/\.(\d+)/)?.[1]||'').padEnd(6,'0').slice(3,6))
 }
+// 通过父节点标识重建阶段层次，再计算各节点相对整次请求的起点和宽度。
 export function timeline(trace:TraceItem,spans:TraceSpan[],onlyRequest:boolean){
  const start=microseconds(trace.started_at)
  const children=new Map<string,TraceSpan[]>()

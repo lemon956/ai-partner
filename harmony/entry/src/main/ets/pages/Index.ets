@@ -37,6 +37,7 @@ struct Index {
   @StorageLink('expiredBase') @Watch('expired') expiredBase: string=''
   @StorageLink('font') font: number=16
   @StorageLink('mapIndex') mapIndex: number=0
+  // 首页统一创建客户端依赖，恢复连接后再决定进入聊天还是服务配置。
   aboutToAppear(): void {
     attachUI(this.getUIContext())
     this.skyTheme=this.store.get('appearance.theme')==='sky'
@@ -58,6 +59,7 @@ struct Index {
       this.openPage('agenda')
     }
   }
+  // 前台同步集中更新设备侧数据，避免各个子页面重复启动同样的定时任务。
   private sync(): void {
     if (this.active && this.loaded && Date.now()-this.lastNotice>=8000) {
       this.lastNotice=Date.now()
@@ -79,6 +81,7 @@ struct Index {
       toast('设备登录已过期，请重新连接')
     }
   }
+  // 按当前服务恢复会话和页面所需资料，异步加载过程中仍可能发生退出或切换连接。
   private async start(): Promise<void> {
     this.device.ctxPrompt=(title,text)=>confirm(title,text,'继续')
     AppStorage.setOrCreate('device',this.device)
@@ -105,6 +108,7 @@ struct Index {
       this.receive()
     } catch (e) { if (api===this.device.api) this.error=message(e as Error) }
   }
+  // 更换个人服务时同时切换客户端数据来源，避免旧页面继续引用前一套连接。
   private change(api: Api): void {
     this.paths.clear(false)
     this.layer=''
@@ -129,6 +133,7 @@ struct Index {
     if (this.paths.size()>0) this.paths.pop(this.store.enabled('motion'))
     else this.editingConnection=false
   }
+  // 系统返回键与页面内返回共用导航状态，优先处理当前子页面或聊天内的临时界面。
   onBackPress(): boolean {
     if (this.paths.size()>0) { this.goBack();return true }
     if (this.layer) { AppStorage.setOrCreate('backCount',(AppStorage.get<number>('backCount')||0)+1);return true }

@@ -18,6 +18,7 @@ struct MapTile {
   private request?: http.HttpRequest
   aboutToAppear(): void { this.load() }
   aboutToDisappear(): void { this.request?.destroy() }
+  // 瓦片异步加载完成后检查当前条目是否仍在使用，避免旧地图源覆盖新画面。
   private async load(): Promise<void> {
     try {
       let bytes: ArrayBuffer
@@ -92,12 +93,14 @@ export struct Place {
     } catch (e) { this.error=message(e as Error) }
   }
   private changeSource(): void { this.draw(this.zoom) }
+  // 根据视口中心和缩放级别更新可见范围，预览和全屏页面共用坐标换算。
   private draw(z: number): void {
     if (!this.point || !this.w || !this.h) return
     this.zoom=Math.max(2,Math.min(z,maxZoom(this.source,this.maps)))
     this.grid=tiles(this.source,this.maps,this.zoom,this.x,this.y,this.w,this.h)
     this.error=this.grid.length?'':'请更换可用的地图来源'
   }
+  // 从当前地点构造外部地图入口，用户选择的已安装应用负责后续导航。
   private async external(): Promise<void> {
     if (!this.device.allowed('maps')) { toast('请先在隐私设置开启地图'); return }
     const point=this.label || '0,0', q=encodeURIComponent(this.label||this.title)

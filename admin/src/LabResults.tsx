@@ -29,6 +29,7 @@ function Grade({report}:{report:Report}){
     <div><span>估算费用</span><strong>{s.cost}</strong></div>
   </div>;
 }
+// 列出每轮可用的检索证据，帮助分辨模型没有拿到事实和拿到事实却未正确使用。
 function ContextTable({turn}:{turn:Turn}){
   if(!turn.recalled.length)return <p>本轮未注入长期记忆。</p>;
   return <div className="lab-scroll"><table>
@@ -39,6 +40,7 @@ function ContextTable({turn}:{turn:Turn}){
   </table></div>;
 }
 
+// 对齐可比较运行的统计与场景差异，方便逐项查看新策略的收益和退步。
 function Comparison({report,other}:{report:Report;other:Report}){
   const rows=[report,other].map(r=>{
     const p=r.input.policy;

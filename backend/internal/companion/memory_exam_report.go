@@ -68,6 +68,7 @@ type examFile struct {
 	Comparison  *examComparison            `json:"comparison,omitempty"`
 }
 
+// 按题集和检查项汇总本次结果，保留明细用于回看失败证据。
 func (f *examFile) summarize() {
 	f.EmbeddingOK, f.RerankOK, f.Unavailable = 0, 0, 0
 	f.Strategies = nil
@@ -140,6 +141,7 @@ func (f *examFile) failedIDs() map[string]bool {
 	return ids
 }
 
+// 通过题目标识比较两次运行的变化，避免只看总体通过率而忽略个别题目退步。
 func (f *examFile) compare(prev *examFile) {
 	a, b := prev.Summary, f.Summary
 	if a.Degraded || b.Degraded || !a.Complete || !b.Complete || a.Suite != b.Suite || a.Protocol != b.Protocol || a.Hash != b.Hash || a.Signature != b.Signature {

@@ -1,4 +1,5 @@
 (engine) => {
+  // 在目标页面内采集摘要。搜索结果按引擎的页面结构提取，普通网页走通用内容提取流程。
   const snapshot = {url: location.href, title: document.title.slice(0, 240)};
   if (engine) {
     const selectors = {

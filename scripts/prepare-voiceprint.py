@@ -9,6 +9,7 @@ def digest(p):
  with p.open('rb') as f:
   while chunk:=f.read(1048576):h.update(chunk)
  return h.hexdigest()
+# 按目标移动平台准备离线声纹资源，校验缓存内容后再复用，避免半下载文件被打包。
 def main():
  args=argparse.ArgumentParser()
  args.add_argument('--offline',action='store_true')

@@ -20,6 +20,7 @@ type mediaCapture struct {
 	done    bool
 }
 
+// 建立一次媒体生成的计量范围，使模型网络调用和产物测量可以在不同阶段完成。
 func captureMedia(ctx context.Context, v Profile, units map[string]float64) (context.Context, *mediaCapture) {
 	ctx = usageUnits(ctx, units)
 	if op := v.resolvedOperation; op != nil && strings.HasPrefix(op.Invocation, "async_") {
@@ -28,6 +29,8 @@ func captureMedia(ctx context.Context, v Profile, units map[string]float64) (con
 	c := &mediaCapture{}
 	return context.WithValue(ctx, mediaCaptureKey{}, c), c
 }
+
+// 同步请求在解码媒体前暂缓持久化。如果期间发生另一次请求，先在锁外保存前一份计量记录。
 func (c *mediaCapture) hold(m *usageMeter) bool {
 	c.mu.Lock()
 	if c.done {
@@ -42,6 +45,8 @@ func (c *mediaCapture) hold(m *usageMeter) bool {
 	}
 	return true
 }
+
+// 取得实际产物后补齐计量并释放暂存记录，避免提前保存一条缺少媒体用量的调用。
 func (c *mediaCapture) complete(extra map[string]float64, err error) {
 	if c == nil {
 		return
@@ -123,6 +128,8 @@ func measureVideo(units map[string]float64, prefix string, data []byte) {
 		}
 	}
 }
+
+// 按输入消息中实际携带的媒体计算用量，区分消息文字与多模态附件。
 func measureMessages(messages []ModelMessage) map[string]float64 {
 	units := map[string]float64{}
 	for _, msg := range messages {

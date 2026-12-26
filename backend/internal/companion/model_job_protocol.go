@@ -44,6 +44,8 @@ type JobUpdate struct {
 	State      string         `json:"state"`
 	Output     ModelJobOutput `json:"output,omitempty"`
 }
+
+// JobProtocol 约定通用异步模型的提交、查询与取消接口，用统一结果描述任务进度。
 type JobProtocol interface {
 	SubmitJob(context.Context, *CompatibleProvider, Profile, string, ModelJobInput, string) (JobUpdate, error)
 	QueryJob(context.Context, *CompatibleProvider, Profile, string) (JobUpdate, error)
@@ -184,6 +186,8 @@ func (genericHTTPJob) CancelJob(ctx context.Context, p *CompatibleProvider, v Pr
 	_, e := genericJobCall(ctx, p, v, "cancel", id, ModelJobInput{}, "")
 	return e
 }
+
+// 根据目标能力检查最终产物类型和内容，防止远程状态成功但下游无法使用结果。
 func validateJobOutput(cap string, in ModelJobInput, o ModelJobOutput) error {
 	switch cap {
 	case "chat", "vision", "stt":

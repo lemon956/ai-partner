@@ -2,6 +2,7 @@
 // opening target and one blink (or one per eye), after explicit VRM bindings.
 const canonical=(name:string)=>name.normalize('NFKC').toLowerCase()
   .replace(/^.*(?:[:|/]|__)/,'').replace(/[_ .-]/g,'').replace(/^(?:arkit|blendshapes?|face)(?:\d+)?/,'');
+// 将面部表情名称对应到实际变形目标，兼容不同制作工具对同一表情的命名。
 export function faceTargets(dictionary:Record<string,number>,occupied:Set<number>){
   const byName=new Map<string,number>();
   for(const [name,index] of Object.entries(dictionary)){

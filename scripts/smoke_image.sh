@@ -4,6 +4,7 @@ set -euo pipefail
 engine=${CONTAINER_ENGINE:-docker}
 image=${1:?supply the local application image}
 db_image=${PARTNER_DB_IMAGE:-pgvector/pgvector:pg17}
+# 为每次镜像冒烟测试生成独立的容器、网络和卷名称，避免与正在运行的个人服务冲突。
 group="partner-check-$(openssl rand -hex 6)"
 token=$(openssl rand -hex 32)
 password=$(openssl rand -hex 24)
@@ -35,6 +36,7 @@ for i in {1..45}; do
     if [[ $("$engine" inspect --format '{{.State.Running}}' "$group-app") != true ]]; then break;fi
     sleep 1
 done
+# 从实际运行的容器检查版本、前端入口和管理端认证，不能仅凭容器已启动判定部署可用。
 if ! curl -fsS "$base/api/health" | grep -Fq "\"version\":\"$(python3 scripts/image_compose.py --version)\""; then
     "$engine" logs --tail 8 "$group-app" >&2;exit 1
 fi

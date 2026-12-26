@@ -4,6 +4,7 @@ import type {Notice} from '../../shared/agenda.ts';
 export default function InAppNotifications({paused,open}:{paused:boolean;open:(conversation:string)=>void}){
  const [notice,setNotice]=useState<Notice|null>(null),[error,setError]=useState('');const seen=useRef(new Set<string>()),epoch=useRef(0);
  useEffect(()=>{const n=++epoch.current;let timer:ReturnType<typeof setTimeout>|undefined;
+  // 定期刷新应用内通知记录，和系统级推送订阅的授权及送达状态分别处理。
   async function poll(){try{const items=await api<Notice[]>('/notifications');if(n!==epoch.current)return;setNotice(items.find(v=>v.origin&&v.origin!=='user'&&!v.read&&!seen.current.has(v.id))||null);}catch{}finally{if(n===epoch.current)timer=setTimeout(()=>void poll(),5000);}}
   void poll();return()=>{epoch.current++;if(timer)clearTimeout(timer);};
  },[]);

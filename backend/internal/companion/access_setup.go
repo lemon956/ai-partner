@@ -25,6 +25,7 @@ import (
 //go:embed web/access-setup.html
 var accessSetupHTML []byte
 
+// 证书信息可供状态查询和下载接口复用，避免手机反复检查时每次都访问证书来源。
 type accessCertificateCache struct {
 	checked time.Time
 	cert    *x509.Certificate
@@ -57,6 +58,7 @@ func certificateFailure(code, message string) error {
 	return accessCertificateError{code: code, message: message}
 }
 
+// 登录前安装证书需要少量公开路径，扩展此处会影响未认证用户能访问的资源范围。
 func publicAccessPath(path string) bool {
 	switch path {
 	case "/api/access/setup", "/api/access/certificate", "/api/access/ios-profile", "/api/access/qr", "/api/access/check":
@@ -128,6 +130,7 @@ func (s *Server) loadAccessCertificate(ctx context.Context) (*x509.Certificate, 
 	return cert, err
 }
 
+// 从配置指定的位置读取证书并检查内容，只有可用的证书资料才能用于安装引导。
 func fetchAccessCertificate(ctx context.Context, source string) (*x509.Certificate, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 	if err != nil {
@@ -203,6 +206,7 @@ func accessOrigin(r *http.Request, httpsURL string) (string, error) {
 	return (&url.URL{Scheme: scheme, Host: host}).String(), nil
 }
 
+// 综合访问模式、外部地址和证书状态，生成当前设备可以使用的引导信息。
 func (s *Server) describeAccess(r *http.Request) (accessDescription, error) {
 	v := accessDescription{Mode: s.accessMode(), HTTPSURL: s.accessOptions().HTTPSURL, QR: map[string]string{}}
 	origin, err := accessOrigin(r, v.HTTPSURL)
@@ -256,6 +260,7 @@ func (s *Server) describeAccess(r *http.Request) (accessDescription, error) {
 	return v, nil
 }
 
+// 手机扫描二维码后会从自己的网络环境访问，不能把服务器的回环地址当作手机入口。
 func phoneReachableOrigin(value string) bool {
 	u, err := url.Parse(value)
 	if err != nil || u.Hostname() == "" {
@@ -287,6 +292,7 @@ func profileUUID(raw []byte, label string) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", hash[:4], hash[4:6], hash[6:8], hash[8:10], hash[10:16])
 }
 
+// 将证书封装成系统可识别的描述文件，供需要通过描述文件安装的设备使用。
 func (s *Server) downloadAccessProfile(w http.ResponseWriter, r *http.Request) error {
 	cert, err := s.loadAccessCertificate(r.Context())
 	if err != nil {

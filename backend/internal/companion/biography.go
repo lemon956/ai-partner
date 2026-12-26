@@ -20,6 +20,8 @@ type BiographyMilestone struct {
 	Event  string `json:"event"`
 	Impact string `json:"impact"`
 }
+
+// BiographyContent 用结构化字段描述机器人经历与关系，便于生成后逐项审核、编辑。
 type BiographyContent struct {
 	Name          string                  `json:"name"`
 	Gender        string                  `json:"gender"`
@@ -134,6 +136,7 @@ func (v *BiographyLibrary) Validate() error {
 	return nil
 }
 
+// 根据当前选中的档案构造对话人设，和属于用户本人的长期记忆分开注入。
 func companionPersona(settings Settings) string {
 	for _, p := range settings.Biographies.Profiles {
 		if p.ID == settings.Biographies.ActiveID && p.Reviewed {
@@ -147,6 +150,7 @@ const biographyGenerationPrompt = `为个人陪伴机器人创作虚构、自然
 输出严格 JSON 对象 {"profiles":[{"title":"简短方案名","content":{"name":"角色名","gender":"性别或未设定","age":24,"occupation":"职业设定","hometown":"成长地","residence":"居住地","background":"成长与家庭背景","education":"教育经历","traits":["性格"],"values":["价值观"],"interests":["爱好"],"habits":["日常习惯"],"speaking_style":"交流习惯","goals":["目标"],"relationships":[{"name":"虚构人物","role":"关系","description":"影响"}],"milestones":[{"period":"阶段或年龄","event":"经历","impact":"对性格的影响"}]}}]}。
 生成指定数量，彼此有差异。每份控制在 900 中文字左右，标签各 2–4 项、关系 1–3 项、经历 3–5 项。时间和年龄保持自洽；未指定时优先成年日常生活设定。只返回以上字段，不返回审核状态、ID、启用标记或 Markdown。`
 
+// 生成候选档案供管理端审核，保存和绑定由独立的更新流程完成。
 func (s *Server) generateBiographies(w http.ResponseWriter, r *http.Request) error {
 	var input struct {
 		Brief   string `json:"brief"`

@@ -17,6 +17,7 @@ import (
 	"time"
 )
 
+// 路由执行状态跨请求共享，包含限流、并发数和候选近期表现。请求独有的尝试信息放在本轮链路中。
 type routeRuntime struct {
 	writer sync.Mutex
 	mu     sync.Mutex
@@ -77,6 +78,7 @@ type routeAttempt struct {
 	first     time.Time
 }
 
+// 标记当前尝试已对外产生结果。一旦开始输出，就不能切换模型从头再次生成。
 func (a *routeAttempt) commit() {
 	a.committed = true
 	if a.first.IsZero() {
@@ -101,6 +103,8 @@ func (r *routeRuntime) state(key string) *routeState {
 	state.last = time.Now()
 	return state
 }
+
+// 申请执行名额，等待期间响应请求取消。调用者取得名额后需在所有返回路径上释放。
 func (r *routeRuntime) enter(ctx context.Context, key string, o RouteOperation) (uint64, func(), error) {
 	end := time.Now().Add(time.Duration(o.QueueMS) * time.Millisecond)
 	for {
@@ -143,6 +147,8 @@ func (plan *routePlan) trace(role string) routeTrace {
 func ruleMatch(r RouteRule, in routeInput, role string) bool {
 	return !r.Disabled && (r.Role == "" || r.Role == role) && in.tokens >= r.MinTokens && (r.Contains == "" || strings.Contains(strings.ToLower(in.text), strings.ToLower(r.Contains)))
 }
+
+// 仅在需要分类时请求决策模型，分类结果用于选择候选，实际回复仍由被选中的业务模型生成。
 func (p *CompatibleProvider) classify(ctx context.Context, plan *routePlan, in routeInput, role string) (string, float64) {
 	op := plan.op
 	v := *plan.classifier
@@ -220,6 +226,8 @@ func routePrice(t RouteTarget) float64 {
 	}
 	return *t.Cost
 }
+
+// 排序前先剔除不可执行的候选，例如冷却中、缺少凭据、上下文不足或不支持所需工具协议。
 func (p *CompatibleProvider) rank(ctx context.Context, plan *routePlan, in routeInput, seq uint64, trace *routeTrace) ([]routeCandidate, float64) {
 	o := plan.op
 	key := plan.key()
@@ -272,6 +280,7 @@ func (p *CompatibleProvider) rank(ctx context.Context, plan *routePlan, in route
 			trace.Selection = "通话保持"
 		}
 	}
+	// 显式规则优先。额外的分类请求仅使用最近的用户文本，避免传递整段对话和内部提示词。
 	// Explicit rules take precedence. A classifier sees only the last user text.
 	for _, semantic := range []bool{false, true} {
 		if preferred != "" {
@@ -382,6 +391,7 @@ func (p *CompatibleProvider) rank(ctx context.Context, plan *routePlan, in route
 	return group, spent
 }
 
+// 管理界面显示的降级次数、模拟结果与真实执行必须采用同一套上限规则。
 // Keep the admin summary, simulations and real execution on the same limits.
 func (op RouteOperation) attemptLimit(in routeInput) int {
 	if in.single || in.live || strings.HasPrefix(op.Invocation, "async_") ||
@@ -393,6 +403,7 @@ func (op RouteOperation) attemptLimit(in routeInput) int {
 
 var invalidRouteResponse = ProviderError("路由模型的输出为空或未通过 JSON 校验")
 
+// 把协议错误、HTTP 状态和上下文取消映射为策略可识别的失败类型。
 func routeStatus(err error, status int32) string {
 	switch {
 	case err == nil:
@@ -410,6 +421,8 @@ func routeStatus(err error, status int32) string {
 	}
 	return "rejected"
 }
+
+// 路由调用共用入口。一次请求有总预算，每个候选还受单次时限、并发限制和可重试错误类型约束。
 func routeCall[T any](ctx context.Context, p *CompatibleProvider, v Profile, in routeInput, run func(context.Context, Profile, *routeAttempt) (T, error)) (out T, err error) {
 	plan := v.route
 	op := plan.op
@@ -418,6 +431,7 @@ func routeCall[T any](ctx context.Context, p *CompatibleProvider, v Profile, in 
 	defer func() {
 		routing.finish(err, spanFields{"purpose": plan.role, "strategy": trace.Strategy, "attempts": len(trace.Attempts), "skipped": len(trace.Skips), "rule": trace.Rule, "selection": trace.Selection, "classifier": trace.Classifier, "router": trace.Router})
 	}()
+	// 业务步骤可进一步缩小输出上限。复制候选后调整，避免影响共享计划的下一次调用。
 	// Respect per-call limits imposed by memory extraction and other agent steps.
 	if v.MaxOutputTokens != plan.base.MaxOutputTokens {
 		copyPlan := *plan
@@ -500,6 +514,7 @@ func routeCall[T any](ctx context.Context, p *CompatibleProvider, v Profile, in 
 			p.routes.mu.Unlock()
 			touched = append(touched, memberKey)
 			start := time.Now()
+			// 每次尝试独立记录输出是否已经提交、首个结果耗时以及最终状态。
 			attempt := &routeAttempt{}
 			attemptCtx, attemptSpan := beginAgentSpan(ctx, "attempt")
 			sub := context.WithValue(attemptCtx, routeAttemptKey{}, attempt)
@@ -546,6 +561,7 @@ func routeCall[T any](ctx context.Context, p *CompatibleProvider, v Profile, in 
 				state.failures = 0
 				state.cooldown = time.Time{}
 				measured := duration
+				// 流式请求用首个可用结果的延迟衡量响应速度，避免长文本的生成时长主导排序。
 				if !attempt.first.IsZero() {
 					measured = attempt.first.Sub(start)
 				}
@@ -561,6 +577,7 @@ func routeCall[T any](ctx context.Context, p *CompatibleProvider, v Profile, in 
 				}
 			}
 			p.routes.mu.Unlock()
+			// 音效生成在超时或结果无效时也可能已经计费，只有明确允许的响应才可以继续尝试。
 			// An ambiguous timeout or an invalid artifact may already have incurred a charge.
 			if op.Capability == "audio_generation" && attempt.status.Load() != 429 && attempt.status.Load() != 503 {
 				return out, err
@@ -577,6 +594,7 @@ func routeCall[T any](ctx context.Context, p *CompatibleProvider, v Profile, in 
 	return out, last
 }
 
+// 工具规划和记忆提取会包含额外数据，单独分类时只截取必要的用户请求。
 // Tool planning and memory extraction serialize more than the user's message.
 // Only pass an explicit request or last user turn on to a separate classifier.
 func routeUserText(text string) string {

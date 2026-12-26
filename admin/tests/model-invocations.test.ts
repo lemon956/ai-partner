@@ -9,6 +9,7 @@ const operation={capability:'chat',protocol_adapter:'text',adapter_version:1,inv
 const model={id:'model',name:'Model',kind:'generation',enabled:true,endpoint_id:'api',operations:{chat:operation},capabilities:['chat']} as ModelProfile;
 const catalog={revision:1,endpoints:[endpoint],models:[model],bindings:{chat:{model_id:'model',operation:'chat'},memory:{model_id:'model',operation:'chat'},tools:{model_id:''},summary:{model_id:''}}} as ModelCatalog;
 
+// 声明支持多种调用方式后，仍需结合具体协议和用途筛选可绑定的组合。
 test('model checkboxes declare multiple modes without claiming every protocol mode is enabled',()=>{
  assert.deepEqual(declaredModes(operation),['server_stream']);
  const both=toggleDeclaredMode(operation,'request_response',true);assert.deepEqual(both.invocations,['request_response','server_stream']);assert.equal(both.invocation,'server_stream');assert.equal(operation.invocations,undefined);

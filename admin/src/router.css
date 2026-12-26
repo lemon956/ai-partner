@@ -1,3 +1,4 @@
+/* 独立路由的成员、规则、试算和记录使用单独作用域，避免覆盖普通模型编辑器。 */
 .admin-app .router-area,
 .admin-app .router-part,
 .router-step,

@@ -8,6 +8,7 @@ import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.URLSpan
 
+// 为回复中的可交互片段添加样式与点击处理，展示层无需改写服务端保存的原文。
 /** Small, offline inline renderer. Original content stays intact for context/copy. */
 fun replySpans(value:String):CharSequence {
     val output=SpannableStringBuilder()

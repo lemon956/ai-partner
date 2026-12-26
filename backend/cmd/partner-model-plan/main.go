@@ -9,6 +9,7 @@ import (
 	"partner/backend/internal/companion"
 )
 
+// 该命令把模型清单和能力要求交给规划逻辑，便于在接入实际业务前检查分配结果。
 func main() {
 	input := flag.String("input", "", "existing catalog JSON, without credentials")
 	preset := flag.String("preset", companion.VolcengineStreamPreset, "model preset: streaming-v4, tasks-v3 or strong-v1 (full preset ID)")

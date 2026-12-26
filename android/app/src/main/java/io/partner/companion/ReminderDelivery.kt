@@ -13,6 +13,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.time.Instant
 
+// 本地回执表示已向系统提交通知，无法证明用户已经阅读。
 /** Local submission receipt, not proof that a person read the notification. */
 class ReminderDelivery(private val context:Context,private val store:SessionStore) {
     private val manager=context.getSystemService(NotificationManager::class.java)
@@ -23,6 +24,7 @@ class ReminderDelivery(private val context:Context,private val store:SessionStor
         if(manager.getNotificationChannel(CHANNEL)?.importance==NotificationManager.IMPORTANCE_NONE)return "系统已关闭关心与费用消息通知渠道"
         return null
     }
+    // 按服务和触发实例去重，权限受阻或投递失败时不应提前标记为已提交。
     fun post(base:String,notice:JSONObject):Boolean = synchronized(lock) {
         if(blockedReason()!=null)return false
         val occurrence=occurrence(notice)

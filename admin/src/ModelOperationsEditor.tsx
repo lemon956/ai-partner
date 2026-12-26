@@ -8,6 +8,7 @@ import {invocationDefinitions} from '../../shared/model-framework.ts';
 import {declaredModes,invocationModes,protocolModeIssue,toggleDeclaredMode} from '../../shared/model-invocations.ts';
 import {UnavailableHint} from './InvocationSelect';
 
+// 模型可按能力定义不同协议和调用方式。编辑时同步校验参数类型、媒体格式与执行限制。
 export default function ModelOperationsEditor({model,endpoints,options,names,changed,invalid,inUse={}}:{model:ModelProfile;endpoints:ModelEndpoint[];options:ServiceOptions|null;names:Record<Capability,string>;changed:(patch:Partial<ModelProfile>)=>void;invalid:(message:string)=>void;inUse?:Record<string,Partial<Record<InvocationMode,string[]>>>}){
  const [selected,setSelected]=useState('');
  const [errors,setErrors]=useState<Record<string,string>>({});
@@ -50,4 +51,5 @@ export default function ModelOperationsEditor({model,endpoints,options,names,cha
  </section>;
 }
 
+// 复杂参数以 JSON 文本编辑，解析有效后再写入结构化配置，保留未完成输入供用户继续修改。
 function OperationJSON({value,changed,invalid}:{value:unknown;changed:(value:unknown)=>void;invalid:(message:string)=>void}){const [text,setText]=useState(()=>JSON.stringify(value??{},null,2)),[error,setError]=useState('');const serialized=JSON.stringify(value??{},null,2);useEffect(()=>{if(!error)setText(serialized);},[serialized]);useEffect(()=>()=>invalid(''),[]);return <><textarea value={text} onChange={e=>{setText(e.target.value);try{const parsed=JSON.parse(e.target.value);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error();changed(parsed);setError('');invalid('');}catch{setError('JSON 格式无效，请填写对象');invalid('模型参数 JSON 格式无效');}}}/>{error&&<span className="form-error">{error}</span>}</>;}

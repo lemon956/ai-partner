@@ -14,6 +14,7 @@ type mediaInfo struct {
 	audio, video, tracksKnown bool
 }
 
+// 从容器头与时间信息读取时长、尺寸等计费依据，不需要完整解码或播放用户媒体。
 func probeMedia(b []byte) mediaInfo {
 	var m mediaInfo
 	if len(b) < 8 {
@@ -96,6 +97,7 @@ func oggSeconds(b []byte) float64 {
 
 // Count MPEG Layer III frame samples, including variable bit rate streams.
 // Do not extrapolate from file size or the bitrate of the first frame.
+// 解析音频帧来估算有效时长，变码率文件不能简单按文件大小除以固定码率。
 func mp3Seconds(b []byte) float64 {
 	if len(b) >= 10 && string(b[:3]) == "ID3" {
 		n := 0
@@ -158,6 +160,7 @@ func mp3Seconds(b []byte) float64 {
 }
 
 // Visit direct children only, with fixed maximum nesting via the caller.
+// 按容器声明的区块长度定位下一个区块，解析前必须保证未越过当前数据范围。
 func mp4Boxes(b []byte, visit func(string, []byte)) bool {
 	for len(b) > 0 {
 		if len(b) < 8 {
@@ -290,6 +293,8 @@ func webmEntries(b []byte, visit func(uint64, []byte)) bool {
 	}
 	return true
 }
+
+// 根据 WebM 的时间基准和时长字段换算播放秒数，缺失元数据时保留无法测量的结果。
 func webmInfo(b []byte) mediaInfo {
 	var m mediaInfo
 	scale, duration := float64(1000000), 0.0

@@ -43,6 +43,7 @@ const scopeLabels = { personal: '个人共享', relationship: '双方关系', co
 type Access = {scope: keyof typeof scopeLabels; companion_id: string; use_policy: 'quiet'|'normal'; sensitive: boolean};
 const initialAccess = (m?: Memory):Access => ({scope:m?.scope || 'personal',companion_id:m?.companion_id || '',use_policy:m?.use_policy || 'normal',sensitive:!!m?.sensitive});
 
+// 记忆的归属范围决定谁能读取，使用策略决定何时可以在回答中提及，两项需要分别保存。
 function AccessFields({value, bots, change}:{value:Access;bots:Companion[];change:(next:Access)=>void}) {
   const available=bots.filter(b=>!b.archived);
   return <>
@@ -68,6 +69,7 @@ function MemoryEditor({ memory, close, save, bots }: {
   const [kind, setKind] = useState<MemoryKind>(memory?.kind ?? 'fact');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // 表单提交时只组装用户可以编辑的字段，记忆标识、确认状态等由服务端维护。
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
     try { await save(content.trim(), kind, memory?undefined:access); close(); }
@@ -159,6 +161,7 @@ function MemoryCard({ memory, edit, approve, forget, changed, bots, purged }: {
 }
 
 function MemoryJobBadge({ job }: { job?: MemoryJobStatus }) {
+  // 普通消息也会经过记忆意图判断，仅在实际进入更新流程后显示保存进度。
   // Ordinary messages are classified too; only an actual update gets a saving badge.
   if (!job || (job.kind === 'intent' && job.state !== 'failed')) return null;
   if (job.kind === 'intent') return <span className="memory-job-badge" role="status"><BookOpen size={13} />记忆意图判断失败，可在记忆页重试</span>;
@@ -170,6 +173,7 @@ function MemoryJobBadge({ job }: { job?: MemoryJobStatus }) {
   return <span className="memory-job-badge" role="status"><BookOpen size={13} />{text}</span>;
 }
 
+// 召回详情按需加载，避免浏览记忆列表时为每个条目都额外发起查询。
 function RecallDetails({ memory }: { memory: Memory }) {
   const [items, setItems] = useState<{ relevance: number; confidence: number; decay: number; score: number; method: string }[] | null>(null);
   const [error, setError] = useState('');
@@ -238,6 +242,7 @@ export default function App() {
     if(version!==authRevision.current)return;
     setMemories(items); setJobFailures(jobs.failed ?? 0);
   };
+  // 并行读取客户端启动所需数据。登录版本用于丢弃退出或重新登录之前的旧请求结果。
   const boot = async () => {
     const version=authRevision.current;
     setLoading(true);
@@ -277,6 +282,7 @@ export default function App() {
     return()=>{active=false;window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);clearInterval(timer);};
   },[connected]);
   const jobKey = messages.filter(m => m.memory_job_id).slice(-10).map(m => m.memory_job_id).join('|');
+  // 跟踪本轮记忆任务的最终状态，结束时刷新记忆列表，组件切换后撤销旧轮询。
   useEffect(() => {
     if (!connected || !jobKey) return;
     let active = true; let timer: ReturnType<typeof setTimeout> | undefined;
@@ -297,6 +303,7 @@ export default function App() {
     read(); const timer = setInterval(read, 5000); return () => { active = false; clearInterval(timer); };
   }, [connected, selected]);
   const watched=messages.filter(m=>m.operation && m.status!=='streaming').slice(0,32).map(m=>m.id).join('|');
+  // 只在当前聊天含未完成操作时查询回执。依赖变化时同时取消网络请求和下一次定时器。
   useEffect(()=>{
     setReceiptOffline(false);
     if (!connected || !selected || view!=='chat' || !watched) return;
@@ -309,6 +316,7 @@ export default function App() {
           `/conversations/${selected}/operations`,'POST',{ids:watched.split('|')},controller.signal);
         if(controller.signal.aborted)return;
         setReceiptOffline(false);
+        // 回执按助手消息标识就地合并，用户可能已经发送了新消息，不能默认替换最后一条。
         setMessages(items=>items.map(m=>{
           const update=m.operation && updates.find(v=>v.id===m.id);
           if(!update)return m;
@@ -323,6 +331,7 @@ export default function App() {
     void poll();
     return ()=>{clearTimeout(timer);controller.abort()};
   },[connected,selected,view,watched]);
+  // 在浏览器绘制前根据最终内容高度定位。主动发送优先显示新消息，上滑阅读时保留用户位置。
   useLayoutEffect(()=>{
     const node=bottom.current?.parentElement;
     if(!node || !(revealSend.current || follow.current && preferences.value.autoScroll))return;
@@ -346,6 +355,7 @@ export default function App() {
     if (window.location.pathname !== path) window.history.pushState({}, '', path);
     stopAudio(); setView(next); setSidebar(false); setNotice('');
   };
+  // 打开其他会话时同时加载对应历史和关联数据，按调用目的决定是否保留原输入草稿。
   const openConversation = async (id: string,preserveDraft=false) => {
     if (sending) return;
     const version = ++loadVersion.current;
@@ -367,6 +377,7 @@ export default function App() {
     loadVersion.current++; setSelected(null); setMessages([]); setToolRuns([]); setDraft(''); setImages([]); setLoading(false); changeView('chat');
     setTimeout(() => textarea.current?.focus(), 0);
   };
+  // 发送前按文字、图片理解和图片生成选择用途。配置不完整时保留输入，避免用户重新填写。
   const send = async () => {
     if ((!draft.trim() && !images.length) || sending || loading || !connected || mediaBusy || imageBusy) return;
     stopAudio();
@@ -383,6 +394,7 @@ export default function App() {
         const conversation = await api<Conversation>('/conversations', 'POST',{companion_id:companionID});
         conversationId = conversation.id; setSelected(conversation.id); setConversations(chats => [conversation, ...chats.filter(c=>c.id!==conversation.id)]);
       }
+      // 一次请求可返回多类事件。先用开始事件取得消息标识，后续文字、媒体和操作状态都关联回原消息。
       await chatStream(conversationId, content, abort.current.signal, event => {
         if (event.event === 'start') {
           started = true; assistantId = event.data.assistant.id;
@@ -427,6 +439,7 @@ export default function App() {
       void refreshMemories().catch(() => {});
     }
   };
+  // 电话使用独立消息列表，语音事件只影响通话字幕与记录，避免混入正在查看的文字聊天。
   const voiceEvent=(event:StreamEvent)=>{
     if(event.event==='start'){setSending(true);setVoiceMessages(items=>[...items,...(event.data.user?[event.data.user]:[]),event.data.assistant]);}
     else if(event.event==='delta')setVoiceMessages(items=>items.map((item,i)=>i===items.length-1&&item.role==='assistant'?{...item,content:item.content+event.data.text}:item));
@@ -437,6 +450,7 @@ export default function App() {
     
   };
   const prepareVoiceConversation=async()=>{const conversation=await api<Conversation>('/conversations','POST',{kind:'call',companion_id:companionID});voiceConversation.current=conversation.id;setVoiceMessages([]);return conversation.id;};
+  // 分段语音调用复用聊天接口，同时返回取消句柄，让插话能及时终止上一次请求。
   const sendVoice=(text:string,emit:(event:StreamEvent)=>void,view:string)=>{
     const controller=new AbortController();let cancelled=false;setSending(true);
     const done=(async()=>{try{
@@ -458,6 +472,7 @@ export default function App() {
     setShortMemory(null);
     await refreshMemories();
   };
+  // 永久清除可能影响来源消息和已显示的上下文，完成后需要同步刷新关联视图。
   const afterPurge = async () => {
     const revision = authRevision.current, version = loadVersion.current;
     setMessages([]); setToolRuns([]); setShortMemory(null);

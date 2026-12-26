@@ -36,6 +36,7 @@ def certificate_der(pem):
     return subprocess.check_output(['openssl', 'x509', '-outform', 'DER'], input=pem)
 
 
+# 读取签名描述文件中的身份与授权信息，检查它是否适用于当前构建目标。
 def profile_info(profile, cert, bundle):
     # Check the CMS signature locally. The phone evaluates the issuer trust chain.
     raw = subprocess.check_output(['openssl', 'cms', '-verify', '-noverify', '-inform', 'DER', '-in', profile])
@@ -55,6 +56,7 @@ def profile_info(profile, cert, bundle):
     return devices
 
 
+# 将模块包与本次选择的签名材料配对，签名阶段使用独立输出，保留原始构建结果。
 def sign(source, profile, cert, api):
     check(JAR.is_file(), '找不到 hap-sign-tool.jar，请设置 HARMONY_CLI 或 DEVECO_SDK_HOME')
     java = JAVA if JAVA.is_file() else shutil.which('java')
@@ -91,6 +93,7 @@ def sign(source, profile, cert, api):
     return dest
 
 
+# 通过设备工具安装已签名模块，安装反馈与签名是否成功分开处理。
 def install(hap, devices, bundle):
     def hdc(*args, timeout=20):
         result = subprocess.run([TOOLS / 'hdc', *args], stdout=subprocess.PIPE,

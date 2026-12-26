@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 
+// 通话视图协调背景形象、通话阶段、字幕和控制区，底层音频会话由 VoiceSession 管理。
 /** Call-only surface; capture, transport, routing and playback stay with VoiceSession. */
 class CallScene(
     private val host:MainActivity,
@@ -181,6 +182,7 @@ class CallScene(
         }
     }
 
+    // 对长字幕限制可见高度，避免生成过程中控件不断下移或遮住挂断按钮。
     private fun renderCaptions(){
         val user=if(showCaptions)currentUser else ""
         val assistant=if(showCaptions)currentReply else ""
@@ -198,6 +200,7 @@ class CallScene(
         // A single quiet entrance; no looping attention cue during an ordinary call.
         if(!disposed&&ValueAnimator.areAnimatorsEnabled()){orb.alpha=0f;orb.animate().alpha(1f).setDuration(160).start()}
     }
+    // 接通前播放拨号提示，真正建立会话后切换为通话计时与实时状态。
     fun startDialing() {
         state.text="正在接通";duration.text="呼叫中";animateEntrance()
         if(!host.store.enabled("callTones"))return
@@ -225,6 +228,7 @@ class CallScene(
     }
     fun caption(value:String) {if(!disposed){currentUser=value;renderCaptions()}}
     fun message(value:String) {if(!disposed && currentReply!=value){currentReply=value;renderCaptions()}}
+    // 通话中申请权限要保留当前会话，处理完系统弹窗后再刷新设备上下文。
     fun requestPermission(data:org.json.JSONObject){
         if(disposed)return
         val result=data.optJSONObject("result")?:return
@@ -246,5 +250,6 @@ class CallScene(
     }
     fun error(value:String) {indicator.background=host.rounded(0xFFFA786E.toInt(),5);portrait?.state("");if(!connected)duration.text="未接通";stopTones();errorMessage=value;state.text="通话未能继续";state.setTextColor(Color.rgb(255,180,171));errorDetail.visibility=View.VISIBLE;routeButton.isEnabled=false;interruptButton.isEnabled=false;host.main.removeCallbacks(tick)}
     private fun stopTones(){dialSound?.let {host.main.removeCallbacks(it)};releaseTone?.let {host.main.removeCallbacks(it)};runCatching {tone?.stopTone();tone?.release()};tone=null}
+    // 离开通话时释放提示音和形象资源，避免重复拨打时出现上一通电话的残留状态。
     fun close(){disposed=true;portrait?.close();removeActionListener();deviceActions.clear();stopTones();orb.animate().cancel();host.main.removeCallbacks(tick)}
 }

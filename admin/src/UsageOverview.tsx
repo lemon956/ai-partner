@@ -24,6 +24,7 @@ function ExpandedRow({row}:{row:UsageLine}){
   </dl>
 }
 
+// 根据相同筛选下的总计和分组构造摘要，展示金额时保留币种，零费用与缺失计价分开处理。
 export default function UsageOverview({report,group,label}:{
   report:UsageReport;group:string;label:(key:string)=>string;
 }){

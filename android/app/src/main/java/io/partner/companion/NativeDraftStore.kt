@@ -9,9 +9,11 @@ import java.security.MessageDigest
 /** Device-private media drafts; never place base64 media in Android saved-instance Bundles. */
 object NativeDraftStore {
     private fun digest(value:String)=MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString(""){"%02x".format(it)}
+    // 以连接和会话信息划分草稿存储范围，避免切换账号、机器人后出现上一段未发送内容。
     private fun scope(host:MainActivity)=digest(host.store.current().base+"\u0000"+host.store.current().token)
     private fun directory(host:MainActivity)=File(host.filesDir,"chat-drafts").apply {mkdirs()}
     private fun key(host:MainActivity)=digest(scope(host)+":"+host.selected.ifBlank {"new:"+host.companionID})
+    // 保留重建输入框所需的文字与媒体信息，发送完成后由调用方清除对应草稿。
     fun save(host:MainActivity){
         if(host.page!="chat")return
         val text=host.composer?.text?.toString()?:host.draft

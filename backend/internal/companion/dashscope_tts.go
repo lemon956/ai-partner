@@ -57,6 +57,7 @@ func (p *CompatibleProvider) openDashscopeTTS(ctx context.Context, v Profile, fo
 	return &dashscopeTTS{conn: conn, id: id, profile: v, meter: p.meter(ctx, v), normalizePCM: normalize, stop: stop}, nil
 }
 
+// 通过任务消息提交文本，区分控制事件与实际音频数据，持续读取直至合成完成。
 func (s *dashscopeTTS) Run(ctx context.Context, texts <-chan string, emit func([]byte) error) (resultErr error) {
 	defer s.stop()
 	defer s.conn.CloseNow()
@@ -190,6 +191,7 @@ func (s *dashscopeTTS) Run(ctx context.Context, texts <-chan string, emit func([
 	}
 }
 
+// 将流式合成适配为一次性语音输出，供普通消息朗读和功能验证使用。
 func runDashscopeSpeech(ctx context.Context, p *CompatibleProvider, v Profile, text string) ([]byte, string, error) {
 	format := v.ResponseFormat
 	if format == "" {

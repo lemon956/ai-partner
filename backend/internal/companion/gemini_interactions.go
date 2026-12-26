@@ -12,6 +12,7 @@ import (
 	"strings"
 )
 
+// 将通用模型输入转换为 Gemini 交互协议，文本、媒体和工具部分各自编码。
 func interactionsAdapter() ProtocolAdapter {
 	d := ProtocolDefinition{ID: "gemini.interactions", Driver: "gemini.interactions", Name: "文字、图片与音频 · Gemini Interactions", Version: 1, Transport: "http", Framing: "json / typed step sse", ModelField: "model_id", NativeTools: true, Capabilities: []string{"chat", "vision", "image", "stt", "tts"}, Invocations: []string{"request_response", "server_stream"}, CapabilityInvocations: map[string][]string{"image": {"request_response"}, "stt": {"request_response"}, "tts": {"request_response"}}, InputSources: []string{"inline", "upload"}, Paths: map[string]string{"chat": "/v1beta/interactions", "vision": "/v1beta/interactions", "image": "/v1beta/interactions", "stt": "/v1beta/interactions", "tts": "/v1beta/interactions"}, Description: "原生 Step、工具参数增量及 function_result。音频/图片与文字操作独立配置，默认 store=false；背景任务使用任务驱动。"}
 	a := ProtocolAdapter{Definition: d, LegacyAdapter: "explicit", Native: runNativeGeneration}
@@ -178,6 +179,7 @@ func interactionsMedia(ctx context.Context, p *CompatibleProvider, v Profile, in
 	return parts, nil
 }
 
+// 从响应帧中提取可消费的增量，流式调用需保留跨帧的上下文。
 func decodeInteractionsFrame(data []byte, stream bool, c *nativeCollector) error {
 	var v struct {
 		Event      string `json:"event_type"`

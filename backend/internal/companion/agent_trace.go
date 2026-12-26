@@ -15,6 +15,8 @@ import (
 var publicModelID = regexp.MustCompile(`^[A-Za-z0-9_./:-]{1,180}$`)
 
 type agentTraceKey struct{}
+
+// 一个节点记录一次阶段执行。根节点标识整轮请求，父子关系用于还原并行和嵌套调用。
 type agentSpan struct {
 	store     *Store
 	trace, id string
@@ -62,6 +64,7 @@ func (a *agentSpan) write(q string, args ...any) bool {
 	return err == nil
 }
 
+// 创建请求级跟踪上下文，后续步骤通过上下文关联，无需在每层业务参数中传递标识。
 func (s *Store) beginAgentTrace(ctx context.Context, kind, conversation string) (context.Context, *agentSpan) {
 	if activeAgentSpan(ctx) != nil {
 		return beginAgentSpan(ctx, kind)
@@ -89,6 +92,7 @@ func beginAgentSpan(ctx context.Context, kind string) (context.Context, *agentSp
 	return context.WithValue(ctx, agentTraceKey{}, a), a
 }
 
+// 节点在成功、失败或取消时都需要结束，便于区分仍在运行的阶段与已完成的阶段。
 func (a *agentSpan) end(state string, attrs spanFields) {
 	if a == nil {
 		return
@@ -114,6 +118,7 @@ func bindAgentTrace(ctx context.Context, prefix, id string) {
 }
 
 // Restore the original parent after queue hand-off, callback or process restart.
+// 后台任务脱离原始请求后，根据已保存的关联信息接续原链路。
 func (s *Store) resumeAgentTrace(ctx context.Context, prefix, id string) context.Context {
 	if id == "" || activeAgentSpan(ctx) != nil {
 		return ctx

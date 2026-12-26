@@ -1,3 +1,4 @@
+// 公开文档只从明确列入导航的内容生成，构建过程不读取个人部署中的实际配置。
 // Build the public documentation from an explicit list. No private config is read.
 package main
 
@@ -58,6 +59,7 @@ var pages = []page{
 	{"开发与参考", "publishing", "镜像、APK 与网站发布"},
 }
 
+// 图片也使用明确清单，新增截图时需要同步检查公开范围及文档中的引用。
 // Only reviewed images referenced by the guides may ship.
 var screenshots = []string{
 	"login", "navigation", "connection", "protocol", "model", "binding", "verify",
@@ -83,6 +85,8 @@ func check(err error) {
 		log.Fatal(err)
 	}
 }
+
+// 根据目标仓库和站点路径重写文档链接，让同一份内容在源码和静态站中都能正常跳转。
 func link(href, repo string) string {
 	u, err := url.Parse(href)
 	if err != nil || u.IsAbs() || u.Host != "" || u.Path == "" {
@@ -102,6 +106,7 @@ func link(href, repo string) string {
 	return "https://github.com/" + repo + "/blob/main/" + u.String()
 }
 
+// 根据标题生成页内锚点，记录已使用的标识以区分同一页面中的重复标题。
 func heading(s string, used map[string]bool) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(s) {
@@ -123,6 +128,8 @@ func heading(s string, used map[string]bool) string {
 	used[id] = true
 	return id
 }
+
+// 从 Markdown 构建正文及目录，标题与锚点需要使用同一套规则保证导航可定位。
 func document(p page, repo string, src []byte) (template.HTML, []entry) {
 	md := goldmark.New(goldmark.WithExtensions(extension.GFM))
 	tree := md.Parser().Parse(text.NewReader(src))
@@ -156,6 +163,7 @@ func document(p page, repo string, src []byte) (template.HTML, []entry) {
 	return template.HTML(buf.String()), index
 }
 
+// 统一生成静态页面和供站内检索使用的数据，仓库名与版本由构建参数提供。
 func main() {
 	repo := flag.String("repo", "", "GitHub owner/repository")
 	ver := flag.String("version", "", "application version")

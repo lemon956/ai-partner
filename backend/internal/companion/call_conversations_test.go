@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 )
 
+// 电话与文字聊天的记录分开保存，助手主动开场不能凭空创建一条可供记忆提取的用户证据。
 func TestCallConversationTypesAndOpeningDoNotInventUserEvidence(t *testing.T) {
 	var openings atomic.Int32
 	app, remote := voiceTestApp(t, providerFunc(func(_ context.Context, _ Profile, m []ModelMessage, emit func(string) error) error {

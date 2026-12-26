@@ -1,3 +1,4 @@
+/* 仅客户端入口加载此文件。切换个人主题不应覆盖管理后台的表单或图表颜色。 */
 /* Only the client entry point imports this stylesheet. */
 .theme-choices {
   display: grid;
@@ -96,6 +97,7 @@
 .app-shell[data-theme="sky"][data-scenery="true"] :is(.chat-panel, .page-scroll) {
   background: var(--sky-art) center top / 100% min(275px, 36vh) no-repeat var(--bg-canvas);
 }
+/* 插画只占用欢迎区下方的空白，避免干扰正文阅读和消息点击。 */
 /* Only fill unused space below the welcome panel. No text or messages over the hills. */
 .app-shell[data-theme="sky"][data-scenery="true"] .message-scroll:has(> .welcome) {
   display: flex;

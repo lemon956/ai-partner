@@ -1,5 +1,6 @@
 package companion
 
+// 这些预设明确指定供应商原生协议，用户仍可自行选择其他兼容配置。
 // Native wire formats are optional presets, never vendor-name inference rules.
 func nativeServicePresets() []ServicePreset {
 	temperature := .5

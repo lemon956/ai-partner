@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 )
 
+// ProtocolAdapter 是协议声明和实际执行函数的对应表，同一协议可以支持多种调用方式。
 type ProtocolAdapter struct {
 	Jobs          JobProtocol
 	Live          func(context.Context, *CompatibleProvider, Profile, LiveOptions) (LiveSession, error)
@@ -39,6 +40,8 @@ func protocolDefinitions() []ProtocolDefinition {
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }
+
+// 构建内置协议注册表。新增协议时要同时检查能力声明、请求执行入口及管理端可编辑字段。
 func buildProtocolRegistry() map[string]ProtocolAdapter {
 	registry := map[string]ProtocolAdapter{}
 	add := func(id, name, legacy, transport, framing, modelField string, caps, modes, sources []string, paths map[string]string) {
@@ -183,6 +186,8 @@ func buildProtocolRegistry() map[string]ProtocolAdapter {
 	}
 	return registry
 }
+
+// 从模型选定操作中找到具体适配器，校验本轮需要的能力是否有对应实现。
 func (p *CompatibleProvider) operation(profile Profile, capability string) (Profile, ProtocolAdapter, error) {
 
 	resolved, err := profile.forOperation(capability)
@@ -206,6 +211,8 @@ func (p *CompatibleProvider) operation(profile Profile, capability string) (Prof
 func unsupportedProtocol(op string) error {
 	return ProviderError(fmt.Sprintf("协议适配器不支持 %s 操作", op))
 }
+
+// StreamMultimodal 负责把统一聊天消息送入选定协议，并通过增量回调返回文字和媒体。
 func (p *CompatibleProvider) StreamMultimodal(ctx context.Context, v Profile, m []ModelMessage, emit func(ProviderDelta) error) error {
 	if v.route != nil {
 		return p.routeText(ctx, v, m, emit)
@@ -348,6 +355,8 @@ func (p *CompatibleProvider) Rerank(ctx context.Context, v Profile, q string, do
 	}
 	return a.Rerank(ctx, p, v, q, docs)
 }
+
+// OpenASR 创建跨多个音频分片复用的识别会话，录音文件转写由 Transcribe 单独处理。
 func (p *CompatibleProvider) OpenASR(ctx context.Context, v Profile, o VoiceSettings) (ASRStream, error) {
 	if v.route != nil {
 		return routeCall(ctx, p, v, routeInput{live: true}, func(ctx context.Context, child Profile, _ *routeAttempt) (ASRStream, error) {

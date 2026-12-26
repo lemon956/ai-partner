@@ -39,6 +39,7 @@ type examPlan struct {
 	Count   int
 }
 
+// 将所选题库和评测模式展开为执行计划，作为样本量与费用预估的共同依据。
 func examPlans(b benchmarkCatalog) ([]examPlan, error) {
 	extra, err := decodeBenchmark(examData)
 	if err != nil {

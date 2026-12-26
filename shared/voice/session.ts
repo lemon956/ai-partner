@@ -5,6 +5,7 @@ export type VoicePhase='listening'|'hearing'|'transcribing'|'thinking'|'speaking
 export type VoiceTurn={done:Promise<void>;cancel:()=>Promise<void>};
 export type VoiceServices={file:(wav:ArrayBuffer)=>Promise<LocalAudio>;transcribe:(audio:LocalAudio)=>MediaTask<string>;speech:(text:string)=>MediaTask<{data:ArrayBuffer;mime:string}>;player:(data:ArrayBuffer,mime:string,ended:()=>void,failed:()=>void)=>Promise<AudioPlayer>;send:(text:string,event:(value:StreamEvent)=>void)=>VoiceTurn;state:(phase:VoicePhase)=>void;event:(value:StreamEvent)=>void;error:(message:string)=>void};
 export type VoiceOptions=Partial<VADOptions>&{bargeInMode?:string;bargeInMinimumMS?:number;bargeIn?:boolean;maxPlaybackCharacters?:number};
+// 分段语音会话将录音、识别、聊天、合成与播放串联，每一步都可能被用户打断。
 export class VoiceSession{
  private muted=false;private inputEpoch=0;
  private active=true;private epoch=0;private hearing=false;private processing=false;private clips:Int16Array[]=[];private words:string[]=[];private transcript:MediaTask<string>|null=null;private turn:VoiceTurn|null=null;private fence=Promise.resolve();
@@ -18,6 +19,7 @@ export class VoiceSession{
  private phase(phase:VoicePhase){if(this.active)this.services.state(phase);}
  setMuted(value:boolean){this.muted=value;this.inputEpoch++;this.vad.reset();this.hearing=false;this.clips=[];this.words=[];if(value)this.transcript?.abort();this.idle();}
  push(frame:Int16Array){if(this.muted)return;if((this.options.bargeIn===false||this.options.bargeInMode==='manual')&&(!this.responseDone||this.player||this.synthesizing||this.texts.length||this.audio.length))return;if(this.active)this.vad.push(frame,this.player!==null);}
+ // 打断时同时取消生成与待播放内容，旧回调不能再推动新轮次的状态。
  interrupt(){
   this.epoch++;const previous=this.turn;this.turn=null;
   if(previous)this.fence=Promise.all([this.fence,previous.cancel().catch(()=>{}),previous.done.catch(()=>{})]).then(()=>{});
@@ -26,6 +28,7 @@ export class VoiceSession{
  settled():Promise<void>{return this.fence;}
  stop(){if(!this.active)return;this.interrupt();this.active=false;this.transcript?.abort();this.transcript=null;this.clips=[];this.words=[];this.vad.reset();this.services.state('stopped');}
  private idle(){if(!this.hearing&&!this.processing&&this.responseDone&&!this.player&&!this.preparing&&!this.synthesizing&&!this.texts.length&&!this.audio.length)this.phase('listening');}
+ // 串行消费待处理的语音输入，确保较早发言的识别结果不会排在较晚发言之后。
  private async drain(){
   if(this.processing||!this.active)return;this.processing=true;
   try{
@@ -46,6 +49,7 @@ export class VoiceSession{
   this.turn=this.services.send(text,event=>{if(!this.active||current!==this.epoch)return;this.services.event(event);if(event.event==='image')this.receivedImage=true;if(event.event==='delta')this.enqueue(event.data.text);});
   void this.turn.done.then(()=>{if(this.active&&current===this.epoch){this.responseDone=true;this.turn=null;this.enqueue('',true);if(this.receivedImage&&this.characters===0)this.enqueue('图片已准备好，请查看对话记录。',true);this.idle();}},error=>{if(this.active&&current===this.epoch){this.responseDone=true;this.turn=null;this.texts=[];this.services.error((error as Error).message);this.idle();}});
  }
+ // 连续生成的多个句段分开合成，合成结束与播放器消费完成分别跟踪。
  private async synthesize(){
   if(this.synthesizing||!this.active)return;const current=this.epoch;this.synthesizing=true;
   try{while(this.active&&current===this.epoch&&this.texts.length&&this.audio.length<2){this.synthesis=this.services.speech(this.texts.shift()!);const audio=await this.synthesis.done;if(!this.active||current!==this.epoch)return;this.audio.push(audio);void this.play();}}

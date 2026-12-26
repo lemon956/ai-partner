@@ -11,6 +11,7 @@ export type Portrait = {
 export const initial: Portrait={mode:'builtin',angle:0,zoom:1};
 
 // Per browser origin and companion. Saving a replacement is one atomic write.
+// 浏览器单独保存大型模型二进制资源，轻量选择信息与模型内容分别管理。
 export function portraitStore(key: string, value?: Portrait): Promise<Portrait> {
   return new Promise((resolve,reject)=>{
     const open = indexedDB.open('partner-call-avatars',1);
@@ -40,6 +41,7 @@ export function portraitStore(key: string, value?: Portrait): Promise<Portrait> 
 // Legacy local imports and the standalone preview never become upload sources.
 export const cacheKey=(bot:string,preview:boolean)=>preview?bot:'synchronized:'+bot;
 type Metadata={frame?:string;id:string;name:string;size:number};
+// 核对后台绑定的形象与本地版本，只有资源需要更新时才重新下载。
 export async function syncPortrait(bot:string,stored:Portrait,signal:AbortSignal):Promise<Portrait>{
   const base='/api/companions/'+encodeURIComponent(bot)+'/portrait';
   const request=async(path:string)=>{

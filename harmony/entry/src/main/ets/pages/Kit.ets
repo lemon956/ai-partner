@@ -19,6 +19,7 @@ export function panelStyle(): SheetOptions {
 let activeUI: UIContext | undefined
 export function attachUI(ui: UIContext): void { activeUI=ui }
 export function toast(text: string): void { activeUI?.getPromptAction().showToast({message:text,duration:2600}) }
+// 把常见接口错误整理成用户可理解的提示，供不同页面使用统一反馈方式。
 export function failure(error: Error): void { toast(message(error)) }
 export async function confirm(title: string, text: string, label: string='继续'): Promise<boolean> {
   try {
@@ -28,6 +29,7 @@ export async function confirm(title: string, text: string, label: string='继续
     return result.index===1
   } catch (_) { return false }
 }
+// 统一构建系统选项弹窗，将用户选择结果返回给发起页面。
 export async function choose(title: string, options: string[]): Promise<number> {
   try {
     const colors=colorsFor(AppStorage.get<boolean>('skyTheme')??false)

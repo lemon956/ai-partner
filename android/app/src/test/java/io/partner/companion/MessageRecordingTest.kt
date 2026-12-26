@@ -70,6 +70,7 @@ class MessageRecordingTest {
         }
         assertTrue(host.composer!!.text.contains(text))
     }
+    // 使用实际 PCM 数据核对录音容器和提交次数，防止仅改文件名就把错误格式交给转写服务。
     @Test fun endingMessageRecordingUploadsRealPcmWavOnceAndPreservesTheDraft()=fixture { host,mic,server ->
         server.enqueue(MockResponse().setBody("{\"text\":\"今天的录音\"}"))
         host.composer!!.setText("原有草稿")
@@ -81,6 +82,7 @@ class MessageRecordingTest {
         mic.frame(audio);host.media.cancelRecording();assertEquals(1,mic.stops);assertEquals(1,server.requestCount)
         assertTrue(host.messages.isEmpty()) // Transcription alone does not send or save a chat message.
     }
+    // 模拟取消和末尾采集回调交错到达，取消后不能把剩余录音当作一次正常发送。
     @Test fun cancellingRecordingDropsQueuedFramesAndDoesNotUpload()=fixture { host,mic,server ->
         host.media.toggleRecording();mic.frame(pcm(6400));host.media.cancelRecording()
         mic.frame(pcm(6400));mic.error("旧录音已停止")

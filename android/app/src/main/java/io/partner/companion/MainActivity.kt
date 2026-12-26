@@ -20,6 +20,7 @@ import okhttp3.Call
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
+// 原生应用入口负责协调页面、会话与系统回调。各页面通过 MainActivity 扩展函数复用当前连接和视图状态。
 class MainActivity : Activity() {
     val api = ApiClient()
     lateinit var store: SessionStore
@@ -94,6 +95,7 @@ class MainActivity : Activity() {
  val permissionActions=mutableMapOf<String,()->Unit>()
     var foreground = false
 
+    // 恢复本机偏好和会话，处理普通启动或其他应用发来的分享，避免在页面准备好之前操作控件。
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         wideLayout=resources.configuration.screenWidthDp>=600
@@ -127,6 +129,7 @@ class MainActivity : Activity() {
         navigate("app_settings")
         scroll.post { if(page=="app_settings")scroll.scrollTo(0,position) }
     }
+    // 页面共用工具栏、滚动容器和输入区，切换内容时按当前页面更新可见性和布局。
     private fun buildScaffold() {
         root = column().apply { setBackgroundColor(Palette.canvas) }
         if(store.showScenery)root.background=Scenery(this,false)
@@ -160,9 +163,11 @@ class MainActivity : Activity() {
         NativeDraftStore.save(this);out.putBoolean("share_handled",shareInbox.launchHandled&&!shareInbox.receiving);out.putString("privacy_return",privacyReturnDestination);out.putString("agenda_tab",agendaTab);out.putString("companion_id",companionID);out.putString("companion_name",activeCompanionName);out.putString("conversation",selected); out.putString("draft",composer?.text?.toString() ?: draft); out.putString("page",page)
         super.onSaveInstanceState(out)
     }
+    // 应用已在运行时，后续分享可能直接交给现有 Activity，需走与首次启动相同的接收流程。
     override fun onNewIntent(intent:Intent) { super.onNewIntent(intent);chatMaps.close();setIntent(intent);if(ShareInbox.accepts(intent)){handleIncomingShare(intent);return};val server=intent.getStringExtra("server");if(server!=null&&server!=store.current().base) { toast("此通知来自另一个后端，请先切换对应连接。");return };val id=intent.getStringExtra("conversation").orEmpty();if(id.isNotBlank())openConversation(id) else { navigate("agenda");showAgenda("notifications") } }
     private fun handleIncomingShare(value:Intent){if(callDialog!=null)stopCall();if(page!="chat")navigate("chat");shareInbox.receive(value)}
     override fun onResume() { super.onResume(); foreground=true; refreshPrivacyOnResume();nativeActions.resume();shareInbox.resume();if(privacy.allowed("calendar"))calendar.start(); notices.start();if(store.current().token.isNotEmpty())BackgroundSync.schedule(this);if(page=="chat" && selected.isNotEmpty() && !sending)loadMessages();if(page=="agenda")showAgenda(agendaTab);if(page=="calendar_settings"){body.removeAllViews();showCalendarSettings()} }
+    // 进入后台时停止只服务于当前可见界面的工作，避免后台回调继续改动过期视图。
     override fun onStop() {
         chatOperations.stop()
         portraitPreview?.close();portraitPreview=null
@@ -170,6 +175,7 @@ class MainActivity : Activity() {
         historyDialog?.dismiss();super.onStop()
     }
     override fun onDestroy() { chatMaps.close();main.removeCallbacksAndMessages(null); api.cancelAll(); calendar.close();notices.close();io.shutdown(); super.onDestroy() }
+    // 系统文件选择、拍照和联系人选择都可能从外部页面返回，按请求来源分派到原处理模块。
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
         if(!nativeActions.result(requestCode,resultCode,data))media.result(requestCode,resultCode,data)
@@ -182,6 +188,7 @@ class MainActivity : Activity() {
         val id=DevicePrivacy.fromPermissions(names)?:return
         requirePrivacyAccess(id,"此操作需要允许访问${privacy.access(id).title}。",action)
     }
+    // 切换页面时同步管理页面版本和资源生命周期。异步结果返回后需复核版本再更新界面。
     fun navigate(destination:String) {
         if(destination!="chat")chatMaps.close()
         if(destination!="call_settings")voiceprintCalibrationCancel?.invoke()
@@ -200,6 +207,7 @@ class MainActivity : Activity() {
         if(foreground&&previous!=destination)AppMotion.page(scroll,forward=!(destination=="chat"||destination=="preferences"&&previous!="chat"||previous=="calendar_devices"&&destination=="calendar_settings"||previous in listOf("privacy","calendar_settings","app_settings","connection","usage")&&destination !in listOf("privacy","calendar_devices")),secondary=previous in secondaryPages||destination in secondaryPages)
     }
     private val secondaryPages=setOf("service_editor","profile","preferences","memory","agenda","connection","usage","privacy","app_settings","calendar_settings","calendar_devices","share_target","call_settings")
+    // 统一处理返回动作，先退出当前层级再考虑离开应用，和系统返回键保持一致。
     fun handleBackNavigation(){
         when {page=="share_target"->navigate("chat");page=="call_settings"->navigate("preferences");page=="calendar_devices"->navigate("calendar_settings");page=="calendar_settings"->navigate("app_settings");page=="app_settings"->navigate("preferences");page=="privacy"->navigate(privacyReturnDestination);page=="service_editor"->navigate("connection");page=="connection"||page=="usage"->navigate("profile");page=="agenda"&&agendaTab=="life"->showAgenda("calendar");page=="memory"||page=="agenda"->navigate("preferences");page!="chat"->navigate("chat");else->finish()}
     }
@@ -238,6 +246,7 @@ class MainActivity : Activity() {
     fun choose(title:String,items:List<String>,selected:(Int)->Unit) { AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _,i->selected(i) }.setNegativeButton("取消",null).show() }
     fun needConnection():Boolean { if(store.current().token.isNotEmpty())return false;emptyState("连接你的个人空间","连接后，记忆与日程会在这里与你相伴。",actionTitle="连接服务") { navigate("connection") };return true }
 
+    // 工具栏在聊天和子页面间复用，重建时同步更新标题、返回入口和可用操作。
     fun setToolbar(title:String,actions:List<Pair<String,Pair<String,()->Unit>>> = emptyList()) {
         topBar.removeAllViews()
         if(page in secondaryPages) {

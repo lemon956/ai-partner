@@ -43,6 +43,7 @@ export class Device {
     this.calendars=new Calendars(context,store,api,()=>this.allowed('calendar'))
   }
   private key(k: string): string { return 'allow.'+k+(k==='calendar' ? '.'+this.api.base : '') }
+  // 合并应用内开关和系统授权，区分用户已停用、仍需弹窗与可以直接使用的能力。
   state(k: string): string {
     if (!names[k] || (['contacts','dialer'].includes(k) && !canIUse('SystemCapability.Applications.Contacts'))) return 'unavailable'
     if (!this.store.enabled(this.key(k),k!=='calendar')) return 'disabled'
@@ -68,6 +69,7 @@ export class Device {
       return true
     } finally { this.prompting=false }
   }
+  // 请求授权后重新读取实际权限，调用者根据最终状态决定是否继续原操作。
   async grant(k: string, enabled: boolean = true): Promise<void> {
     if (!names[k]) throw new Error('本机不支持此项权限')
     if (!enabled) {
@@ -92,6 +94,7 @@ export class Device {
     if (k==='calendar') { await this.calendars.configure(); await this.calendars.tick(true) }
   }
   ctxPrompt: (title: string,text: string)=>Promise<boolean> = async (_title:string,_text:string): Promise<boolean> => false
+  // 生成当前设备可提供的能力快照，让聊天和实时电话使用一致的授权信息。
   snapshot(): Obj {
     const perms: Obj={}
     for (const k of Object.keys(names)) {
@@ -119,6 +122,7 @@ export class Device {
     if (canIUse('SystemCapability.Applications.Contacts')) await call.makeCall(this.ctx,number)
     else throw new Error('此设备没有拨号器')
   }
+  // 通过系统代理提醒创建计时任务，保留系统返回的标识供后续查看和取消。
   async clock(params: Obj, timer: boolean): Promise<void> {
     const title=str(params,'label') || (timer?'倒计时':'闹钟')
     if (!this.allowed('notifications')) throw new Error('需要允许系统通知才能设置闹钟和倒计时')
@@ -144,6 +148,7 @@ export class Device {
     await reminder.cancelReminder(Number(key))
     this.store.put('clocks',JSON.stringify(this.clocks().filter(c=>str(c,'id')!==key)))
   }
+  // 核对动作归属及状态，领取后交给对应系统接口，最终以可验证的回执更新服务端。
   async action(a: Obj, cancel: boolean, choose: (name:string,number:string)=>void,
     current?: ()=>boolean): Promise<Obj> {
     if (this.operating || str(a,'device_id')!==this.store.device || str(a,'status')!=='pending') throw new Error('操作不可用或正在处理')

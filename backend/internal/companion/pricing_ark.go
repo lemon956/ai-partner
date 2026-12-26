@@ -21,6 +21,7 @@ func (q quote) accountID() string {
 
 // Volcengine management API Signature V4. The signed destination is fixed,
 // independent of any editable inference URL, paths, query or custom headers.
+// 使用账号级凭据访问方舟计费接口，区分管理接口签名和普通模型推理认证。
 func (b *pricingBatch) arkRequest(ctx context.Context, q quote, action string, payload, reply any) error {
 	const host = "ark.cn-beijing.volcengineapi.com"
 	const signed = "content-type;host;x-content-sha256;x-date"
@@ -133,6 +134,8 @@ func parseArkWindow(p *UsagePrice, window string) bool {
 	}
 	return true
 }
+
+// 将平台价格项转换为统一费率，保留计量单位、适用条件和时间窗口。
 func (g arkGroup) rate(region string, at time.Time) (UsagePrice, bool) {
 	p := UsagePrice{Currency: "CNY"}
 	p.Tier = "按量推理"
@@ -265,6 +268,7 @@ type arkActivationResult struct {
 	err  error
 }
 
+// 查询实际开通状态，为判断账号是否具备对应额度提供依据。
 func (b *pricingBatch) activation(ctx context.Context, q quote, withQuota bool) (arkActivation, error) {
 	if b.activations == nil {
 		b.activations = map[string]arkActivationResult{}
@@ -287,6 +291,7 @@ func (b *pricingBatch) activation(ctx context.Context, q quote, withQuota bool) 
 	return item, err
 }
 
+// 核对额度所属资源和有效期，避免把其他模型或过期权益算进当前可用量。
 func (b *pricingBatch) arkQuota(ctx context.Context, q quote) ([]allowance, error) {
 	item, err := b.activation(ctx, q, true)
 	if err != nil {

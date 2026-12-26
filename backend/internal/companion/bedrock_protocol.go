@@ -16,6 +16,7 @@ func bedrockAdapter() ProtocolAdapter {
 	return ProtocolAdapter{Definition: ProtocolDefinition{ID: "bedrock.converse", Name: "文字对话与图片理解 · Bedrock Converse", Version: 1, Driver: "bedrock.converse", Capabilities: []string{"chat", "vision"}, Invocations: []string{"request_response", "server_stream"}, Transport: "http", Framing: "json / aws eventstream", ModelField: "model_id", Paths: map[string]string{"chat": "/model/{{model_id}}/converse", "stream": "/model/{{model_id}}/converse-stream"}}, LegacyAdapter: "explicit", Chat: runBedrockConverse}
 }
 
+// 适配 Bedrock 对话消息和工具结构，按调用方式选择解析完整响应或事件流。
 func runBedrockConverse(ctx context.Context, p *CompatibleProvider, v Profile, messages []ModelMessage, emit func(ProviderDelta) error) (resultErr error) {
 	meter := p.meter(ctx, v)
 	defer func() { meter.err = resultErr; meter.finish() }()
@@ -111,6 +112,7 @@ func runBedrockConverse(ctx context.Context, p *CompatibleProvider, v Profile, m
 
 // Bound the complete frame before handing it to the SDK decoder. The SDK then
 // verifies the prelude, headers and CRC rather than treating binary bytes as SSE.
+// 按二进制事件帧的长度信息读取完整消息，避免把一次网络读取误当作一条事件。
 func readAWSModelEvent(reader io.Reader) (eventstream.Message, error) {
 	var prelude [12]byte
 	if _, err := io.ReadFull(reader, prelude[:]); err != nil {

@@ -9,6 +9,7 @@ import { ImagePicker, ImagePreviews } from '../../frontend/src/Multimodal';
 
 type Check={operation:string;invocation:string;capability:Capability;ok:boolean;scope:string;checked_at:string};
 
+// 单模型测试根据能力选择样例和调用方式，结果只代表本次接口测试，不替代业务用途验证。
 export default function ModelDiagnostics({ model, disabled, names, endpoints,protocols=[] }: { model: ModelProfile; endpoints:ModelEndpoint[]; disabled: boolean; names: Record<Capability, string>;protocols?:ProtocolDefinition[] }) {
   const [text, setText] = useState(''), [query, setQuery] = useState('喜欢什么饮料');
   const [inputs, setInputs] = useState('用户喜欢茶\n用户偏爱茶饮\n用户使用 fish shell');
@@ -51,6 +52,7 @@ export default function ModelDiagnostics({ model, disabled, names, endpoints,pro
     } catch (e) { if (active.current) setError(abort.signal.aborted ? '测试已取消。' : (e as Error).message); }
     finally { if (active.current) setTesting(null); if (controller.current === abort) controller.current = null; }
   }
+  // 读取诊断用的录音样例，为文件转写和流式识别准备各自要求的输入。
   async function readAudio(file?: File) {
     if (!file) return;
     setError(''); setAudio(null); setReading(true);

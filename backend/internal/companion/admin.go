@@ -11,6 +11,7 @@ import (
 	"time"
 )
 
+// 在文件配置快照中补充模型目录所需的端点凭据和回调密钥状态，供管理端判断缺项。
 func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) error {
 	if s.Manager == nil {
 		return httpError{503, "尚未启用文件配置管理。"}
@@ -62,6 +63,7 @@ func (s *Server) adminConfig(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// 更新请求从管理端传入，底层配置管理器负责校验并持久化，避免接口直接改写运行中的对象。
 func (s *Server) updateAdminConfig(w http.ResponseWriter, r *http.Request) error {
 	if s.Manager == nil {
 		return httpError{503, "尚未启用文件配置管理。"}
@@ -138,6 +140,8 @@ func (s *Server) modelCatalog(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, c)
 	return nil
 }
+
+// 返回管理端前展开模型连接与操作，补齐旧配置中的认证方式、路由成员标识和用途调用方式。
 func prepareAdminCatalog(c *ModelCatalog) {
 	c.RouterMemberIDs = map[string]string{}
 	for _, r := range c.Routers {
@@ -227,6 +231,7 @@ func (s *Server) importModelCatalog(w http.ResponseWriter, r *http.Request) erro
 	return s.modelCatalog(w, r)
 }
 
+// 单模型连接测试按实际协议选择最小请求。功能概览里的用途验证另有业务样例，两类结果独立记录。
 func (s *Server) testModelConnection(w http.ResponseWriter, r *http.Request) (resultErr error) {
 	settings, err := s.currentSettings(r.Context())
 	if err != nil {
@@ -469,6 +474,7 @@ func (s *Server) testModelConnection(w http.ResponseWriter, r *http.Request) (re
 // One opaque PNG and one second of 16 kHz mono PCM silence for connection probes.
 const testPixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC"
 
+// 合成带完整文件头的静音样本，识别测试无需读取用户的真实录音。
 func silentWAV() []byte {
 	data := make([]byte, 44+32000)
 	copy(data, "RIFF")

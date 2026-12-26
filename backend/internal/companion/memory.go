@@ -21,6 +21,7 @@ const extractionPrompt = `你负责从用户原话中提取值得长期保留的
 {"memories":[{"content":"用户明确陈述的内容","kind":"fact|preference|event|agreement"}]}
 通过结构校验的明确用户陈述会自动写入长期记忆，用户可随时修正或遗忘。`
 
+// MemoryWorker 在请求处理之外执行记忆任务。每次领取后读取生效配置，避免长时间使用旧的模型绑定。
 type MemoryWorker struct {
 	embeddingProvider *CompatibleProvider
 	Store             *Store
@@ -51,6 +52,8 @@ func decodeObject(data []byte, target any) error {
 func (w *MemoryWorker) RunOnce(ctx context.Context) (bool, error) {
 	return w.runOnce(ctx, "")
 }
+
+// 单次执行既要处理队列是否为空，也要区分任务失败与队列本身读写失败，便于控制下一次轮询。
 func (w *MemoryWorker) runOnce(ctx context.Context, queue string) (bool, error) {
 	settings, err := w.settings(ctx)
 	if err != nil {
@@ -73,6 +76,7 @@ func (w *MemoryWorker) runOnce(ctx context.Context, queue string) (bool, error) 
 		jobCtx, step := beginAgentSpan(linked, "memory_job")
 		worked, jobErr := w.runMemoryJob(usageConversation(jobCtx, job.ConversationID), *job, settings)
 		if step != nil {
+			// 某些模型错误已记录进任务状态，函数返回成功只代表状态已保存，跟踪记录仍要反映任务结果。
 			// Failed model jobs can persist their failure while returning nil.
 			state := agentState(jobErr)
 			var stored string
@@ -148,6 +152,7 @@ func (w *MemoryWorker) runOnce(ctx context.Context, queue string) (bool, error) 
 	return true, w.Store.CompleteJob(ctx, job.ID, message)
 }
 
+// Run 分开处理显式记忆请求与周期性后台任务，减少大批量提取对用户即时指令的影响。
 func (w *MemoryWorker) Run(ctx context.Context) {
 	done := make(chan struct{})
 	go func() { defer close(done); w.runQueue(ctx, "explicit") }()
@@ -184,6 +189,7 @@ func BuildContextWithProvider(ctx context.Context, store *Store, settings Settin
 	return buildContextWithCapabilities(ctx, store, settings, conversationID, query, provider, nil)
 }
 
+// 根据剩余上下文空间选择能力信息的详细程度，长诊断内容需要为实际对话让出空间。
 func capabilityContext(reports []CapabilityDiagnosis, available int) string {
 	if len(reports) == 0 {
 		return ""
@@ -206,6 +212,7 @@ func capabilityContext(reports []CapabilityDiagnosis, available int) string {
 	return rule + "\n" + strings.Join(diagnosisOrder, ",") + "\n"
 }
 
+// 整合机器人身份、当前能力、用户长期记忆与近期历史。这些来源的可信边界和裁剪优先级不同。
 func buildContextWithCapabilities(ctx context.Context, store *Store, settings Settings, conversationID, query string, provider *CompatibleProvider, reports []CapabilityDiagnosis) ([]ModelMessage, []Memory, error) {
 	state, err := store.ConversationMemoryState(ctx, conversationID)
 	if err != nil {
@@ -252,6 +259,7 @@ func buildContextWithCapabilities(ctx context.Context, store *Store, settings Se
 		data = append(data, memoryPromptItem(item))
 	}
 	encoded, _ := json.Marshal(data)
+	// 先控制可重新生成的记忆摘要与衍生内容的长度，尽量为用户原话保留空间。
 	// Bound derived memory before trimming verbatim conversation or rejecting the latest input.
 	memoryBudget := max(1024, settings.Memory.ContextTokens/2)
 	for len(data) > 0 && estimatedTokens(string(encoded)) > memoryBudget {
@@ -317,6 +325,7 @@ func buildContextWithCapabilities(ctx context.Context, store *Store, settings Se
 	if window == 0 {
 		window = 32768
 	}
+	// 预留最新输入和一部分对话窗口后，再决定能附带多少能力诊断细节。
 	// Reserve the newest input and a share of the window for history before
 	// deciding how much diagnostic detail to include.
 	latest := 0
@@ -363,6 +372,7 @@ func buildContextWithCapabilities(ctx context.Context, store *Store, settings Se
 		history = history[:len(history)-1]
 	}
 	result := []ModelMessage{{Role: "system", Content: instruction}}
+	// 选取历史时从近到远，发送给模型时恢复为正常时间顺序，避免颠倒问题和回答。
 	for i := len(history) - 1; i >= 0; i-- {
 		result = append(result, history[i])
 	}
@@ -373,6 +383,7 @@ func buildContextWithCapabilities(ctx context.Context, store *Store, settings Se
 }
 
 // Walk newest first to keep the latest message complete; image bytes have a separate budget.
+// 按轮数、字符数和媒体预算截取短期上下文，最近一条消息优先完整保留。
 func boundedHistory(messages []Message, policy MemoryPolicy) []ModelMessage {
 	imageBudget := 4
 	history, budget := make([]ModelMessage, 0, policy.HistoryMessages), policy.ContextCharacters

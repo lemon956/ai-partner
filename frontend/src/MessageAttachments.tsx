@@ -3,11 +3,13 @@ import {api,attachmentBlob,type Message,type MessageAttachment} from './api';
 export default function MessageAttachments({message,updated}:{message:Message;updated:(message:Message)=>void}){
  return <>{message.attachments?.map(file=><Attachment key={file.id} file={file} message={message} updated={updated}/>)}</>;
 }
+// 根据附件类型选择展示方式，尚在生成的视频通过任务状态更新，已完成文件按需读取。
 function Attachment({file,message,updated}:{file:MessageAttachment;message:Message;updated:(message:Message)=>void}){
  const [url,setURL]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[retry,setRetry]=useState(0);const update=useRef(updated),mounted=useRef(true),blobRequest=useRef<AbortController|null>(null);update.current=updated;
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;blobRequest.current?.abort()}},[]);
  useEffect(()=>()=>{if(url)URL.revokeObjectURL(url)},[url]);
  useEffect(()=>{if(file.kind!=='video_job')return;const controller=new AbortController();let timer:ReturnType<typeof setTimeout>;
+ // 只轮询当前生成任务，得到最终结果后交给父级刷新对应消息。
  async function poll(){try{const state=await api<{state:string;error:string}>(`/video-generations/${file.id}`,'GET',undefined,controller.signal);if(['succeeded','failed','canceled'].includes(state.state)){const items=await api<Message[]>(`/conversations/${message.conversation_id}/messages`,'GET',undefined,controller.signal);const fresh=items.find(m=>m.id===message.id);if(fresh)update.current(fresh);}else timer=setTimeout(()=>void poll(),3000);}catch(e){if(!controller.signal.aborted)setError((e as Error).message)}}
  void poll();return()=>{controller.abort();clearTimeout(timer)};
  },[file.id,file.kind,message.id,message.conversation_id,retry]);

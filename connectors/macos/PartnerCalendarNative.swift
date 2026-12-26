@@ -1,6 +1,7 @@
 import Foundation
 import EventKit
 
+// 通过 EventKit 访问当前用户授权的日历，串行队列用于协调对共享事件存储的访问。
 public class PartnerCalendarNative {
  private static let store = EKEventStore()
  private static let queue = DispatchQueue(label: "partner.calendar")
@@ -8,6 +9,7 @@ public class PartnerCalendarNative {
   let object: [String: Any] = ok ? ["ok": true, "result": value] : ["ok": false, "error": String(describing: value)]
   return String(data: (try? JSONSerialization.data(withJSONObject: object)) ?? Data(), encoding: .utf8) ?? "{}"
  }
+ // 解析连接器的命令并处理系统授权，授权回调结束后再执行具体日历操作。
  public static func invoke(_ payload: String, _ done: @escaping (String) -> Void) {
   guard let raw=payload.data(using:.utf8), let p=(try? JSONSerialization.jsonObject(with:raw)) as? [String:Any] else {done(reply(false,"请求无效"));return}
   let execute = { queue.async {
@@ -28,6 +30,7 @@ public class PartnerCalendarNative {
   let f=ISO8601DateFormatter();if let d=f.date(from:text){return d}
   f.formatOptions=[.withInternetDateTime,.withFractionalSeconds];guard let d=f.date(from:text) else {throw fail("日期格式无效")};return d
  }
+ // 为同步事件生成可识别的标记，用于后续定位和重复写入检查。
  private static func marker(_ notes:String) -> String {
   guard let range=notes.range(of:"\\[partner:[A-Za-z0-9_-]+\\]",options:.regularExpression) else {return ""}
   return String(notes[range].dropFirst().dropLast())

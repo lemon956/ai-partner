@@ -5,6 +5,7 @@ import type {BiographyLibrary} from '../../shared/biography';
 import PersonaPresets from './PersonaPresets';
 import './companion-library.css';
 const PortraitPanel=lazy(()=>import('./PortraitPanel'));
+// 每个机器人单独维护启用状态、称呼和人物档案引用，个人长期记忆的共享范围由记忆设置控制。
 export default function RobotPanel({robots,library,changed,defaultName}:{robots:RobotProfile[];defaultName:string;library:BiographyLibrary;changed:(value:RobotProfile[])=>void}){
  const [selected,setSelected]=useState(robots[0]?.id||'');
  const current=robots.find(r=>r.id===selected)||robots[0];

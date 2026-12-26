@@ -16,6 +16,7 @@ import { feedback } from '../core/Haptics'
 import { BackTitle, panelStyle, barPadding, gutter, headerHeight } from './Kit'
 import { Glyph, Action, Segments, OptionRow, toast, failure, confirm, choose, danger } from './Kit'
 
+// 一份草稿保存文字、附件、录音和本次发送标识。切换对话后能够恢复未发送内容。
 class Draft {
   text: string=''
   items: Obj[]=[]
@@ -102,6 +103,7 @@ export struct Chat {
   private sharedKey: string=''
   private focusPoint?: Point
   private alive: boolean=true
+  // 进入聊天时优先恢复最近使用的机器人，失效后再按可用机器人列表选择。
   aboutToAppear(): void {
     this.cached=new DraftCache(this.device.ctx.cacheDir,this.device.api.scope)
     this.bots=this.initialBots
@@ -114,6 +116,7 @@ export struct Chat {
     else this.error='请在管理后台启用机器人'
     this.videoTimer=setInterval(()=>this.poll(),2000)
   }
+  // 页面离开后使在途回调失效，停止录音、播放和定时更新，避免在隐藏页面继续刷新。
   aboutToDisappear(): void {
     this.persistDraft()
     this.alive=false
@@ -141,6 +144,7 @@ export struct Chat {
     else this.layer=''
   }
   private draftKey(): string {return id(this.bot)}
+  // 在当前服务和聊天范围内保存草稿，临时切换机器人后仍能找到原输入。
   private persistDraft(): void {
     if (this.device.api.closed || !id(this.bot)) return
     const data: Obj={text:this.draft,client:this.client,conversation:this.conversation,mode:this.mode}
@@ -178,6 +182,7 @@ export struct Chat {
     this.client=value.client
     this.audioMode=false
   }
+  // 切换机器人前保存原会话状态，新对话的消息和工具数据不能复用旧列表。
   private async switchTo(bot: Obj): Promise<void> {
     if (this.busy || this.recording) {toast('请先结束当前发送');return}
     this.stash()
@@ -202,6 +207,7 @@ export struct Chat {
     if (this.layer==='drawer') this.dismissDrawer()
     await this.load()
   }
+  // 消息和工具记录分别加载，只有请求代次仍然一致时才把结果交给当前页面。
   private async load(): Promise<void> {
     const rev=++this.generation
     this.error=''
@@ -220,6 +226,7 @@ export struct Chat {
     } catch(e) { if (rev===this.generation) this.error=message(e as Error) }
     finally { if (rev===this.generation) this.loading=false }
   }
+  // 同一帧内的多次增量更新合并滚动。主动发送时强制跟随，用户查看历史时保留阅读位置。
   private bottom(force: boolean=false): void {
     if (force) {this.following=true;this.forceBottom=true}
     if (this.frame!==-1 || !this.following || !this.forceBottom && !this.device.store.enabled('autoScroll')) return
@@ -231,6 +238,7 @@ export struct Chat {
       this.forceBottom=false
     },0)
   }
+  // 仅在页面活跃且没有其他检查进行时轮询，兼顾系统操作回执和异步视频任务。
   private async poll(): Promise<void> {
     if (!this.alive || !this.active || this.loading || this.polling || this.layer) return
     const rev=this.generation
@@ -245,6 +253,7 @@ export struct Chat {
     }
     this.polling=true
     try {
+      // 仍在流式接收的消息由原请求更新。这里按批次查询已转入后台跟踪的消息。
       const pending=this.messages.filter(m=>!!m['operation'] && str(m,'status')!=='streaming').slice(0,32)
       if (pending.length) {
         const denied=this.denied.slice()
@@ -257,6 +266,7 @@ export struct Chat {
         for (const update of updates) {
           if (update['operation']) continue
           const index=this.messages.findIndex(m=>id(m)===id(update))
+          // 结果对应的气泡可能已经在视口外，保留跳转标识，避免直接打断用户查看历史。
           if (index<0) continue
           if (index!==this.messages.length-1 || !this.following) this.receiptID=id(update)
           if (index>0) {
@@ -287,6 +297,7 @@ export struct Chat {
       if (this.alive && revision===this.historyRevision && this.layer==='drawer') this.identity=data
     } catch (_) { /* Keep the last known profile when offline. */ }
   }
+  // 加载抽屉使用的机器人与历史信息，显示与收起动画独立于数据请求。
   private async openDrawer(index: number=0): Promise<void> {
     if (this.recording || this.busy || this.closing) return
     const rev=++this.historyRevision
@@ -352,6 +363,7 @@ export struct Chat {
     } catch (e) { failure(e as Error) }
     finally {this.busy=false;this.adding=false}
   }
+  // 只有在确实需要发送消息时才创建缺失的会话，避免仅浏览机器人就产生空记录。
   private async ensureChat(): Promise<string> {
     if (this.conversation) return this.conversation
     const current=await this.device.api.get('/conversations','POST',{title:'新对话',companion_id:id(this.bot),kind:'chat'})
@@ -360,6 +372,7 @@ export struct Chat {
     this.bot['conversation_id']=id(current)
     return this.conversation
   }
+  // 将普通输入与系统分享统一到一条发送路径，组装请求前先固定输入和当前对话代次。
   private async send(shared?: Obj): Promise<void> {
     if (this.busy || this.loading || this.recording) return
     if (!id(this.bot) || this.bot['archived']) { toast('请先选择已开启的机器人');return }
@@ -382,6 +395,7 @@ export struct Chat {
       if (rev!==this.generation) return
       if (shared) {
         if (this.lastShared===client) {
+          // 重试同一份分享时先核对服务端回执，已经接收的内容只需重新加载历史。
           try {
             const receipt=await api.get(base+'/message-receipts/'+client)
             if (receipt['accepted']) { this.inbox='';await this.load();return }
@@ -391,6 +405,7 @@ export struct Chat {
         const uris=(shared['files']||[]) as string[]
         for (const uri of uris) files.push(await attachment(api,uri))
       }
+      // 图片可以随本轮直接提交，其他文件通过上传后取得的附件标识引用。
       const images=files.filter(f=>!!f['data'])
       const ids=files.filter(f=>!f['data']).map(f=>id(f))
       const configured=obj(this.caps['configured'])
@@ -405,6 +420,7 @@ export struct Chat {
         await this.load()
         return
       }
+      // 本轮携带设备权限快照与客户端消息标识，分别用于工具决策和断线后的接收确认。
       const payload: Obj={client_context:this.device.snapshot(),content:content,mode:mode,client_message_id:client,images:images,attachments:ids}
       if (audio) {
         const input: Obj={name:'voice.wav',content_type:'audio/wav',data:str(this.voice,'data')}
@@ -481,6 +497,7 @@ export struct Chat {
     this.recording=false
     clearInterval(this.clock)
   }
+  // 录音结束时区分上滑取消和正常发送，超时自动结束也要经过同一套清理逻辑。
   private finish(cancel: boolean): void {
     this.held=false
     if (!this.recording) return
@@ -521,6 +538,7 @@ export struct Chat {
     this.player.stop()
     this.layer='call'
   }
+  // 只处理与当前消息有关的权限请求或设备动作，避免切换机器人后触发上一段对话的授权。
   private async handlePrompt(tool: Obj,conversation: string,source: string,rev: number): Promise<void> {
     const permission=livePermission(tool,this.device.store.device,conversation,source)
     if (!permission || this.promptedSource===source || this.acting) return
@@ -558,6 +576,7 @@ export struct Chat {
         str(r,'source_message_id')!==str(a,'source_message_id')
     })
   }
+  // 系统操作串行执行。应用内已禁用时引导至隐私设置，系统拒绝时记录对应请求供下一轮回报。
   private async execute(a: Obj,cancel: boolean=false): Promise<void> {
     if (this.acting) return
     this.acting=true
@@ -619,6 +638,7 @@ export struct Chat {
     this.selected=file
     this.mediaLayer('preview',key)
   }
+  // 播放语音条时以消息标识关联播放器，切换目标或结束播放需要同步重置动画。
   private async play(msg: Obj,tts: boolean=false): Promise<void> {
     const previous=this.playing
     this.player.stop()
@@ -886,6 +906,7 @@ export struct Chat {
       }.alignItems(HorizontalAlign.Start).flexShrink(1)
     }.accessibilityGroup(true)
   }
+  // 优先定位刚返回结果的消息，其次选择不在当前跟随位置的未完成操作。
   private operationIndex(): number {
     return this.messages.findIndex((m,i)=>id(m)===this.receiptID ||
       (!this.receiptID && !!m['operation'] && (!this.following || i<this.messages.length-1)))
@@ -897,6 +918,7 @@ export struct Chat {
     this.scroll.scrollToIndex(i,false,ScrollAlign.CENTER)
     this.receiptID=''
   }
+  // 统一构建双方气泡，依据角色、媒体类型、操作状态决定展示内容和可用手势。
   @Builder
   bubble(msg: Obj, mine: boolean,index: number) {
     Column({space:6}) {

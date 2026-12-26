@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// 以夏令时为边界验证当地钟表时间，防止直接加固定小时数造成重复或错过触发时刻。
 func TestSchedulesUseLocalWallTimeAndDST(t *testing.T) {
 	cases := []struct {
 		zone, after, want string
@@ -170,6 +171,8 @@ func TestExpiredRemindersDoNotFloodOnRestart(t *testing.T) {
 		t.Fatal(state)
 	}
 }
+
+// 领取日历命令只代表设备开始处理，最终成功状态必须来自有效回执。
 func TestDeviceCalendarRequiresActualAcknowledgement(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
@@ -211,6 +214,8 @@ func TestDeviceCalendarRequiresActualAcknowledgement(t *testing.T) {
 		t.Fatal("native deletion missing", err)
 	}
 }
+
+// 验证条件从不满足到满足时才触发，并检查重复事件不会多次产生相同效果。
 func TestEventConditionsUseTransitionsAndWebhookDeduplication(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
@@ -279,6 +284,7 @@ func TestSemanticChatExecutesAuthorizedToolsAndReportsActualResult(t *testing.T)
 	}
 }
 
+// 设备上传的旧快照不能覆盖尚在执行的新写入，需核对同步过程中的事件版本。
 func TestCalendarSnapshotsFencePendingWritesAndRescheduleLinkedReminders(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
@@ -388,6 +394,7 @@ func TestSearchFiltersUnsafeResultLinksAndUsesConfiguredProvider(t *testing.T) {
 	}
 }
 
+// 外部 MCP 工具同时受明确授权与持久化幂等约束，重复请求不能再次执行业务写入。
 func TestMCPUsesExplicitAllowlistAndDurableIdempotency(t *testing.T) {
 	store := testStore(t)
 	var calls atomic.Int32

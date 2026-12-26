@@ -81,6 +81,8 @@ func rtcAPI() (*webrtc.API, error) {
 	}
 	return webrtc.NewAPI(webrtc.WithMediaEngine(engine)), nil
 }
+
+// 建立实时连接，协商媒体轨道与控制消息通道，在同一会话内处理音频和业务事件。
 func openRealtimeWebRTC(ctx context.Context, p *CompatibleProvider, v Profile, o LiveOptions) (LiveSession, error) {
 	if len(o.Tools) > 64 || o.ResumeHandle != "" {
 		return nil, ProviderError("WebRTC 工具数量过大或该协议不支持恢复句柄")
@@ -301,6 +303,8 @@ func (s *rtcLive) write(ctx context.Context, event any) error {
 	}
 	return nil
 }
+
+// Send 将上层实时输入按类型送到对应的媒体或控制通道。
 func (s *rtcLive) Send(ctx context.Context, in LiveInput) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -425,6 +429,8 @@ func (s *rtcLive) Close() error {
 	s.once.Do(func() { s.cancel(); err = s.pc.Close() })
 	return err
 }
+
+// 将远端实时事件转换为本地会话消息，供上层统一处理转写、回复和结束状态。
 func (s *rtcLive) consume(raw []byte) error {
 	raw, e := transformJSON(raw, s.wire.IncomingEvents, nil)
 	if e != nil {
@@ -540,6 +546,7 @@ func muLawDecode(value byte) int16 {
 	return int16(sample)
 }
 
+// 复用实时连接提供单独的语音识别能力，让其他聊天模型仍可独立配置。
 type rtcASR struct {
 	session        LiveSession
 	mu             sync.Mutex

@@ -28,6 +28,7 @@ func (s *boundedLive) Close() error {
 	return err
 }
 
+// 在实时会话外包装收发方法，分别统计上行输入和下行输出，结束时统一记录。
 func meterLive(ctx context.Context, p *CompatibleProvider, v Profile, s LiveSession) LiveSession {
 	return &meteredLive{LiveSession: s, meter: p.meter(ctx, v), protocol: v.driverID()}
 }

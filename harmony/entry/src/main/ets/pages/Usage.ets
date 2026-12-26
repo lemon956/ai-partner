@@ -33,6 +33,7 @@ export struct Usage {
   @State ascending: boolean=false
   private rev: number=0
   aboutToAppear(): void { this.refresh() }
+  // 根据时间范围和统计维度刷新报表，概览数值与图表应来自同一次筛选结果。
   private async refresh(): Promise<void> {
     this.loading=true
     this.error=''
@@ -66,6 +67,7 @@ export struct Usage {
     return daily?list.sort((a,b)=>str(a,'key').localeCompare(str(b,'key'))):list.sort((a,b)=>
       (this.ascending?1:-1)*(num(a,metrics[this.metric])-num(b,metrics[this.metric])))
   }
+  // 计算图表展示比例时保留零值处理，避免没有调用时出现无效宽度。
   private ratio(row: Obj, daily: boolean): number {
     const field=metrics[this.metric]
     return num(row,field)/Math.max(0.0000001,this.data(daily).reduce((a:number,x:Obj)=>Math.max(a,num(x,field)),0))

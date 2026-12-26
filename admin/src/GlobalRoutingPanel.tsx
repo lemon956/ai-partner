@@ -29,6 +29,7 @@ const tabs = ['调度策略', '规则与决策', '降级设置'];
 const semantic = (role: ModelRole) =>
   ['chat', 'vision', 'video_understanding', 'rerank'].includes(modelRoleDefinitions[role].capability);
 const previewPath = '/admin/routing/preview';
+// 编辑全局模型选择和降级策略，候选引用现有模型库，可按用途切换自动或手动选择。
 export default function GlobalRoutingPanel({ base, value, busy, change, openModels, openBinding }: Props) {
   const g = { ...defaultRouting, ...value, retry: value?.retry ?? defaultRouting.retry };
   const [tab, setTab] = useState(0);
@@ -36,6 +37,7 @@ export default function GlobalRoutingPanel({ base, value, busy, change, openMode
     [issue, setIssue] = useState('');
   const changePolicy = (patch: Partial<GlobalRouting>) => change({ ...g, ...patch });
   const policy = JSON.stringify(g);
+  // 延迟提交策略预览，输入继续变化时取消上一轮请求，避免旧候选覆盖新配置的预览结果。
   useEffect(() => {
     const abort = new AbortController();
     setIssue('');
@@ -62,6 +64,7 @@ export default function GlobalRoutingPanel({ base, value, busy, change, openMode
   const patchRule = (i: number, patch: Partial<RouterRule>) =>
     changePolicy({ rules: rules.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const classifiers = classifierChoices(base, g);
+  // 各用途的可选范围由模型库兼容性和当前路由约束共同决定。
   const modelsFor = (role: ModelRole) => libraryChoices(base, g, role);
   const automatic = (role: ModelRole) =>
     !g.orders?.[role] && ['auto', 'prefer'].includes(routingMode(role, base.bindings[role] || { model_id: '' }));

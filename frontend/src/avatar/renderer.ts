@@ -11,6 +11,7 @@ import {faceTargets} from './expressions';
 import {bodyMotion,relaxArms} from './motion';
 import {vrmControls} from './vrm';
 
+// 切换模型时主动释放几何体、材质和纹理，避免多次预览持续占用显存。
 function release(root:THREE.Object3D) {
   const textures = new Set<THREE.Texture>();
   root.traverse(node => {
@@ -25,6 +26,7 @@ function release(root:THREE.Object3D) {
   for (const texture of textures) { texture.dispose(); texture.image?.close?.(); }
 }
 
+// 绑定可用骨骼和表情后再创建每帧驱动逻辑，导入模型缺失部分能力时保留其他可用动作。
 export function rig(root: THREE.Object3D, builtin:boolean, vrm?:ReturnType<typeof vrmControls>,bones=joints(root,vrm)) {
   const head = bones.get('head')?.node;
   root.updateMatrixWorld(true);
@@ -38,6 +40,7 @@ export function rig(root: THREE.Object3D, builtin:boolean, vrm?:ReturnType<typeo
   const faceSources=['',''];
   root.traverse(node=>{
     if (!(node instanceof THREE.Mesh)) return;
+    // 独立的手部网格在初始姿势下可能位于画面外，静态包围球无法反映挥手后的实际顶点位置。
     // A separate hand mesh may be outside the waist-up crop at rest. Three's
     // cached first-frame sphere does not follow the vertices when it rises.
     if(node instanceof THREE.SkinnedMesh && body.driven.size)node.frustumCulled=false;
@@ -87,6 +90,7 @@ export function rig(root: THREE.Object3D, builtin:boolean, vrm?:ReturnType<typeo
   return {lipSync:mouth,blink:hasBlink,actions,faceSources,driven:body.driven, greet(now:number) {
     if (builtin && now-tapped>=1000) tapped=now;
   }, pose(t:number,open:number,tilt:number,still:boolean,now:number,dt:number,phase='ready',action?:ActionSample) {
+    // 只在一段真实发言结束时触发一次回应动作，连续的语音分片不应重复触发，口型仍由播放进度控制。
     // One short, local gesture. Playback continues to own the mouth.
     // Acknowledge the end of an actual utterance once. Idle listening, startup
     // and repeated TTS chunks must not retrigger it.
@@ -121,6 +125,7 @@ export function rig(root: THREE.Object3D, builtin:boolean, vrm?:ReturnType<typeo
         if (still) {
           swing.speed=swing.angle=0;
         } else {
+          // 用小步长更新阻尼摆动，在较低帧率的手机上也能保持头发随动稳定。
           // Damped pendulums settle toward vertical as the head tilts.
           // Substeps keep the response consistent on slower phone WebViews.
           const target=-.88*roll+swing.side*(.026*lean+.006*Math.sin(t*1.6+swing.side));
@@ -137,6 +142,7 @@ export function rig(root: THREE.Object3D, builtin:boolean, vrm?:ReturnType<typeo
   }};
 }
 
+// 装饰和人物使用相同视口，音量指示只读取助手播报，为手机字幕保留空间。
 // Static accents share the same viewport as the model. The meter only
 // samples assistant playback, never the microphone, and uses free space
 // between a short half-body model and the native captions.
@@ -182,6 +188,7 @@ function callAccents(canvas:HTMLCanvasElement){
   };
 }
 
+// 组装场景、相机、灯光和渲染循环，返回加载及销毁入口，供网页与移动端共用。
 export function createPortrait(canvas: HTMLCanvasElement, state:()=>{phase:string;level:number;angle:number;zoom:number;still:boolean;shot?:CameraChoice}&PerformanceSample, lost:()=>void) {
   const renderer = new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.8));
@@ -208,6 +215,7 @@ export function createPortrait(canvas: HTMLCanvasElement, state:()=>{phase:strin
   let previousShot:Shot|undefined,neckFraction=0,measuredBust=0;
   let bounds:CallBounds,extendBelowWaist=false,lastX=0;
   let lastScale=0,lastY=0,framing=false;
+  // 每帧读取最新通话状态，更新动作、相机及画面，避免为每个音频包重新创建场景。
   function draw(now:number) {
     if (closed) return;
     raf=requestAnimationFrame(draw);
@@ -236,6 +244,7 @@ export function createPortrait(canvas: HTMLCanvasElement, state:()=>{phase:strin
     pose.pose(elapsed,open,tilt,still,now,dt,phase,action);
     room.meter(now,open,speaking && !still && !user && shot==='bust' && h>=620);
     pivot.rotation.y=angle*Math.PI/180;
+    // 按真实轮廓与屏幕宽高比计算构图，为头发、肩膀和挥手预留边距。
     // Fit the actual silhouette instead of reserving a square. Leave a little
     // space above the hair and let the sweater taper into the bottom fade.
     const fit=Math.min(portraitScale,1.91*w/(h*framedWidth));
@@ -285,6 +294,7 @@ export function createPortrait(canvas: HTMLCanvasElement, state:()=>{phase:strin
   canvas.addEventListener('webglcontextlost',onLost);
   return {
     maxTexture:renderer.capabilities.maxTextureSize,
+    // 异步加载新模型并测量可见范围，加载完成时仍需确认当前渲染器和模型选择有效。
     async load(data:ArrayBuffer,builtin:boolean,frame='') {
       const token=++serial;
       const {scene:model,scenes,parser}=await importModel(data,loader);

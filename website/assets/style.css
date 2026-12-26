@@ -1,3 +1,4 @@
+/* 静态文档站独立定义页面配色和阅读布局，不依赖客户端或管理后台运行时主题。 */
 :root{--ink:#163f35;--green:#1c7357;--dim:#536e65;--line:#e2e9e3;--pale:#edf5ed;--head:74px}
 *{box-sizing:border-box}
 body{margin:0;color:var(--ink);font:16px/1.8 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:#fdfefa}

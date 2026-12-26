@@ -8,6 +8,7 @@ const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const file = name => JSON.parse(readFileSync(resolve(__dirname, '../entry/src/main', name),'utf8'))
 
+// 地址处理同时覆盖局域网、HTTPS、IPv6 和网关前缀，保证后续接口请求使用相同的服务根路径。
 test('LAN, TLS, IPv6 and gateway prefixes survive normalization', () => {
   assert.equal(cleanBase(' 192.168.0.100:8000 '), 'http://192.168.0.100:8000')
   assert.equal(cleanBase('https://example.org/prefix/api/'), 'https://example.org/prefix')

@@ -13,6 +13,7 @@ type traceTestDetail struct {
 	Spans []spanDetail `json:"spans"`
 }
 
+// 对整棵链路检查父子关系，避免只统计节点数量而漏掉孤立或错误关联的阶段。
 func verifyTraceTree(t *testing.T, d traceTestDetail) map[string]int {
 	t.Helper()
 	kinds := map[string]int{}
@@ -37,6 +38,8 @@ func verifyTraceTree(t *testing.T, d traceTestDetail) map[string]int {
 	}
 	return kinds
 }
+
+// 结合异步任务、访问权限和敏感信息检查，验证后台继续工作时链路仍可定位且不会暴露原始内容。
 func TestAgentTraceChatAsyncPrivacyAndAuthorization(t *testing.T) {
 	app, c := testServer(t, fixtureProvider(), "fake-owner")
 	ctx := context.Background()

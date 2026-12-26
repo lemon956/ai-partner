@@ -90,6 +90,8 @@ func arkAPIEnabled(v json.RawMessage) bool {
 	}
 	return json.Unmarshal(v, &o) == nil && o.Enabled
 }
+
+// 根据方舟返回的模型元数据推断可配置的能力和调用参数，作为导入前的候选项。
 func arkCandidateProfile(v arkModelMetadata, e ModelEndpoint) (arkCandidate, Profile) {
 	c := arkCandidate{ID: v.ID, Name: v.Name, Domain: v.Domain, Status: v.Status, Capabilities: []string{}, Permission: "unverified"}
 	if c.Name == "" {
@@ -251,6 +253,8 @@ func arkAlreadyAdded(c ModelCatalog, endpoint, remote string) bool {
 	}
 	return false
 }
+
+// 探测阶段仅列出候选模型及其已有状态，由用户选择后再进入写入流程。
 func (s *Server) discoverArkModels(w http.ResponseWriter, r *http.Request) error {
 	var input struct {
 		EndpointID string `json:"endpoint_id"`
@@ -357,6 +361,8 @@ func (s *Server) discoverArkModels(w http.ResponseWriter, r *http.Request) error
 	writeJSON(w, 200, d)
 	return nil
 }
+
+// 导入时按选中的标识处理候选模型，复用对应服务配置，避免重复添加已有记录。
 func (s *Server) importArkModels(w http.ResponseWriter, r *http.Request) error {
 	var input struct {
 		DiscoveryID string   `json:"discovery_id"`

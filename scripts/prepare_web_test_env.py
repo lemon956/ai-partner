@@ -18,6 +18,7 @@ DOWNLOAD_SOURCES = {
 }
 
 
+# 生成隔离的网页验收环境配置，已有部署仅在指定下载来源时更新镜像参数，保留原测试凭据。
 def prepare(target: Path, download_source=None) -> str:
     if target.is_symlink():
         raise ValueError('测试配置不能是符号链接，请使用独立文件。')

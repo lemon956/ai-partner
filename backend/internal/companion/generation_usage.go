@@ -3,6 +3,7 @@ package companion
 import "encoding/json"
 
 // Each protocol normalizes its own usage envelope. Missing counts stay unknown.
+// 将不同文本协议返回的用量字段归一到同一计量器，流式响应也可能只在结束帧给出统计值。
 func observeGenerationUsage(m *usageMeter, protocol string, raw []byte) {
 	var frame map[string]json.RawMessage
 	if json.Unmarshal(raw, &frame) != nil {

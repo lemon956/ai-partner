@@ -27,6 +27,7 @@ export struct Preview {
   private player: Player=new Player()
   aboutToAppear(): void { this.load() }
   aboutToDisappear(): void { this.player.stop() }
+  // 依据附件类型加载预览，无法内嵌展示的文件保留基本信息和系统打开入口。
   private async load(): Promise<void> {
     this.name=str(this.item,'name','文件')
     try {

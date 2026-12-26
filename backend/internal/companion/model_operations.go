@@ -13,6 +13,7 @@ import (
 var imageSizePattern = regexp.MustCompile(`^(auto|[0-9]{3,4}x[0-9]{3,4})$`)
 
 // Connections own credentials and network settings. Protocols belong to model operations.
+// EndpointAuth 定义端点级认证方式，保存的是密钥引用，实际凭据在调用时解析。
 type EndpointAuth struct {
 	Name            string    `json:"name,omitempty"`
 	Prefix          string    `json:"prefix,omitempty"`
@@ -90,6 +91,8 @@ type EmbeddingOptions struct {
 type RerankOptions struct {
 	Strategy string `json:"strategy,omitempty"`
 }
+
+// OperationParameters 将不同能力的可调参数分组，避免把聊天生成参数直接传给向量或语音接口。
 type OperationParameters struct {
 	Extra         map[string]any        `json:"extra,omitempty"`
 	ModelID       string                `json:"model_id,omitempty"`
@@ -114,6 +117,8 @@ type ExecutionPolicy struct {
 	PollIntervalMS    int `json:"poll_interval_ms,omitempty"`
 	MaxPollIntervalMS int `json:"max_poll_interval_ms,omitempty"`
 }
+
+// ModelOperation 绑定一种业务能力与一个具体调用协议。同一模型可以提供多种操作。
 type ModelOperation struct {
 	Invocations []string            `json:"invocations,omitempty"`
 	Capability  string              `json:"capability"`
@@ -126,6 +131,8 @@ type ModelOperation struct {
 	Media       MediaOptions        `json:"media,omitempty"`
 	Execution   ExecutionPolicy     `json:"execution,omitempty"`
 }
+
+// ProtocolDefinition 描述协议能够接受的输入、调用方式和可配置字段，供运行时和管理端共用。
 type ProtocolDefinition struct {
 	NativeTools           bool                `json:"native_tools,omitempty"`
 	Task                  *TaskCompatibility  `json:"task,omitempty"`
@@ -197,6 +204,8 @@ func operationKind(capability string) string {
 	}
 	return ""
 }
+
+// 从旧版模型字段推导等价操作，为尚未迁移的部署保留调用方式。
 func legacyOperation(p Profile, capability string) ModelOperation {
 	op := ModelOperation{Capability: capability, Version: 1, Invocation: "request_response", EndpointID: p.EndpointID, Paths: p.Paths, Parameters: OperationParameters{ModelID: p.Model}}
 	switch capability {
@@ -312,6 +321,8 @@ func (p Profile) operationIDs() []string {
 	sort.Strings(ids)
 	return ids
 }
+
+// 在多个操作中选出符合本次能力和调用方式的配置，避免仅按模型名称决定协议。
 func (p Profile) operationFor(capability, selected string) (string, ModelOperation, error) {
 	if selected != "" {
 		op, ok := p.Operations[selected]
@@ -342,6 +353,8 @@ func (p Profile) operationFor(capability, selected string) (string, ModelOperati
 	}
 	return found, value, nil
 }
+
+// 将操作级参数应用到本次模型副本，不应把某项能力的覆盖值写回其他用途。
 func (p Profile) forOperation(capability string) (Profile, error) {
 	if p.resolvedOperation != nil {
 		if p.resolvedOperation.Capability == capability || (capability == "chat" && (p.resolvedOperation.Capability == "vision" || p.resolvedOperation.Capability == "image" || p.resolvedOperation.Capability == "rerank")) {
@@ -508,6 +521,8 @@ func validHTTPHeaderName(v string) bool {
 	}
 	return true
 }
+
+// 用端点地址、协议路径及模型标识拼接实际请求地址，模型标识作为路径参数需单独处理。
 func (p Profile) requestURL(path string) string {
 	address := p.BaseURL + path
 	if len(p.connectionQuery) > 0 {
@@ -527,6 +542,8 @@ func (p Profile) applyConnectionHeaders(request *http.Request) {
 		request.Header.Set(k, v)
 	}
 }
+
+// 从协议声明检查操作参数和连接要求，让不兼容的配置在保存阶段就能被发现。
 func validateOperation(id string, op ModelOperation, p Profile) error {
 	if !profileIDPattern.MatchString(id) {
 		return errors.New("模型操作标识无效")

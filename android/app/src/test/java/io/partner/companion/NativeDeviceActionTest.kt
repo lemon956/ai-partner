@@ -69,6 +69,7 @@ class NativeDeviceActionTest {
             }
         }};server.start();session(host,server.url("/").toString().trimEnd('/'));return Triple(server,requests,{status})
     }
+    // 验证模型指定的动作只能转换成应用支持的系统入口，不能随意控制目标和参数。
     @Test fun clockMapDialerAndAllSettingsUseBoundedPublicIntents()=activity {host->
         val alarm=NativeActionIntents.candidates(host,"device.create_alarm",obj("hour" to 7,"minute" to 30,"weekdays" to JSONArray(listOf(2,3)))).single()
         assertEquals(AlarmClock.ACTION_SET_ALARM,alarm.action);assertEquals(7,alarm.getIntExtra(AlarmClock.EXTRA_HOUR,-1));assertFalse(alarm.getBooleanExtra(AlarmClock.EXTRA_SKIP_UI,true));assertEquals(listOf(2,3),alarm.getIntegerArrayListExtra(AlarmClock.EXTRA_DAYS))

@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 )
 
+// ModelMessage 是业务层交给模型的统一输入，具体供应商的角色、媒体和字段格式由适配层转换。
 type ModelMessage struct {
 	Videos      []VideoInput        `json:"-"`
 	Attachments []MessageAttachment `json:"-"`
@@ -32,6 +33,7 @@ type ProviderError string
 
 func (e ProviderError) Error() string { return string(e) }
 
+// CompatibleProvider 汇总协议执行、认证和任务管理依赖，多种模型可以共用网络与运行时资源。
 type CompatibleProvider struct {
 	routes        routeRuntime
 	exam          *examMeter
@@ -79,6 +81,8 @@ func (p *CompatibleProvider) Stream(ctx context.Context, profile Profile, messag
 		return emit(delta.Text)
 	})
 }
+
+// 处理旧式多模态对话请求并把供应商返回的片段归一化，调用方通过回调消费增量。
 func (p *CompatibleProvider) legacyStreamMultimodal(ctx context.Context, profile Profile, messages []ModelMessage, emit func(ProviderDelta) error) (resultErr error) {
 	meter := p.meter(ctx, profile)
 	defer func() { meter.err = resultErr; meter.finish() }()
@@ -282,6 +286,7 @@ func (e modelServiceError) Unwrap() error { return ProviderError(e.message) }
 
 // Read bounded diagnostics, but never echo upstream text: it can contain keys,
 // request payloads, personal messages or signed URLs.
+// 解析模型服务的失败响应，保留可定位配置问题的信息，避免直接将原始响应展示给用户。
 func modelResponseError(response *http.Response) error {
 	raw, _ := io.ReadAll(io.LimitReader(response.Body, 32<<10))
 	var body struct {
@@ -332,6 +337,7 @@ func modelHTTPError(status int) error {
 	return ProviderError(fmt.Sprintf("模型接口返回 HTTP %d，请检查连接、模型标识和后端密钥。", status))
 }
 
+// 将流式输出收集为完整文本，适用于记忆提取等需要一次性解析结构化结果的场景。
 func collect(ctx context.Context, provider ChatProvider, profile Profile, messages []ModelMessage) (string, error) {
 	var result strings.Builder
 	err := provider.Stream(ctx, profile, messages, func(text string) error {

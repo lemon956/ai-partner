@@ -11,6 +11,7 @@ import (
 
 type genericTaskProtocol struct{}
 
+// 提交与查询可能使用不同路径和请求方法，分阶段派生配置以免互相覆盖。
 func taskPhaseProfile(v Profile, phase string) Profile {
 	a, _ := v.adapter(v.resolvedOperation.Protocol)
 	wire := a.Definition.Wire
@@ -76,6 +77,8 @@ func genericTaskCall(ctx context.Context, p *CompatibleProvider, v Profile, id, 
 	}
 	return result, nil
 }
+
+// Submit 发起一次远程任务并提取后续查询必需的标识。
 func (genericTaskProtocol) Submit(ctx context.Context, p *CompatibleProvider, v Profile, id, url string) (string, error) {
 	result, err := genericTaskCall(ctx, p, v, id, url, "submit")
 	callerID := v.definition().Task != nil && v.definition().Task.IDSource == "caller"
@@ -95,6 +98,8 @@ func (genericTaskProtocol) Submit(ctx context.Context, p *CompatibleProvider, v 
 	}
 	return remote, nil
 }
+
+// Query 用已有任务标识获取进展，轮询过程不能再次提交原始工作。
 func (genericTaskProtocol) Query(ctx context.Context, p *CompatibleProvider, v Profile, id string) (string, bool, error) {
 	result, err := genericTaskCall(ctx, p, v, id, "", "query")
 	if err != nil {

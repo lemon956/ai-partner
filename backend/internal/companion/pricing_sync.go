@@ -27,6 +27,8 @@ func (s *Server) refreshPricing(w http.ResponseWriter, r *http.Request) error {
 	}
 	return s.pricingReport(w, r)
 }
+
+// RunPricing 定时更新报价和额度，业务请求使用缓存，避免每次聊天都等待计费平台响应。
 func (s *Server) RunPricing(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
@@ -53,6 +55,7 @@ type pricingBatch struct {
 	listings     map[string][]string
 }
 
+// 手动刷新和定时同步共用一把锁，已有批次执行时直接报告忙碌，防止重复请求上游。
 func (s *Server) syncPricing(ctx context.Context, manual bool) error {
 	if !s.billingSync.TryLock() {
 		return httpError{409, "正在同步报价，请稍后刷新"}
@@ -66,6 +69,7 @@ func (s *Server) syncPricing(ctx context.Context, manual bool) error {
 		Timeout: 10 * time.Second, Transport: s.billingTransport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, ark: map[string]map[string][]UsagePrice{}, arkErr: map[string]error{}, listings: map[string][]string{}}
+	// 先按账号归集方舟需要查询的商品，再批量获取价格，多项能力复用同一报价时只请求一次。
 	seen := map[string]bool{}
 	for _, q := range cfg.Usage.quotes {
 		if q.enabled && q.Source == "ark" && q.priceKey != "" && !seen[q.priceKey] {
@@ -74,6 +78,7 @@ func (s *Server) syncPricing(ctx context.Context, manual bool) error {
 			seen[q.priceKey] = true
 		}
 	}
+	// 根据近期使用情况控制查询频率，新绑定优先查一次，长期未使用的账号降低刷新频率。
 	// Dormant accounts do not need 96 balance requests per day. Query
 	// once for new bindings, then every 15 min after use or once per day.
 	active := map[string]bool{}
@@ -219,6 +224,8 @@ func (b *pricingBatch) fetch(ctx context.Context, address string, body []byte, h
 	}
 	return nil
 }
+
+// 按来源选择价格解析方式，统一输出计费档位供后续结算使用。
 func (b *pricingBatch) rates(ctx context.Context, q quote) ([]UsagePrice, error) {
 	var rates []UsagePrice
 	if q.Community {
@@ -322,6 +329,7 @@ func (b *pricingBatch) routerPrices(ctx context.Context) (map[string][]UsagePric
 	return out, nil
 }
 
+// 额度查询和商品价格查询独立处理，能查到单价并不代表能查到账号剩余免费量。
 func (b *pricingBatch) quotas(ctx context.Context, q quote) ([]allowance, error) {
 	h := http.Header{"Authorization": []string{"Bearer " + q.key}}
 	switch q.Source {

@@ -1,3 +1,4 @@
+/* 桌面日程列表与编辑区按可用空间排列，日期、来源及同步状态需在较窄窗口下保持可读。 */
 .desktop-agenda { padding:36px 40px 48px; max-width:1700px; margin:0 auto; }
 .agenda-heading { display:flex; justify-content:space-between; align-items:center; gap:24px; margin-bottom:26px; }
 .agenda-heading h1 { margin:4px 0 12px; font-size:28px; font-weight:500; }

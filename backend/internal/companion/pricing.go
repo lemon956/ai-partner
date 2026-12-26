@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// 配置只指定要查询的来源、账号和计费对象。模型库中的业务参数不能当作价格依据。
 // Only identifiers can be configured. Prices never come from the catalog.
 type BillingSource struct {
 	Costs     bool   `json:"costs,omitempty"`
@@ -22,6 +23,8 @@ type BillingSource struct {
 	AccessRef string `json:"access_ref,omitempty"`
 	KeyRef    string `json:"key_ref,omitempty"`
 }
+
+// BillingTarget 将本地模型操作映射到实际计费项，服务商的商品标识可能与推理请求中的模型名不同。
 type BillingTarget struct {
 	Community bool   `json:"community,omitempty"`
 	Disabled  bool   `json:"disabled,omitempty"`
@@ -117,6 +120,8 @@ type imagePriceTier struct {
 	MaxPixels int     `json:"max_pixels"`
 	Price     float64 `json:"price"`
 }
+
+// RateDetails 保存报价适用的时间、档位与计量条件，便于解释一次调用采用了哪一组单价。
 type RateDetails struct {
 	InputImage   float64            `json:"input_image_price,omitempty"`
 	ImageTiers   []imagePriceTier   `json:"image_tiers,omitempty"`
@@ -191,6 +196,7 @@ type quote struct {
 	price                observation
 }
 
+// 根据模型、端点和计费目标建立报价查询上下文，价格与账号余额分别缓存。
 func makeQuote(p Profile, op string, e ModelEndpoint, t BillingTarget, secret func(string) string) quote {
 	q := quote{ModelID: p.ID, Endpoint: p.EndpointID, Operation: op, Model: p.Model, Source: billingHost(e.BaseURL), Listing: p.Model, enabled: p.Enabled && e.Enabled, target: t}
 	b := BillingSource{}
@@ -217,6 +223,7 @@ func makeQuote(p Profile, op string, e ModelEndpoint, t BillingTarget, secret fu
 	if b.AccessRef != "" {
 		q.access = secret(b.AccessRef)
 	}
+	// 推理密钥只允许在精确匹配的官方主机上复用，防止把凭据发送给不相关的服务。
 	// Only these exact official hosts can use an inference key for account reads.
 	if b.Quota && (q.Source == "deepseek" || q.Source == "openrouter") && b.KeyRef == "" {
 		if e.Auth != nil && e.Auth.Type != "none" {
@@ -279,6 +286,7 @@ func makeQuote(p Profile, op string, e ModelEndpoint, t BillingTarget, secret fu
 	return q
 }
 
+// 解析当前目录中各个模型操作的报价与额度，区分缺失、过期和已经同步的观测结果。
 func (s *Store) resolvePricing(ctx context.Context, m *ConfigManager, cfg *Settings) {
 	secret := os.Getenv
 	if m != nil {
@@ -375,6 +383,7 @@ func (s *Store) resolvePricing(ctx context.Context, m *ConfigManager, cfg *Setti
 			q.Balance = &v
 		}
 		if q.Source == "ark" && len(q.Rates) == 0 && q.target.Region == "" && q.target.Listing == "" {
+			// 内置价只按精确的模型版本匹配，不能用近似名称替代自定义端点或显式指定的计费对象。
 			// Only exact, versioned model IDs. Never substitute a list price
 			// for an endpoint alias or an explicitly configured billing target.
 			q.Rates = builtinRates("ark", q.Model, "")
@@ -427,6 +436,7 @@ func matchesTime(p UsagePrice, at time.Time) bool {
 	return p.Window == "" || p.Window == deepseekWindow(at)
 }
 
+// 路由时还不知道最终输出长度，按有效档位的上界比较。币种、计量单位或操作不可比时跳过比较。
 // The planner has no output length yet. Bound it by the highest active tier,
 // never compare incomparable currencies, missing operations or mixed units.
 func planningPrices(quotes []quote, at time.Time) []UsagePrice {
@@ -466,6 +476,8 @@ func planningPrices(quotes []quote, at time.Time) []UsagePrice {
 	}
 	return prices
 }
+
+// 按实际调用结算。先清空金额，再匹配唯一报价并保存快照，计量依据不足时保留未知状态。
 func settleQuote(r *UsageRecord, qs []quote) {
 	r.Cost = nil
 	r.Currency = ""
@@ -477,6 +489,7 @@ func settleQuote(r *UsageRecord, qs []quote) {
 		if q.ModelID != r.ModelID || q.Endpoint != r.EndpointID || q.Model != r.Model || q.Operation != "" && r.operation != "" && q.Operation != r.operation {
 			continue
 		}
+		// 多个报价同时命中意味着计费对象不明确，不能任意选取其中一个。
 		if match != nil {
 			snap.Reason = "无法唯一匹配操作"
 			return
@@ -532,6 +545,7 @@ func settleQuote(r *UsageRecord, qs []quote) {
 	r.Currency = snap.Currency
 	snap.Parts = map[string]float64{}
 	total := new(big.Rat)
+	// 根据计费单位换算实际用量，分别累计各分项金额，以便回溯计算依据。
 	add := func(name string, count, price, divisor float64) {
 		if count == 0 {
 			return
@@ -619,6 +633,7 @@ func inWindow(n *int64, lower, upper int64) bool {
 	return lower == 0 && upper == 0 || n != nil && (lower == 0 || *n > lower) && (upper == 0 || *n <= upper)
 }
 
+// 多个模型可能消耗同一额度池，展示时按池去重，并隐藏凭据引用与账号标识。
 // Clients get each current pool once, with no key references or account IDs.
 func (v UsagePolicy) allowances() []map[string]any {
 	out := []map[string]any{}

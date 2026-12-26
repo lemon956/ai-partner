@@ -30,6 +30,8 @@ type NativeToolResult struct {
 	Content json.RawMessage `json:"content"`
 	Error   bool            `json:"error,omitempty"`
 }
+
+// NativeMessage 除普通内容外还要关联工具请求和结果，后续轮次依靠调用标识正确配对。
 type NativeMessage struct {
 	Role             string             `json:"role"`
 	Text             string             `json:"text,omitempty"`
@@ -74,6 +76,7 @@ type NativeChatProvider interface {
 
 var nativeToolName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`)
 
+// GenerateNative 通过当前模型支持的原生协议发起请求，把实时事件和最终汇总结果分别交给调用者。
 func (p *CompatibleProvider) GenerateNative(ctx context.Context, v Profile, input NativeRequest, emit func(NativeEvent) error) (NativeResponse, error) {
 	if v.route != nil {
 		in := routeInput{native: true, single: input.PreviousID != "", tokens: estimatedTokens(string(mustJSON(input.Tools)))}
@@ -135,6 +138,8 @@ type nativePending struct {
 	ended               bool
 	placeholder         bool
 }
+
+// 同一工具的参数可能分散在多个事件中，按工具索引分别累积，完成后才能校验整份参数。
 type nativeCollector struct {
 	response NativeResponse
 	pending  map[string]*nativePending
@@ -226,6 +231,8 @@ func (c *nativeCollector) event(e NativeEvent) error {
 	}
 	return c.emit(e)
 }
+
+// 收尾时核对未完成的调用与结束原因，避免把截断的工具参数交给执行器。
 func (c *nativeCollector) finish() (NativeResponse, error) {
 	if c.required && len(c.order) == 0 {
 		return NativeResponse{}, ProviderError("模型未返回要求的原生工具调用")
@@ -287,6 +294,7 @@ func nativeTextParts(m NativeMessage, protocol string) []any {
 	return parts
 }
 
+// 将统一消息序列转换为各供应商接受的角色、内容块和工具调用格式。
 func nativePayload(v Profile, input NativeRequest) (map[string]any, string, error) {
 	protocol := v.driverID()
 	stream := v.resolvedOperation.Invocation == "server_stream"
@@ -343,6 +351,7 @@ func nativePayload(v Profile, input NativeRequest) (map[string]any, string, erro
 			}
 		}
 		switch protocol {
+		// 不同协议对工具结果所在角色及关联字段的规定不同，转换时保留原调用标识。
 		case "openai.chat_completions", "ollama.chat":
 			if len(m.Results) > 0 {
 				for _, r := range m.Results {
@@ -608,6 +617,7 @@ func nativePayload(v Profile, input NativeRequest) (map[string]any, string, erro
 	return body, path, nil
 }
 
+// 选择流式或完整响应的读取方式，最终都交给同一套事件收集逻辑。
 func runNativeGeneration(ctx context.Context, p *CompatibleProvider, v Profile, input NativeRequest, emit func(NativeEvent) error) (response NativeResponse, resultErr error) {
 	meter := p.meter(ctx, v)
 	defer func() { meter.err = resultErr; meter.finish() }()
@@ -654,6 +664,7 @@ func runNativeGeneration(ctx context.Context, p *CompatibleProvider, v Profile, 
 	c.response.Protocol = v.driverID()
 	c.opaque = newNativeOpaque(v.driverID())
 	consumed := 0
+	// 同时采集协议保留字段和通用事件，前者用于下次调用，后者驱动当前聊天展示。
 	consume := func(kind string, data []byte) error {
 		consumed += len(data)
 		if consumed > 32<<20 {
@@ -710,6 +721,7 @@ func runNativeGeneration(ctx context.Context, p *CompatibleProvider, v Profile, 
 	scanner.Buffer(make([]byte, 4096), 2<<20)
 	frame := []string{}
 	size := 0
+	// 先合并一个事件中的多行数据，再交给解码器，避免把单行当作完整 JSON 消息。
 	dispatch := func() error {
 		if len(frame) == 0 {
 			return nil
@@ -764,6 +776,8 @@ func runNativeGeneration(ctx context.Context, p *CompatibleProvider, v Profile, 
 func nativeCallEvent(c *nativeCollector, index, id, name string, args json.RawMessage) error {
 	return c.event(NativeEvent{Type: "tool.end", Index: index, ID: id, Name: name, Arguments: args})
 }
+
+// 将各平台的文字增量、函数参数和终止原因归一化，调用方无需识别供应商事件名。
 func decodeNativeFrame(protocol, kind string, data []byte, stream bool, c *nativeCollector) error {
 	var object map[string]json.RawMessage
 	if json.Unmarshal(data, &object) != nil {

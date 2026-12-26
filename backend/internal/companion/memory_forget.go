@@ -46,6 +46,7 @@ func collectIDs(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]s
 	return ids, rows.Err()
 }
 
+// 在修改前计算记忆及其来源的关联影响，便于用户了解隐藏或清除会波及哪些内容。
 func impactTx(ctx context.Context, tx *sql.Tx, id string, purge bool) (memoryImpact, error) {
 	return memoryImpactFor(ctx, tx, []string{id}, purge, true)
 }
@@ -76,6 +77,7 @@ func memoryImpactFor(ctx context.Context, tx *sql.Tx, roots []string, purge, ver
 	return p, nil
 }
 
+// 隐藏作为证据的原始消息，防止后续周期提取又把刚忘记的内容重新写回。
 func hideMessages(ctx context.Context, tx *sql.Tx, ids []string) error {
 	if len(ids) == 0 {
 		return nil
@@ -103,6 +105,7 @@ type visibilityChange struct {
 	Sensitive   *bool  `json:"sensitive,omitempty"`
 }
 
+// 调整可见范围和使用方式时在事务中同步处理关联数据，避免新旧策略混用。
 func changeVisibilityTx(ctx context.Context, tx *sql.Tx, id string, v visibilityChange) error {
 	p, err := impactTx(ctx, tx, id, false)
 	if err != nil {
@@ -186,6 +189,7 @@ func (s *Server) memoryVisibility(w http.ResponseWriter, r *http.Request) error 
 
 // The extraction worker has no path to this operation. Confirmation is bound
 // to the exact set shown to the owner. A changed set needs a fresh preview.
+// 永久清除与普通可见性修改的影响不同，入口需要单独处理。
 func (s *Server) purgeMemory(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
 		Confirmation string `json:"confirmation"`

@@ -1,3 +1,4 @@
+/* 记忆实验室共享的场景、运行控制与结果布局，题库报告的专用展示另行定义。 */
 .memory-lab {
   --lab-wash:var(--bg-inset); --lab-line:var(--border); --lab-leaf:var(--accent-text);
   color:var(--text-primary); display:grid; gap:18px; min-width:0; grid-template-columns:minmax(0,1fr);

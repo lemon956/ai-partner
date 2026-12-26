@@ -3,6 +3,7 @@ import type {ProtocolCompatibility,ProtocolDefinition} from './api';
 import CatalogDialog from './CatalogDialog';
 import {capabilityDefinitions,invocationDefinitions} from '../../shared/model-framework.ts';
 
+// 编辑基于已有驱动的兼容协议，允许请求字段、响应映射和异步任务流程各自配置。
 export default function ProtocolCompatibilityPanel({profiles,listedProfiles,editing,dirty,begin,close,drivers,changed,invalid,footer,busy,feedback,secretField}:{profiles:ProtocolCompatibility[];listedProfiles:ProtocolCompatibility[];editing:boolean;dirty:boolean;begin:(profiles:ProtocolCompatibility[])=>void;close:()=>void;drivers:ProtocolDefinition[];changed:(profiles:ProtocolCompatibility[])=>void;invalid:(message:string)=>void;footer:ReactNode;busy:boolean;feedback:ReactNode;secretField:(name:string,label:string)=>ReactNode}){
  const [selected,setSelected]=useState(''),[clone,setClone]=useState('openai.chat_completions');
  const [errors,setErrors]=useState<Record<string,string>>({});
@@ -34,6 +35,7 @@ export default function ProtocolCompatibilityPanel({profiles,listedProfiles,edit
  </CatalogDialog>}
  </section>;
 }
+// JSON 输入暂时不完整时保留原始文本和解析提示，避免用户输入被立即重置。
 function JSONEditor({label,description,value,fallback,changed,invalid}:{label:string;description:string;value:unknown;fallback?:unknown;changed:(value:unknown)=>void;invalid:(message:string)=>void}){
  const [text,setText]=useState(()=>value===undefined?'':JSON.stringify(value,null,2));
  const current=useRef(text);current.current=text;

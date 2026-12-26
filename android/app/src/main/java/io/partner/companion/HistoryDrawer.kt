@@ -34,6 +34,7 @@ fun MainActivity.sheet(title:String,compact:Boolean=false,build:LinearLayout.(Di
     dialog.show();return dialog
 }
 
+// 底部个人资料和设置入口与历史列表分开构建，长列表滚动时仍可访问。
 private fun MainActivity.drawerFooter(dialog: LeftDrawer) {
     val panel=dialog.panel
     divider(panel)
@@ -82,6 +83,7 @@ private fun MainActivity.drawerFooter(dialog: LeftDrawer) {
     panel.addView(footer,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10)})
 }
 
+// 从聊天左侧展开机器人与通话历史，分类切换只更新抽屉内部的列表内容。
 fun MainActivity.showHistoryDrawer(preloaded:List<JSONObject>?=null) {
     if(historyDialog?.isShowing==true)return
     val connection=store.current();val dialog=LeftDrawer(this);historyDialog=dialog;val panel=dialog.panel
@@ -107,6 +109,7 @@ fun MainActivity.showHistoryDrawer(preloaded:List<JSONObject>?=null) {
             if(kind=="call") entry.setOnLongClickListener {confirm("删除通话记录？",name){if(store.current().revision==connection.revision)task({api.json(it,"/conversations/$id","DELETE")}){entries=entries.filterNot {it.optString("id")==id};render()}};true}
         }
     }
+    // 读取当前分类的服务端数据，异步返回时需要核对正在显示的抽屉。
     fun load(){
         val version=++requestVersion;search.hint=if(kind=="call")"搜索通话记录" else "搜索机器人"
         if(preloaded!=null){render();return}
@@ -145,6 +148,7 @@ fun callRecordSummary(item:JSONObject):String {
     val status=mapOf("connecting" to "未接通","connected" to "通话中","ended" to "已结束","failed" to "未接通")[item.optString("call_status")] ?: "通话记录"
     val seconds=item.optLong("duration_seconds");return "$status · ${seconds/60}分${seconds%60}秒"
 }
+// 通话详情单独展示转写，查看旧通话不应改变当前的文字聊天对象。
 fun MainActivity.showCallRecord(item:JSONObject) {
     val id=item.getString("id")
     sheet("通话记录") { dialog ->

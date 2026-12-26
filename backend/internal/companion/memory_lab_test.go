@@ -19,6 +19,7 @@ func labClient(t *testing.T, store *Store) testClient {
 	return testClient{t: t, url: srv.URL, token: "lab-owner"}.withAdmin(store)
 }
 
+// 场景中写入、修改和清理的所有实验数据都应局限在独立空间内。
 func TestMemoryLabIsolation(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()

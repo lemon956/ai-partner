@@ -20,6 +20,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
+// 用受限的内容地址向其他应用提供已选文件，无需把内部存储路径直接暴露出去。
 /** Only explicitly granted, randomly named cache files can be opened by another app. */
 class MediaShareProvider:ContentProvider() {
     override fun onCreate()=true
@@ -46,6 +47,7 @@ class MediaShareProvider:ContentProvider() {
         }
     }
 }
+// 为本次分享构造读取授权，交给系统选择接收应用。
 fun MainActivity.shareMedia(data:ByteArray,mime:String,extension:String) {
     val (file,uri)=MediaShareProvider.create(this,extension);file.writeBytes(data)
     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {type=mime;putExtra(Intent.EXTRA_STREAM,uri);clipData=ClipData.newUri(contentResolver,"媒体",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)},"分享媒体"))
@@ -72,6 +74,7 @@ fun MainActivity.showImageViewer(image:JSONObject) {
     frame.setOnApplyWindowInsetsListener {v,i->val b=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout());v.setPadding(b.left,b.top,b.right,b.bottom);i}
     dialog.setContentView(frame);dialog.show();dialog.window?.setLayout(-1,-1)
 }
+// 放大查看时将适配视口的初始比例与用户手势缩放分开处理，便于切换图片后复位。
 class ZoomImage(host:MainActivity):ImageView(host) {
     private val transform=Matrix();private var zoom=1f;private var lastX=0f;private var lastY=0f
     private val scale=ScaleGestureDetector(context,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){override fun onScale(d:ScaleGestureDetector):Boolean {val next=(zoom*d.scaleFactor).coerceIn(1f,5f);transform.postScale(next/zoom,next/zoom,d.focusX,d.focusY);zoom=next;imageMatrix=transform;return true}})

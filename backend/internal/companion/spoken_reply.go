@@ -10,6 +10,7 @@ import (
 
 // The speech transport receives the generated text, not the original request.
 // Keep the channel instruction within the prompt builder's 256-byte reserve.
+// 向文字模型说明本轮实际可用的语音输出路径，区分朗读、语音回答和独立音效。
 func speechGuidance(mode string, call, repair bool) string {
 	channel := "本轮由系统合成语音消息"
 	if call {
@@ -52,6 +53,7 @@ func deniesSpeechChannel(text string, messages []ModelMessage) bool {
 	return true
 }
 
+// 发送前检查回复与所选媒体能力是否矛盾，避免一边声明无法发声一边输出朗读。
 func (s *Server) streamReply(ctx context.Context, profile Profile, messages []ModelMessage, plan replyMediaPlan, call bool, emit func(ProviderDelta) error) error {
 	stream := func(input []ModelMessage, send func(ProviderDelta) error) error {
 		if provider, ok := s.Provider.(MultimodalChatProvider); ok {

@@ -27,6 +27,7 @@ type labStep struct {
 	Confidence  float64 `json:"confidence,omitempty"`
 }
 
+// 实验请求把场景步骤、时间推进和运行选项放在一起，便于重放完全相同的输入。
 type labRequest struct {
 	exam      *examMeter
 	Mode      string       `json:"mode"`
@@ -162,6 +163,7 @@ func (in *labRequest) validate() error {
 	return nil
 }
 
+// 从当前设置派生本次实验所用的配置，避免修改日常对话的记忆策略。
 func (s *Server) labSettings(ctx context.Context, in labRequest) (Settings, error) {
 	cfg := DefaultSettings()
 	cfg.UserName = in.User
@@ -223,6 +225,7 @@ func (s *Server) labSettings(ctx context.Context, in labRequest) (Settings, erro
 	return cfg, nil
 }
 
+// 校验场景后创建隔离执行器，收集每轮命中、状态变化和检查结果。
 func (s *Server) runMemoryLab(w http.ResponseWriter, r *http.Request) error {
 	in := labRequest{Policy: DefaultSettings().Memory}
 	if err := readInput(w, r, &in); err != nil {

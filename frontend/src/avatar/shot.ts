@@ -7,6 +7,7 @@ export type CallBounds={
   neckX:number; neckZ:number; waveRadius:number;
 };
 
+// 依据模型边界和目标景别求取相机参数，兼顾头顶留白、字幕区与屏幕两侧的裁切。
 export function callShot(w:number,h:number,neckFraction:number,bustHeight:number,zoom:number,shot:Shot,bounds:CallBounds,yaw=0){
   const aspect=w/h;
   const neck=neckFraction>=.24 && neckFraction<=.7 ? neckFraction : .45;

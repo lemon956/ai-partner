@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# 使用临时用户目录和独立的会话总线，避免测试修改真实桌面日历。
 fixture_dir=$(mktemp -d /tmp/partner-gnome.XXXXXX)
 trap 'rm -rf -- "$fixture_dir"' EXIT
 mkdir -p "$fixture_dir/config" "$fixture_dir/data" "$fixture_dir/cache" "$fixture_dir/runtime"

@@ -7,6 +7,7 @@ import (
 
 // Preserve provider-issued signatures/reasoning blocks for the next tool turn.
 // These opaque values never authorize a tool or replace the checked arguments.
+// 保存供应商要求在下一轮工具交互中原样带回的字段，和面向用户展示的正文分开管理。
 type nativeOpaque struct {
 	protocol  string
 	complete  json.RawMessage
@@ -19,6 +20,8 @@ type nativeOpaque struct {
 func newNativeOpaque(protocol string) *nativeOpaque {
 	return &nativeOpaque{protocol: protocol, blocks: map[int]map[string]any{}, extras: map[string]any{}}
 }
+
+// 按协议收集整包或分块结果，在工具执行结束后重建供应商需要的原始结构。
 func (o *nativeOpaque) capture(kind string, raw []byte, stream bool) {
 	var v map[string]any
 	if json.Unmarshal(raw, &v) != nil {

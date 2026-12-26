@@ -6,11 +6,13 @@ import (
 	"strings"
 )
 
+// 动作指令仅用于通话渲染，必须在进入字幕、朗读、记忆和消息存储前从正文分离。
 // Reserved only in live calls. Control syntax never enters the saved message,
 // memory inputs, speech repair check, captions, or a TTS request.
 const avatarGuidance = `
 通话中可控制自己的虚拟形象。按语义和情绪选择动作，用户要求表演时优先配合指定的动作和时机。动作可省略，避免机械重复。只在口语正文前输出0至3个指令，紧接自然口语回复，不可只给指令。格式 [[act:动作,开始毫秒,持续毫秒]]，从本轮语音开头计时，按顺序且不重叠，开始0至30000，持续400至3000，安排在说话期间。仅支持 nod点头 shake摇头 tilt歪头 lean前倾 bow鞠躬 wave挥手 turn侧身展示 smile微笑 wink眨单眼。例如 [[act:wave,0,1500]][[act:smile,1600,950]]嗨，好久不见，今天怎么样？不要念出动作、加括号旁白或代码块。用真实工具完成设备操作，形象动作仅用于表现。`
 
+// 当前客户端最清楚实际加载的模型范围。只接受有限景别，拒绝将任意指令或摄像机参数写入提示词。
 // Only the renderer knows what was loaded, including local fallbacks.
 // Never accept a prompt fragment or a raw camera transform from a client.
 type avatarViewKey struct{}
@@ -65,6 +67,7 @@ type avatarFilter struct {
 	dropping bool
 }
 
+// 对动作名称和时序做边界检查，避免模型输出无法播放的动作或不合理的时间表。
 func (f *avatarFilter) add(body string) {
 	if f.started || f.view == "off" || len(f.actions) >= 4 {
 		return
@@ -103,6 +106,7 @@ func (f *avatarFilter) add(body string) {
 	f.actions = append(f.actions, avatarAction{name, at, duration})
 }
 
+// 处理被网络分片拆开的动作标记，开始讲话后继续过滤控制字符，但不再改写已提交的动作计划。
 // Streaming parser. Retain at most one short command or a partial delimiter.
 // After speech starts strip stray commands without changing the committed plan.
 func (f *avatarFilter) write(chunk string, final bool) string {

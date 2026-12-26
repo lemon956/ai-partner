@@ -15,6 +15,7 @@ export function num(o: Obj, key: string, fallback: number = 0): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback
 }
 export function id(o: Obj): string { return str(o, 'id') }
+// 把用户输入的服务入口规范化，后续路径在该地址之下构造，避免重复附加协议或路径。
 export function cleanBase(input: string): string {
   let address = input.trim().replace(/\/+$/, '').replace(/\/api$/, '')
   if (!address.includes('://')) address = 'http://' + address
@@ -27,6 +28,7 @@ export function cleanBase(input: string): string {
     parts[1].split('.').some(x => !x || +x > 255))) throw new Error('请检查 IPv4 地址')
   return address.replace(/\/+$/, '')
 }
+// 将一次性票据与当前服务地址组合成通话连接，业务请求继续使用原 HTTP 入口。
 export class VoiceEndpoint {
   url: string
   headers: Record<string,string>={}
@@ -59,6 +61,7 @@ export function livePermission(tool: Obj, device: string, conversation: string, 
 }
 // source_message_id identifies the initiating user turn, not the visual owner.
 // A bot may have several archived segments, each with its own conversation_id.
+// 从本轮工具结果中提取需要本机介入的动作，供消息气泡与权限提示共同使用。
 export function replyActions(messages: Obj[], index: number, tools: Obj[], device: string, now: number): Obj[] {
   if (!tools.length || index<1 || index>=messages.length) return []
   const reply=messages[index], request=messages[index-1]
@@ -104,6 +107,7 @@ export function matchesClaim(preview: Obj, claim: Obj): boolean {
   return true
 }
 
+// 网络数据块可能从事件中间断开，持续缓存未读完的行，遇到完整边界再分发。
 export class StreamEvents {
   private buffer: string = ''
   private emit: Emit
@@ -126,6 +130,7 @@ export class StreamEvents {
     if (this.buffer.length > 16 * 1024 * 1024) throw new Error('单条消息太大')
   }
 }
+// 对系统分享提供的资源地址做范围检查，避免直接按任意文件路径访问。
 export function safeSharedURI(uri: string, bundle: string): boolean {
   const authority = uri.match(/^file:\/\/([^/]+)\//)
   if (!authority || !bundle || authority[1].toLowerCase()===bundle.toLowerCase() || !/^[a-z\d._-]+$/i.test(authority[1])) return false
@@ -134,6 +139,7 @@ export function safeSharedURI(uri: string, bundle: string): boolean {
     return !path.includes('\\') && !path.includes('\0') && !path.split('/').includes('..')
   } catch (_) { return false }
 }
+// 给录制的原始音频补充 WAV 文件头，采样率和字节长度必须与后面的 PCM 一致。
 export function wav(pcm: Uint8Array): ArrayBuffer {
   const buf = new ArrayBuffer(44 + pcm.length)
   const view = new DataView(buf)
@@ -171,6 +177,7 @@ export function hasMessageAudio(msg: Obj): boolean {
 export function showMessageText(msg: Obj, expanded: boolean): boolean {
   return !!str(msg, 'content') && (!hasMessageAudio(msg) || expanded)
 }
+// 按事件类型把增量合并到对应助手消息，媒体、文本和操作结果可分多次到达。
 export function applyMessage(messages: Obj[], event: string, data: Obj): Obj[] {
   const next = messages.slice()
   if (event === 'start') {
@@ -197,6 +204,7 @@ export function applyMessage(messages: Obj[], event: string, data: Obj): Obj[] {
 }
 
 // Match by assistant ID even when a more recent turn is streaming.
+// 合并后台回执时保留原消息顺序，按标识替换已经完成的操作，避免重复追加气泡。
 export function applyReceipts(messages: Obj[], updates: Obj[]): Obj[] {
   return messages.map(msg=>{
     if (!msg['operation'] || str(msg,'role')!=='assistant') return msg

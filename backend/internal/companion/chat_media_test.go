@@ -118,6 +118,8 @@ func TestAttachmentUploadRangesValidationAndConversationDeletion(t *testing.T) {
 		t.Fatal("attachment not deleted with message")
 	}
 }
+
+// 视频理解要能读取附件原内容，但文件中的文字不能自动被当成用户本人的事实存入记忆。
 func TestVideoUnderstandingSendsOriginalVideoAndKeepsFileTextOutOfUserMemory(t *testing.T) {
 	var videoSeen atomic.Bool
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +152,8 @@ func TestVideoUnderstandingSendsOriginalVideoAndKeepsFileTextOutOfUserMemory(t *
 		t.Fatal("extracted file body became user memory evidence")
 	}
 }
+
+// 验证任务、最终文件和助手消息之间的关联，同一次请求恢复时不能重复生成视频。
 func TestVideoGenerationPersistsTaskDownloadsAndAvoidsDuplicateSubmission(t *testing.T) {
 	var submitted atomic.Int32
 	video := base64.StdEncoding.EncodeToString(fixtureMP4())
@@ -235,6 +239,7 @@ func TestVideoDownloadGuardAndVoiceNoiseDefaults(t *testing.T) {
 	}
 }
 
+// 自然对话触发视频任务后先记录异步状态，不能在产物尚未取得时声称生成完成。
 func TestNaturalVideoRequestQueuesArtifactWithoutInventingCompletedVideo(t *testing.T) {
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"id": "natural-video-task", "status": "queued"})

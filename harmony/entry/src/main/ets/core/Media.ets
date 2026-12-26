@@ -21,6 +21,7 @@ export function mimeOf(name: string): string {
     'mov':'video/quicktime','mp4':'video/mp4','webm':'video/webm','pdf':'application/pdf','txt':'text/plain','md':'text/markdown','json':'application/json'}
   return types[name.toLowerCase().split('.').pop()||''] || 'application/octet-stream'
 }
+// 将不同媒体入口交给相应的系统选择器，后续统一以资源地址读取内容。
 export async function pick(ctx: common.UIAbilityContext, kind: string): Promise<string[]> {
   if (kind==='camera') {
     const result=await cameraPicker.pick(ctx,[cameraPicker.PickerMediaType.PHOTO],{cameraPosition:camera.CameraPosition.CAMERA_POSITION_BACK})
@@ -78,12 +79,14 @@ export async function share(ctx: common.UIAbilityContext, uri: string, name: str
   const data=new systemShare.SharedData({utd:['image','audio','video'].includes(kind)?'general.'+kind:'general.file',uri:uri,title:name})
   await new systemShare.ShareController(data).show(ctx,{})
 }
+// 准备发送附件，区分可以直接附带的数据和需要单独上传后引用的文件。
 export async function attachment(api: Api, uri: string): Promise<Obj> {
   const bytes=await read(uri)
   const name=fileName(uri), mime=mimeOf(name)
   if (!mime.startsWith('image/')) return api.upload('/attachments',name,mime,bytes)
   return {name:name.slice(0,110)+'.jpg',content_type:'image/jpeg',data:await jpegData(bytes)}
 }
+// 从本机图像生成适合上传的 JPEG，转换后释放解码和编码资源。
 export async function jpegData(bytes: ArrayBuffer, avatar: boolean=false): Promise<string> {
   const source=image.createImageSource(bytes)
   try {
@@ -135,6 +138,7 @@ export async function voiceDuration(bytes: ArrayBuffer): Promise<number> {
 
 // Owned by a single conversation. The duration probe, playback and export
 // share a request. Keep at most 4 MiB of recently fetched audio in memory.
+// 按消息获取语音数据并管理本地复用，播放和时长显示共享同一份录音。
 export class VoiceClips {
   private clips: Map<string,ArrayBuffer>=new Map()
   private pending: Map<string,Promise<ArrayBuffer>>=new Map()
@@ -173,6 +177,7 @@ export class VoiceClips {
   }
 }
 
+// 集中管理媒体播放实例，切换消息前停止旧音频并释放资源。
 export class Player {
   private player?: media.AVPlayer
   get positionMS(): number {

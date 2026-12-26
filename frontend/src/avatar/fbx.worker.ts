@@ -8,6 +8,7 @@ import {checkModel,imagePixels,maxModelBytes,maxComponents,maxNodes,maxTriangles
 const invalid='请导出二进制 FBX 7.x，或改用内嵌贴图的 GLB。';
 const embedded='请在 FBX 中嵌入 PNG、JPEG 贴图，或改用 GLB。';
 // Limit declared array sizes before Three expands compressed FBX records.
+// 在工作线程内先检查 FBX 容器和数据范围，再进行开销较高的场景解析。
 function checkFbx(data:ArrayBuffer){
   if(data.byteLength<27 || data.byteLength>maxModelBytes ||
     new TextDecoder().decode(new Uint8Array(data,0,21))!=='Kaydara FBX Binary  \0')throw Error(invalid);
@@ -46,6 +47,7 @@ function checkFbx(data:ArrayBuffer){
   scan(27,data.byteLength,0);
 }
 
+// 将导入的资源转换为渲染器可以统一读取的模型格式，避免主线程直接处理大型 FBX。
 async function convert(bytes:ArrayBuffer){
   checkFbx(bytes);
   const images=new Map<string,Blob>(),textures=new Map<Texture,Blob>();

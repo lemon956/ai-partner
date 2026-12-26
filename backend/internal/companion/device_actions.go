@@ -14,6 +14,7 @@ import (
 
 type actionPrincipalKey struct{}
 
+// 为设备操作绑定当前调用身份，领取和提交回执时都要保持一致。
 func withActionPrincipal(ctx context.Context, value string) context.Context {
 	return context.WithValue(ctx, actionPrincipalKey{}, value)
 }
@@ -53,6 +54,7 @@ type deviceActionParameters struct {
 	Section  string `json:"section,omitempty"`
 }
 
+// 按动作白名单校验参数。位置、闹钟、拨号等各有格式与取值限制，不能直接把模型输出交给系统。
 func validateDeviceAction(name string, raw json.RawMessage) (deviceActionParameters, error) {
 	var p deviceActionParameters
 	spec, ok := deviceActionSpecs[name]
@@ -167,6 +169,7 @@ type ClientAction struct {
 	Fallback       bool                   `json:"fallback,omitempty"`
 }
 
+// 将设备回报的状态翻译为用户可理解的结果，保留“已打开”和“已设置”的区别。
 func actionDetail(name, status string) string {
 	if name == "device.open_map" {
 		switch status {
@@ -209,6 +212,8 @@ func actionDetail(name, status string) string {
 		return "系统应用未能打开，请检查本机支持情况或授权"
 	}
 }
+
+// 生成带设备、会话和有效期的操作记录，让实际执行可以脱离当前对话请求。
 func (s *Server) prepareClientAction(ctx context.Context, id, conversation, message, name string, raw json.RawMessage) (any, error) {
 	p, err := validateDeviceAction(name, raw)
 	if err != nil {
@@ -272,6 +277,8 @@ func (s *Server) clientActionReceipt(w http.ResponseWriter, r *http.Request) err
 func (s *Server) claimClientAction(w http.ResponseWriter, r *http.Request) error {
 	return s.mutateClientAction(w, r, true)
 }
+
+// 领取和回执共用状态变更入口，核对设备、授权主体和过期时间后才允许改变执行结果。
 func (s *Server) mutateClientAction(w http.ResponseWriter, r *http.Request, claim bool) error {
 	var input struct {
 		Location *DeviceLocation `json:"location"`
@@ -353,6 +360,7 @@ func (s *Server) mutateClientAction(w http.ResponseWriter, r *http.Request, clai
 			}
 			return httpError{409, "此操作已有最终回执"}
 		}
+		// 安卓时钟通常只能确认打开了系统页面，鸿蒙在系统接受定时任务后能够返回提醒标识。
 		// Android launches the clock app and only knows it opened. Harmony
 		// receives a reminder ID after the system accepts a scheduled task.
 		scheduled := input.Status == "scheduled" && input.Client.Platform == "harmonyos" && a.Permission == "clock"
@@ -361,6 +369,7 @@ func (s *Server) mutateClientAction(w http.ResponseWriter, r *http.Request, clai
 			return httpError{422, "不能把系统界面已打开报告为业务完成"}
 		}
 		if input.Status == "located" {
+			// 定位结果还需检查授权、坐标范围和采样时间，避免使用已失效的位置。
 			if input.Client.Permissions["location"].State != "granted" || !input.Location.valid(s.Store.clockNow()) {
 				return httpError{422, "位置授权或坐标、精度与测量时间无效"}
 			}

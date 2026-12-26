@@ -14,6 +14,7 @@ export function UnavailableHint({reason,children}:{reason:string;children:ReactN
 
 // aria-disabled options remain focusable so both pointer and keyboard users can
 // discover why an option is unavailable. Selection is guarded in onClick too.
+// 调用方式选项来自模型和用途共同支持的范围，对不可用项保留具体原因。
 export default function InvocationSelect({label,value,choices,changed,disabled=false}:{label:string;value:string;choices:InvocationChoice[];changed:(choice:InvocationChoice)=>void;disabled?:boolean}){
  const id=useId(),root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),options=useRef<(HTMLButtonElement|null)[]>([]);
  const [open,setOpen]=useState(false),[active,setActive]=useState(0),[hint,setHint]=useState<Hint|null>(null);
@@ -23,6 +24,7 @@ export default function InvocationSelect({label,value,choices,changed,disabled=f
  const show=(index:number)=>{setActive(index);setOpen(true);};
  useEffect(()=>{if(!open)return;const frame=requestAnimationFrame(()=>focus(active));const outside=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))close();};document.addEventListener('pointerdown',outside);return()=>{cancelAnimationFrame(frame);document.removeEventListener('pointerdown',outside);};},[open]);
  useEffect(()=>{close();},[value,disabled]);
+ // 自定义选择器需同时支持键盘移动、确认与关闭，保持焦点与当前选项一致。
  function keys(e:KeyboardEvent){
   if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();close(true);return;}
   if(e.key==='Tab'){close();return;}

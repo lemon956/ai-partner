@@ -5,6 +5,7 @@ import org.json.JSONObject
 
 fun MainActivity.companionDisplayName()=companions.firstOrNull {it.optString("id")==companionID}?.optString("name")?.takeIf {it.isNotBlank()}?:activeCompanionName.ifBlank {settings.optJSONArray("robots")?.objects()?.firstOrNull {it.optString("id")==companionID}?.optString("name")?.takeIf {it.isNotBlank()}?:"聊天"}
 
+// 在切换机器人时同步更新当前聊天和本机最近使用记录，后续发送应引用新选择的机器人。
 fun MainActivity.switchCompanion(item:JSONObject) {
     val id=item.optString("id","default");if(sending){toast("请先停止当前回复");return}
     if(id==companionID&&selected.isNotBlank()){historyDialog?.dismiss();navigate("chat");return}

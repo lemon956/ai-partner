@@ -7,6 +7,7 @@ export const modelHint = '请导入 GLB、VRM、glTF、OBJ 或 glTF 资源 ZIP�
 
 // Check both resource references and declared sizes before the loader allocates
 // geometry or decodes images. The loader only sees a self-contained GLB.
+// 检查 GLB 头、声明长度和场景结构，再允许渲染器分配几何及纹理资源。
 export function checkModel(data: ArrayBuffer) {
   if (data.byteLength > maxModelBytes || data.byteLength < 28) throw Error(modelHint);
   const v = new DataView(data);
@@ -51,6 +52,7 @@ export function checkModel(data: ArrayBuffer) {
     parents.add(i);
   }
   const seen = new Set<number>();
+  // 遍历节点引用时检查层级关系，防止异常结构造成无限递归。
   function visit(i:number,depth:number) {
     if (depth>128 || seen.has(i)) throw Error('模型层级异常。');
     seen.add(i);
@@ -60,6 +62,7 @@ export function checkModel(data: ArrayBuffer) {
   if (seen.size!==def.nodes.length) throw Error('模型节点循环引用。');
 }
 
+// 从内嵌图片头部估算像素规模，用于评估纹理解码后的开销。
 export function imagePixels(b:DataView,mime:string,pixels:number){
     let w=0,h=0;
     if (mime==='image/png' && b.byteLength>=24 && b.getUint32(0)===0x89504e47) {

@@ -28,6 +28,7 @@ type globalHealth struct {
 
 // Compile the proposed policy against saved models. No provider calls, trace
 // writes, traffic counters or persisted settings are changed by a dry run.
+// 为管理端生成各用途的候选顺序和健康信息，方便检查绑定、排除项和降级范围。
 func (s *Server) previewGlobalRouting(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Policy     GlobalRouting `json:"policy"`

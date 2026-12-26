@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / '.build' / 'partner-offline'
 
 
+# 离线运行目录只复制公开信任根、许可证与示例配置，避免把宿主机密钥或真实配置打入镜像。
 def prepare_runtime(stage):
     # Copy only public trust roots, license and example files. Never copy the project
     # directory, .env, the active YAML, or the host's user database.
@@ -63,6 +64,7 @@ def build(stage):
         raise RuntimeError('离线构建目录不能包含符号链接。')
 
 
+# 先在临时目录组装编译结果及最小运行环境，完成后作为独立 Docker 构建上下文使用。
 def main():
     os.umask(0o022)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)

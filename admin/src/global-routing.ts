@@ -28,6 +28,7 @@ export const modeLabels: Record<string, string> = {
   fixed: '固定使用',
   off: '停用',
 };
+// 将用途绑定转换成页面使用的调度模式，切换全局开关时保留可恢复的手工选择。
 export function routingMode(role: ModelRole, b: ModelBinding) {
   return b.mode || (b.router_id || role === 'embedding' ? 'fixed' : 'auto');
 }
@@ -50,6 +51,7 @@ export function purposeGroup(role: ModelRole) {
   return Object.keys(purposeGroups).find((group) => purposeGroups[group].includes(role)) || 'chat';
 }
 
+// 解析当前用途的候选优先级，显式顺序和动态预览需要分别处理。
 export function orderFor(g: GlobalRouting, role: ModelRole, ids?: string[]) {
   const orders = { ...g.orders };
   if (ids) orders[role] = [...new Set(ids)];
@@ -69,6 +71,7 @@ export function replacePosition(ids: string[], index: number, id: string) {
 function usableEndpoint(base: ModelCatalog, g: GlobalRouting, id: string) {
   return base.endpoints.find((e) => e.id === id && e.enabled && (!g.allowed?.length || g.allowed.includes(e.id)));
 }
+// 从已有模型库筛选能承担该用途的模型，结合协议、端点状态和能力匹配判断。
 export function libraryChoices(base: ModelCatalog, g: GlobalRouting, role: ModelRole) {
   const cap = modelRoleDefinitions[role].capability;
   return base.models.filter((m) => {
@@ -83,6 +86,7 @@ export function libraryChoices(base: ModelCatalog, g: GlobalRouting, role: Model
   });
 }
 
+// 仅列出适合承担决策任务的候选，决策模型用于分流请求，不负责最终业务回复。
 export function classifierChoices(base: ModelCatalog, g: GlobalRouting) {
   return base.models
     .filter((m) => m.enabled && !g.excluded?.includes(m.id))

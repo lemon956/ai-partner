@@ -7,6 +7,7 @@ import kotlin.math.*
 
 // Normalised Web Mercator coordinates. Keep the original WGS84 pin separate
 // from the viewport so an app handoff cannot navigate to a panned screen centre.
+// 地图相机负责缩放层级、中心位置和像素偏移的换算，手势与绘制使用同一套坐标。
 internal class MapCamera(val pin:MapPoint,private val density:Float,accuracy:Double?,var maxZoom:Int) {
     private val latitude=pin.lat.coerceIn(-85.05112878,85.05112878)
     private val px=(pin.lon+180)/360
@@ -25,6 +26,7 @@ internal class MapCamera(val pin:MapPoint,private val density:Float,accuracy:Dou
         x=(x+dx/world).let {it-floor(it)}
         y=(y+dy/world).coerceIn(0.0,1.0)
     }
+    // 缩放时保持手指焦点对应的地点稳定，降低地图在缩放前后的跳动。
     fun scale(steps:Double,fx:Double,fy:Double){
         val before=world
         zoom=(zoom+steps).coerceIn(2.0,maxZoom.toDouble())
@@ -126,6 +128,7 @@ internal class PlaceMapView(
         super.onWindowVisibilityChanged(visibility)
         if(visibility==VISIBLE)invalidate()
     }
+    // 只为可见区域安排瓦片读取，视图离开窗口后避免继续为旧画面更新。
     private fun request(key:MapTile){
         if(key in failures || inFlight.size>=12 || !inFlight.add(key))return
         val store=tiles
@@ -146,6 +149,7 @@ internal class PlaceMapView(
         if(keys.size()>=256)keys.clear()
         return MapTile(source,z,x,y).also {keys.put(index,it)}
     }
+    // 按当前相机位置绘制底图和地点标记，缓存未命中时等待异步结果再重绘。
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
         if(!host.foreground || !host.privacy.allowed("maps"))return

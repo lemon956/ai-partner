@@ -7,6 +7,7 @@ import { currentBrowserRecordingBlockReason } from '../../shared/voice/recording
 export const stopAudio = () => window.dispatchEvent(new Event('partner:stop-audio'));
 export const imageURL = (image: ImageInput) => `data:${image.content_type};base64,${image.data}`;
 
+// 选择图片后先校验并准备预览数据，发送时复用同一份内容，避免预览与实际提交不一致。
 export function ImagePicker({ images, changed, disabled, error, busyChanged }: {
  images: ImageInput[]; changed: (images: ImageInput[]) => void; disabled: boolean; error: (text: string) => void; busyChanged: (busy: boolean) => void;
 }) {
@@ -40,6 +41,7 @@ export function ImagePreviews({ images, remove }: { images: ImageInput[]; remove
  <dialog className="image-dialog" ref={dialog} aria-label="图片预览" onCancel={event => { event.preventDefault(); setSelected(null); }} onClick={event => { if (event.target === dialog.current) setSelected(null); }}><button className="icon-button" aria-label="关闭图片预览" onClick={() => setSelected(null)}><X size={20} /></button>{selected && <img src={imageURL(selected)} alt={selected.name || '图片'} />}</dialog></>;
 }
 
+// 处理输入框中的短录音。根据当前识别服务的要求选择可用录音格式，独立于实时电话会话。
 export function VoiceInput({ disabled, transcript, error, busyChanged, wavRequired = false }: {
  disabled: boolean; transcript: (text: string) => void; error: (message: string) => void; busyChanged: (busy: boolean) => void; wavRequired?: boolean;
 }) {
@@ -104,6 +106,7 @@ export function VoiceInput({ disabled, transcript, error, busyChanged, wavRequir
   {(recording || recognizing) && <span className="voice-state" role="status">{recording ? '录音中' : '转写中'}</span>}</>;
 }
 
+// 对现有文字主动发起朗读，和直接播放模型已返回的语音附件分开处理。
 export function SpeechButton({ text, error, conversationId = '' }: { text: string; error: (message: string) => void; conversationId?: string }) {
  const [playing, setPlaying] = useState(false);
  const [busy, setBusy] = useState(false);

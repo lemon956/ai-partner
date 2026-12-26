@@ -2,6 +2,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {mergeDraft,projectDraft,scopePaths,scopeSecrets,secretConflicts,type ConfigDraft} from '../src/config-draft.ts';
 import {selectSearchService} from '../src/search-settings.ts';
 import type {AdminConfig} from '../../shared/contracts.ts';
+// 保存地图时只允许提交该区域的字段和专用凭据，借此验证跨页草稿不会被一起写回。
 test('map settings only save map options and the dedicated server key',()=>{
  const base={settings:{tools:{enabled:false,search:{provider:'searxng'},maps:{tianditu_enabled:false}}}} as unknown as ConfigDraft;
  const local=structuredClone(base);

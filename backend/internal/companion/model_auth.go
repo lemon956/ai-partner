@@ -31,6 +31,8 @@ type cachedCredential struct {
 	token     string
 	refreshAt time.Time
 }
+
+// 记录同一凭据正在进行的刷新，多个并发请求可等待同一份结果。
 type credentialRefresh struct {
 	done  chan struct{}
 	token string
@@ -115,6 +117,7 @@ func (p *CompatibleProvider) resolveCredential(ref string) string {
 	return os.Getenv(ref)
 }
 
+// 先核对认证所需的各项引用是否可用，供模型候选过滤和配置诊断共用。
 func (p *CompatibleProvider) credentialsReady(v Profile) bool {
 	if v.route != nil {
 		for _, m := range v.route.members {
@@ -185,6 +188,7 @@ func (p *CompatibleProvider) credentialIdentity(v Profile) string {
 	return digest(raw)
 }
 
+// 按端点的认证类型补充实际请求头。请求方法、地址和请求体都应在签名前确定。
 func (p *CompatibleProvider) authorizeDynamic(r *http.Request, v Profile) error {
 	a := v.auth
 	if a == nil || !containsString([]string{"oauth2_client_credentials", "aws_sigv4", "hmac"}, a.Type) {
@@ -241,6 +245,7 @@ func signingBody(r *http.Request) ([]byte, error) {
 	return raw, nil
 }
 
+// 获取可复用的客户端凭据令牌，缓存按凭据身份隔离，失效后重新申请。
 func (p *CompatibleProvider) clientCredentialToken(ctx context.Context, a EndpointAuth) (string, error) {
 	config, _ := json.Marshal(a)
 	key := digest(append(config, []byte("\x00"+p.resolveCredential(a.ClientIDRef)+"\x00"+p.resolveCredential(a.SecretRef))...))
@@ -317,6 +322,7 @@ func (p *CompatibleProvider) fetchClientCredentialToken(ctx context.Context, a E
 	return token.AccessToken, expiry, nil
 }
 
+// 根据最终发出的请求生成签名，参与计算的字段需与传输内容保持一致。
 func (p *CompatibleProvider) signHMAC(r *http.Request, a EndpointAuth, now time.Time) error {
 	h := a.HMAC
 	if h.Target == "query" {

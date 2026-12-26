@@ -18,6 +18,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 
+// 统一管理系统媒体选择、录音和回放，聊天页面只需要处理准备好的附件及播放状态。
 class NativeMedia(private val host:MainActivity,private val audioSource:MessageAudioSource=AndroidMessageAudioSource) {
     private var recording:ByteArrayOutputStream?=null
     private var recordingGeneration=0
@@ -49,12 +50,14 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
     fun chooseFiles() {host.requirePrivacyAccess("files","仅访问你选中并发送的文件。") {chooseFilesAllowed()}}
     private fun chooseFilesAllowed() {pickVersion=host.pageVersion;pickRevision=host.store.current().revision;host.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("image/*","audio/*","video/*","text/plain","text/markdown","text/csv"));addCategory(Intent.CATEGORY_OPENABLE)},105)}
     fun takePhoto() {host.requirePrivacyAccess("camera","调用系统相机拍摄本次照片。") {takePhotoAllowed()}}
+    // 通过系统相机生成照片，提前提供输出位置，返回后按原始图片处理。
     private fun takePhotoAllowed() {
         pickVersion=host.pageVersion;pickRevision=host.store.current().revision
         val (file,uri)=MediaShareProvider.create(host,"jpg");cameraFile=file;cameraUri=uri
         try {host.startActivityForResult(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {putExtra(android.provider.MediaStore.EXTRA_OUTPUT,uri);clipData=android.content.ClipData.newUri(host.contentResolver,"拍照",uri);addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)},104)}
         catch(e:android.content.ActivityNotFoundException){file.delete();cameraFile=null;cameraUri=null;host.toast("此设备没有可用的相机应用")}
     }
+    // 发送前按图片实际尺寸和方向整理内容，避免直接把大幅原图作为聊天请求载荷。
     fun imageInput(uri:Uri,displayName:String?=null,avatar:Boolean=false):JSONObject {
         val data=bytes(uri,24*1024*1024);require(data.isNotEmpty()){ "图片为空" }
         val bounds=BitmapFactory.Options().apply {inJustDecodeBounds=true};BitmapFactory.decodeByteArray(data,0,data.size,bounds)
@@ -107,6 +110,7 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
         while(true) { val n=stream.read(buffer); if(n<0) break; require(out.size()+n<=limit) { "文件超过大小上限" }; out.write(buffer,0,n) }; out.toByteArray()
     } ?: error("文件无法读取")
     private fun name(uri:Uri):String { host.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) return it.getString(0) }; return "attachment" }
+    // 根据请求类型处理系统返回的资源，用户取消选择时不应清掉原有的其他附件。
     fun result(code:Int,result:Int,intent:Intent?) {
         if(code !in 101..108)return
         if(result!=Activity.RESULT_OK||pickVersion!=host.pageVersion||pickRevision!=host.store.current().revision) {if(code==104){cameraFile?.delete();cameraFile=null;cameraUri=null};if(code==107)pendingExport=null;return}
@@ -171,6 +175,7 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
         host.main.removeCallbacks(voiceLimit);voiceTimeout=null;voiceMode=false;hud?.close();hud=null
         if(owned)runCatching { audioSource.stop() }
     }
+    // 长按录音使用独立的开始和结束流程，允许手势取消后丢弃本次尚未发送的内容。
     fun startVoiceRecording(onLimit:()->Unit):Boolean {
         if(host.sending||host.call!=null||host.callConnecting||!host.foreground||host.pendingVoice!=null)return false
         if(!host.privacy.allowed("microphone")) { host.toast("请先授权麦克风，再按住说话");return false }
@@ -192,6 +197,7 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
         } catch(e:Exception){cancelRecording();host.alert("录音失败",host.friendly(e));return false}
     }
     fun voiceHint(cancel:Boolean){hud?.cancel(cancel)}
+    // 根据最终手势决定丢弃还是提交语音，发送后仍保留服务端语音条的播放入口。
     fun finishVoiceRecording(send:Boolean) {
         if(!voiceMode)return
         val pcm=recording?.toByteArray();cancelRecording()
@@ -203,6 +209,7 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
     }
     fun isPlaying(id:String)=playingMessage==id&&runCatching {player?.isPlaying==true}.getOrDefault(false)
     fun playPendingVoice(voice:JSONObject){stopPlayback();playBytes(Base64.decode(voice.getString("data"),Base64.NO_WRAP))}
+    // 按消息读取用户或助手的语音条，统一交给本机播放器，不需要再次调用语音合成。
     fun playMessage(id:String) {
         if(playingMessage==id){generation++;stopPlayback();return}
         val current=++generation;stopPlayback();val conversation=host.selected;playingMessage=id
@@ -235,6 +242,7 @@ class NativeMedia(private val host:MainActivity,private val audioSource:MessageA
     fun stopAll() {watchGeneration++;watchingVideos.clear(); generation++; cancelRecording(); stopPlayback() }
     private val watchingVideos=mutableSetOf<String>()
     private var watchGeneration=0
+    // 视频生成交给后台异步处理，客户端跟踪任务完成后再刷新消息附件。
     fun watchVideo(id:String) {
         if(!watchingVideos.add(id))return
         val revision=host.store.current().revision;val conversation=host.selected;val generation=watchGeneration

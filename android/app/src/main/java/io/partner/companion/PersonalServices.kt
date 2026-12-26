@@ -10,6 +10,7 @@ private fun MainActivity.editService(base:String="") {
     navigate("service_editor")
 }
 
+// 将正在使用的服务和其余已保存的连接分开展示，支持后续添加或切换。
 fun MainActivity.showConnection() {
     val records=store.services()
     if(records.isEmpty()){showConnectionForm();return}
@@ -55,6 +56,7 @@ private fun MainActivity.serviceRow(item:SavedService) {
     divider(body)
 }
 
+// 切换前检查目标连接，成功后统一处理旧请求、页面缓存和新服务的初始状态。
 private fun MainActivity.switchService(base:String) {
     val candidate=store.saved(base)
     if(candidate.token.isEmpty()){toast("请验证此服务");editService(base);return}

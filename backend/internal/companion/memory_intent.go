@@ -21,6 +21,7 @@ none：普通陈述可留待周期整理；本轮临时要求、寒暄、问题�
 “帮我在明天八点提醒吃药”是工具请求，不得声称已经设置提醒；“以后我都希望先收到简短回答”是长期偏好。“这次简短些”只是本轮要求。
 只有语义明确才给高 confidence；歧义返回 none。confidence 是 0–1 的判断把握。只返回 JSON：{"action":"none","confidence":0.95}`
 
+// MemoryIntent 是语义判断的中间结果。模型先判断用户是否想更新记忆，再由相应任务处理事实。
 type MemoryIntent struct {
 	Action     string  `json:"action"`
 	Confidence float64 `json:"confidence"`
@@ -49,6 +50,7 @@ func memoryJobIntent(job Job) string {
 	return ""
 }
 
+// 通过本轮表达判断记住、纠正或忘记等意图，避免依赖某一个固定唤醒词。
 func (w *MemoryWorker) runMemoryIntent(ctx context.Context, job Job, settings Settings) (bool, error) {
 	messages, err := w.Store.memoryJobMessages(ctx, job)
 	intent := MemoryIntent{Action: "none", Confidence: 1}
@@ -99,6 +101,7 @@ func (w *MemoryWorker) runMemoryIntent(ctx context.Context, job Job, settings Se
 
 // Classification and promotion commit together, keeping the same public job ID.
 // Pending/failed decisions are never silently treated as permission to persist personal facts.
+// 将意图判定写回队列。没有显式请求时也要解除待判定状态，否则对应的周期提取会一直等待。
 func (s *Store) applyMemoryIntent(ctx context.Context, job Job, intent MemoryIntent, policy MemoryPolicy) error {
 	if err := intent.validate(); err != nil {
 		return err

@@ -6,6 +6,7 @@ import {api} from './api';
 const key=(p:Phone)=>JSON.stringify([p.platform,p.model,p.ram_mib]);
 const memory=(bytes:number)=>(bytes/1048576).toLocaleString('zh-CN',{maximumFractionDigits:1});
 
+// 根据模型解析出的资源开销和已登记的设备信息生成建议，区分模型可加载与手机能流畅运行。
 export function PortraitAdvice({stats}:{stats?:SceneStats}){
   const [phones,setPhones]=useState<Phone[]>([]);
   const [selection,select]=useState('');

@@ -14,6 +14,7 @@ type Stage = ReturnType<typeof createPortrait>;
 type LoadState = 'loading'|'ready'|'error'|'unsupported';
 const safeError = (e:unknown)=>e instanceof Error && /^[\u4e00-\u9fa5]/.test(e.message)?e.message:'无法读取模型。请检查文件内容，或导出带贴图的 GLB。';
 
+// 形象预览共用加载、切换与保存逻辑。渲染器实例放在页面生命周期内，避免组件更新时重复创建。
 export function usePortrait(id:string,name:string,phase:string,volume:()=>number,preview=false,action?:()=>PerformanceSample){
   const [saved,setSaved]=useState<Portrait>(initial),[draft,setDraft]=useState<Portrait>(initial);
   const [editing,setEditing]=useState(preview),[saving,setSaving]=useState(false);
@@ -65,6 +66,7 @@ export function usePortrait(id:string,name:string,phase:string,volume:()=>number
       },lost);
       return loadModel();
     }).catch(lost);
+    // 将模型资源送入渲染器并等待解析结果，只有仍对应当前选择时才更新预览状态。
     async function loadModel(){
       try{
         if(!builtin && !draft.file)throw Error('找不到已保存的模型，请重新导入。');
@@ -94,6 +96,7 @@ export function usePortrait(id:string,name:string,phase:string,volume:()=>number
     setDraft(saved);setEditing(false);setCopy('复制提示词');testUntil.current=0;setDemo('');
     setMessage('');requestAnimationFrame(()=>trigger.current?.focus());
   }
+  // 用户确认后保存当前形象和展示参数，临时预览可以在确认前取消。
   async function save(){
     setSaving(true);
     try {

@@ -24,6 +24,7 @@ func storeWatch(t *testing.T, s *Store, ctx context.Context, user, assistant Mes
 	}
 }
 
+// 故意让系统日历确认晚于操作时限，确保过期回执无法把原来的失败结果改成成功。
 func TestCalendarOperationRejectsLateConfirmation(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)
@@ -74,6 +75,7 @@ func TestCalendarOperationRejectsLateConfirmation(t *testing.T) {
 	}
 }
 
+// 核对定位、系统页面和授权等不同结果的表达，还要保证其他会话不能读取这条操作的状态。
 func TestOperationWatchNativeActionsAndIsolation(t *testing.T) {
 	s := testStore(t)
 	server := NewServer(s, fixtureProvider(), Config{})
@@ -132,6 +134,7 @@ func TestOperationWatchNativeActionsAndIsolation(t *testing.T) {
 	}
 }
 
+// 模拟外部工具比聊天短等待窗口更慢，持续查看结果期间外部执行次数仍应为一次。
 func TestSlowExternalToolWatchRunsOnlyOnce(t *testing.T) {
 	s := testStore(t)
 	var calls atomic.Int32
@@ -175,6 +178,7 @@ func TestSlowExternalToolWatchRunsOnlyOnce(t *testing.T) {
 	}
 }
 
+// 保存一轮包含多个待确认项目的回复后模拟重启，恢复时必须保留每项真实结果。
 func TestPendingReplySurvivesRestartAndKeepsEachOutcome(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()

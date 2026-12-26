@@ -1,5 +1,6 @@
 package companion
 
+// 此表描述各业务用途对模型的要求。质量字段表示任务需求，不能用作某个模型已经通过测试的结论。
 // This registry defines the manually assigned model roles and validation rules.
 // Quality is a task requirement, never an assertion about an untested model.
 type ModelRequirement struct {

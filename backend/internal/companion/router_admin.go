@@ -10,6 +10,7 @@ import (
 
 // Simulation only reads saved connection metadata. Never invoke classifiers,
 // mutate live counters, or send the administrator's test text to a service.
+// 按管理端输入构造模拟场景，复用运行时的规则和排序逻辑核对候选去留。
 func (s *Server) simulateRouter(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		ID         string       `json:"id"`
@@ -83,6 +84,8 @@ func (s *Server) simulatePlan(ctx context.Context, plan *routePlan, input routeI
 	}
 
 }
+
+// 将本轮选择与降级原因保存到路由历史，按路由配置的保留期清理。
 func (s *Store) saveRouterTrace(ctx context.Context, t routeTrace, days int) {
 	sub, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()

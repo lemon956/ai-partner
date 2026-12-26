@@ -14,6 +14,7 @@ fun MainActivity.showUsage(group:String="model",days:Int=30) {
 }
 
 // Filters only replace this region, so profile information and in-flight edits survive changes.
+// 个人页和用量详情共用报表加载逻辑，时间范围与分组选择共同决定请求参数。
 fun MainActivity.usageSection(parent:LinearLayout,initialGroup:String="model",initialDays:Int=30) {
     val section=column()
     parent.addView(section,LinearLayout.LayoutParams(-1,-2))
@@ -55,6 +56,7 @@ private fun knownTokenCount(item:JSONObject,field:String,missing:String):String 
     return if(requests>0&&unknown>=requests)"—" else (if(unknown>0)"≥" else "")+item.optLong(field).toString()
 }
 private fun compactUsage(value:Double):String = when {value>=1_000_000->"%.2fM".format(value/1_000_000);value>=1000->"%.1fk".format(value/1000);value>=1->"%.0f".format(value);value==0.0->"0";else->"%.4f".format(value)}
+// 将后端聚合值转换为摘要、图表和表格，区分已知金额和缺少计量的调用。
 fun MainActivity.renderUsageReport(parent:LinearLayout,group:String,report:JSONObject,config:JSONObject=JSONObject(),chats:JSONArray=JSONArray(),trendReport:JSONObject=JSONObject()) {
     report.optJSONArray("historical_estimates")?.objects()?.forEach { item ->
         parent.addView(label("历史参考费用　"+item.optString("currency")+" "+"%.6f".format(item.optDouble("estimated_cost")),16,true))

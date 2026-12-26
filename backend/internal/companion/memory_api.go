@@ -8,6 +8,8 @@ import (
 )
 
 func (s *Store) PinnedMemories(ctx context.Context) ([]Memory, error) { return s.pinnedFor(ctx, "") }
+
+// 固定记忆也必须遵守当前机器人的可见范围，固定只改变优先级。
 func (s *Store) pinnedFor(ctx context.Context, bot string) ([]Memory, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+memoryColumns+` FROM memories m LEFT JOIN messages s ON s.id=m.source_message_id
  WHERE (m.scope='personal' OR m.companion_id=$2) AND `+proactiveFilter+` AND m.pinned AND m.status='active' AND (m.valid_from IS NULL OR m.valid_from<=$1) AND (m.valid_to IS NULL OR m.valid_to>$1) ORDER BY m.importance DESC,m.updated_at DESC LIMIT 3`, s.clockNow(), bot)
@@ -47,6 +49,8 @@ func (s *Server) conversationMemoryState(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, 200, value)
 	return nil
 }
+
+// 按会话查看实际召回历史，便于定位某轮回答引用了哪些个人信息。
 func (s *Server) memoryRecallHistory(w http.ResponseWriter, r *http.Request) error {
 	rows, err := s.Store.db.QueryContext(r.Context(), `SELECT relevance,confidence,decay,score,method,created_at FROM memory_recalls WHERE memory_id=$1 ORDER BY id DESC LIMIT 10`, r.PathValue("id"))
 	if err != nil {
@@ -93,6 +97,7 @@ func (s *Server) memoryPolicy(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// 重新调度失败任务前核对当前状态，避免把已完成的记忆变更重复执行。
 func (s *Server) retryMemoryJobs(w http.ResponseWriter, r *http.Request) error {
 	retried := 0
 	err := s.Store.transaction(r.Context(), func(tx *sql.Tx) error {

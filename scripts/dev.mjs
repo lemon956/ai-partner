@@ -21,6 +21,7 @@ if (built.error || built.status !== 0) {
 
 const children = [];
 let stopping = false;
+// 管理开发进程的退出和清理，关停时同步结束由本脚本拉起的各项服务。
 function stop(code = 0) {
   if (stopping) return;
   stopping = true;
@@ -38,6 +39,7 @@ function stop(code = 0) {
   }, 12000);
   timer.unref();
 }
+// 从统一入口拉起开发服务，跟踪子进程以便错误退出时清理其他进程。
 function start(command, args, cwd) {
   const child = spawn(command, args, { cwd, stdio: 'inherit', detached: !windows });
   children.push(child);

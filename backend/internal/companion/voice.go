@@ -27,6 +27,8 @@ func (s *Server) mediaProvider() *CompatibleProvider {
 	}
 	return p
 }
+
+// 按语音用途选择模型，录音识别、消息朗读和实时通话可以分别配置。
 func (s *Server) voiceProfile(r *http.Request, role string) (Profile, error) {
 	settings, err := s.currentSettings(r.Context())
 	if err != nil {
@@ -46,6 +48,8 @@ func (s *Server) voiceProfile(r *http.Request, role string) (Profile, error) {
 	}
 	return p, nil
 }
+
+// 将上传录音交给文件识别路径，按模型要求处理输入容器并返回转写结果。
 func (s *Server) transcribe(w http.ResponseWriter, r *http.Request) error {
 	p, err := s.voiceProfile(r, "stt")
 	if err != nil {
@@ -95,6 +99,8 @@ func (s *Server) transcribe(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, map[string]string{"text": text})
 	return nil
 }
+
+// 处理用户主动朗读文本的请求，独立于通话过程中按句合成的实时语音。
 func (s *Server) speech(w http.ResponseWriter, r *http.Request) error {
 	p, err := s.voiceProfile(r, "tts")
 	if err != nil {

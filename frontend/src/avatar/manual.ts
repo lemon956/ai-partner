@@ -1,5 +1,6 @@
 // Pan and pinch in viewport fractions. Only the manual mode captures pointers.
 // Keep the transform local to this portrait; never transmit touch coordinates.
+// 将用户拖动、缩放与重置操作转换成独立的取景参数，避免直接修改模型的原始骨骼姿势。
 export function manualCamera(canvas:HTMLCanvasElement) {
   let enabled=false,scale=1,x=0,y=0;
   const pointers=new Map<number,{x:number;y:number}>();
@@ -84,6 +85,7 @@ export function manualCamera(canvas:HTMLCanvasElement) {
       if(!enabled)return frame;
       return {scale:frame.scale*scale,x:frame.x*scale+2*x*aspect,y:.3+(frame.y-.3)*scale-2*y};
     },
+    // 退出预览时移除手势监听，重新进入时不会重复响应同一次触摸。
     dispose(){enable(false);events.abort()}
   };
 }

@@ -12,6 +12,7 @@ import {
 import { purposeGroups, routingMode, routingStrategies, withMode } from './global-routing';
 import InvocationSelect from './InvocationSelect';
 
+// 功能模型页按用途分组。每项选择同时指定模型和能够满足该用途的具体调用操作。
 export default function PurposeBindings({
   catalog,
   bindings,

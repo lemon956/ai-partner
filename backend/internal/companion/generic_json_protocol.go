@@ -13,6 +13,7 @@ import (
 
 // generic.http_json uses a documented normalized document and configurable mappings.
 // No hostname, model name, resource identifier or provider-specific field is assumed.
+// 从统一操作参数构造 JSON 请求，把供应商的字段差异交给协议转换层处理。
 func genericJSONCall(ctx context.Context, p *CompatibleProvider, v Profile, input map[string]any, emit func(map[string]any) error) (resultErr error) {
 	meter := p.meter(ctx, v)
 	defer func() { meter.err = resultErr; meter.finish() }()
@@ -134,6 +135,7 @@ func genericJSONAdapter() ProtocolAdapter {
 	return normalizedProtocolAdapter(ProtocolDefinition{ID: "generic.http_json", Driver: "generic.http_json", Name: "多能力接入 · 通用 HTTP JSON", Version: 1, Transport: "http", Framing: "json / sse / ndjson", Capabilities: []string{"chat", "vision", "image", "stt", "tts", "embedding", "rerank"}, Invocations: []string{"request_response", "server_stream"}, CapabilityInvocations: map[string][]string{"image": {"request_response"}, "stt": {"request_response"}, "tts": {"request_response"}, "embedding": {"request_response"}, "rerank": {"request_response"}}, Paths: map[string]string{"chat": "/", "vision": "/", "image": "/", "stt": "/", "tts": "/", "embedding": "/", "rerank": "/"}}, genericJSONCall)
 }
 
+// 为多项能力复用相同的网络调用过程，输入编码和输出校验则按具体能力区分。
 func normalizedProtocolAdapter(definition ProtocolDefinition, call normalizedModelCall) ProtocolAdapter {
 	a := ProtocolAdapter{Definition: definition, LegacyAdapter: "explicit"}
 	a.Chat = func(ctx context.Context, p *CompatibleProvider, v Profile, m []ModelMessage, emit func(ProviderDelta) error) error {

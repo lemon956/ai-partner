@@ -21,6 +21,7 @@ func (s *Server) ownerHash() string {
 	return digest([]byte("partner-owner-session\x00" + s.Config.AccessToken))
 }
 
+// 统一读取个人访问凭据，调用方无需分别解析原生设备请求与浏览器会话。
 func credential(r *http.Request) string {
 	if header := r.Header.Get("Authorization"); header != "" {
 		if !strings.HasPrefix(header, "Bearer ") {
@@ -40,6 +41,7 @@ func credential(r *http.Request) string {
 	return ""
 }
 
+// 管理后台使用独立的会话 Cookie。显式携带其他授权头时不回退到浏览器的管理身份。
 func adminCredential(r *http.Request) string {
 	if r.Header.Get("Authorization") == "" {
 		if cookie, err := r.Cookie(adminSessionCookie); err == nil {
@@ -49,6 +51,7 @@ func adminCredential(r *http.Request) string {
 	return ""
 }
 
+// 先检查管理会话的命名空间，再查询存储，旧版令牌不能作为密码登录后的会话使用。
 func (s *Server) validAdminCredential(ctx context.Context, value string) (bool, error) {
 	// Password-authenticated sessions use a new namespace. Old token-based
 	// admin cookies are invalid even before the operator sets a password.
@@ -112,6 +115,7 @@ func newSessionToken(prefix string) (string, error) {
 	return prefix + hex.EncodeToString(raw[:]), nil
 }
 
+// 个人登录只接受浏览器或设备模式，管理账号登录由独立接口处理。
 func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if s.Store == nil {
 		return httpError{503, "登录存储暂不可用。"}
@@ -202,6 +206,7 @@ func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// 注销时同时考虑服务端保存的会话和浏览器上的凭据，避免只清除页面的登录标识。
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Cache-Control", "no-store")
 	values := []string{credential(r)}

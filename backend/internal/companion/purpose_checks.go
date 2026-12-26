@@ -47,6 +47,8 @@ func (s *Store) purposeVersions(ctx context.Context) (map[string]int64, error) {
 	}
 	return out, rows.Err()
 }
+
+// 一个用途可能依赖多个配置项。依赖列表决定修改哪些配置后必须重新验证。
 func purposeDependencies(settings Settings, role string) []string {
 	if role == "realtime" {
 		if settings.Voice.Transport == "streaming" {
@@ -111,6 +113,8 @@ func (s *Server) applyPurposeStatus(ctx context.Context, settings Settings, role
 	}
 	return nil
 }
+
+// 按用途检查已保存配置并记录结果，验证入口和模型库的单接口连通性测试相互独立。
 func (s *Server) verifyPurpose(w http.ResponseWriter, r *http.Request) error {
 	role := r.PathValue("role")
 	if role != "realtime" && !containsString(modelRoles, role) {
@@ -272,6 +276,8 @@ func (s *Server) verifyPurpose(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, result)
 	return nil
 }
+
+// 业务样例按输入输出类型分派，既检查请求是否成功，也检查返回值能否供实际功能使用。
 func (s *Server) runPurposeSample(ctx context.Context, settings Settings, role string, audio []byte, filename string, result *purposeCheckResult) error {
 	p := settings.Profile(role)
 	p.purpose = "purpose_validation"
@@ -523,6 +529,8 @@ func purposeCosine(a, b []float32) float64 {
 	}
 	return dot / math.Sqrt(x*y)
 }
+
+// 流式识别要经过会话建立、发送音频和读取结果，单次 HTTP 成功无法覆盖整个过程。
 func (s *Server) checkStreamingASR(ctx context.Context, p Profile, voice VoiceSettings, wav []byte) (string, error) {
 	stream, e := s.streamProvider().OpenASR(ctx, p, voice)
 	if e != nil {

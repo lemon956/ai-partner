@@ -7,6 +7,7 @@ import android.animation.ValueAnimator
 import android.view.View
 import android.view.animation.PathInterpolator
 
+// 集中管理页面切换和按压反馈，开始新动画前将复用视图的位移、缩放与透明度恢复到初始状态。
 /** One motion vocabulary for native screens. No timers, looped decoration, or model state changes. */
 object AppMotion {
     const val PAGE_MS=220L

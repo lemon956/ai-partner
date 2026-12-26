@@ -9,6 +9,7 @@ export const mcpPresets=[
 ] as const;
 export const localPresets = mcpPresets.filter(p=>'tools' in p);
 export const hostedPresets = mcpPresets.filter(p=>'source' in p);
+// 从预设生成独立的 MCP 连接配置，供用户确认地址、认证和工具权限。
 export function createMCPConnection(presetID:string,existing:MCPConnection[]):MCPConnection{
  if(existing.length>=10)throw new Error('外部工具连接最多 10 个');
  const preset=mcpPresets.find(p=>p.id===presetID);

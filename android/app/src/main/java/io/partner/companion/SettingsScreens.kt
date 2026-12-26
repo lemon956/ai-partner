@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.*
 import java.net.URI
 
+// 连接表单支持完整地址和分开输入的主机端口，重绘表单前先保留用户已填的内容。
 fun MainActivity.showConnectionForm(baseAddress:String="") {
     setToolbar(if(baseAddress.isEmpty())"添加服务" else "编辑服务")
     val saved=store.saved(baseAddress)
@@ -57,6 +58,7 @@ fun MainActivity.showConnectionForm(baseAddress:String="") {
     };body.addView(connect)
 }
 
+// 客户端偏好只影响当前设备的显示和交互，切换后无需修改后端模型配置。
 fun MainActivity.showPreferences() {
     pageVersion++;body.removeAllViews();setToolbar("更多")
     card {

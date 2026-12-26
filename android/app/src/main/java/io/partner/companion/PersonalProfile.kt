@@ -17,6 +17,7 @@ fun MainActivity.applyProfile(value:JSONObject) {
     if(value.has("user_avatar"))userAvatar=value.optString("user_avatar")
 }
 
+// 加载头像时保留昵称占位，图片返回后只更新仍与当前资料绑定的视图。
 fun MainActivity.bindProfileAvatar(frame:FrameLayout,name:String,data:String,size:Int) {
     frame.removeAllViews()
     frame.background=rounded(Palette.soft,size/2)
@@ -88,6 +89,7 @@ private fun MainActivity.editProfileName() {
     }
 }
 
+// 将名称或头像修改提交给服务端，用保存后的资料同步个人页和侧边栏。
 private fun MainActivity.saveProfile(patch:JSONObject) {
     if(page!="profile")return
     pageVersion++
@@ -107,6 +109,7 @@ internal fun profileInitial(raw:String):String {
     return if(name.isEmpty())"我" else name.substring(0,name.offsetByCodePoints(0,1))
 }
 
+// 个人页把可直接编辑的头像、昵称、服务入口和用量摘要放在同一滚动区域。
 fun MainActivity.showProfile(summary:org.json.JSONObject?=null) {
     pageVersion++
     body.removeAllViews()

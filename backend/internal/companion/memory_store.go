@@ -16,6 +16,7 @@ const memoryColumns = `m.id,m.content,m.kind,m.status,m.source_message_id,m.crea
 
 func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
+// 将用户消息和意图判断任务关联，后续可据此区分立即处理与周期批处理。
 func enqueueMemoryIntent(ctx context.Context, tx *sql.Tx, user Message) (string, error) {
 	id := identifier()
 	if _, err := tx.ExecContext(ctx, "UPDATE messages SET memory_intent_pending=TRUE WHERE id=$1", user.ID); err != nil {
@@ -26,6 +27,7 @@ func enqueueMemoryIntent(ctx context.Context, tx *sql.Tx, user Message) (string,
 	return id, err
 }
 
+// 锁住会话的提取进度，从上次检查点开始选取连续批次。单个会话同时只能推进一份进度。
 func enqueuePeriodic(ctx context.Context, tx *sql.Tx, conversationID string, interval int) (bool, error) {
 	var checkpoint int64
 	if err := tx.QueryRowContext(ctx, "SELECT memory_checkpoint FROM conversations WHERE id=$1 FOR UPDATE", conversationID).Scan(&checkpoint); err != nil {
@@ -36,6 +38,7 @@ func enqueuePeriodic(ctx context.Context, tx *sql.Tx, conversationID string, int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*),COALESCE(max(sequence),0),count(*) FILTER (WHERE memory_intent_pending) FROM (SELECT sequence,memory_intent_pending FROM messages WHERE conversation_id=$1 AND role='user' AND turn_completed AND sequence>$2 ORDER BY sequence LIMIT $3) pending`, conversationID, checkpoint, interval).Scan(&count, &end, &unresolved); err != nil {
 		return false, err
 	}
+	// 轮数不足或窗口中仍有待判断的消息时先等待，避免显式的遗忘指令晚于批量入库。
 	if count < interval || unresolved > 0 {
 		return false, nil
 	}
@@ -52,6 +55,8 @@ func enqueuePeriodic(ctx context.Context, tx *sql.Tx, conversationID string, int
 func (s *Store) FinishMemoryTurn(ctx context.Context, assistantID, content, status, sourceID string, policy MemoryPolicy) (bool, error) {
 	return s.finishMemoryTurn(ctx, assistantID, content, status, sourceID, policy, nil)
 }
+
+// 结束回复时一起更新轮次和记忆队列，异步工具尚未给出结果时保留跟踪关系。
 func (s *Store) finishMemoryTurn(ctx context.Context, assistantID, content, status, sourceID string, policy MemoryPolicy, watch *operationWatch) (bool, error) {
 	var data any
 	if watch != nil {
@@ -82,6 +87,7 @@ func (s *Store) finishMemoryTurn(ctx context.Context, assistantID, content, stat
 	return queued, err
 }
 
+// 原始证据的可见范围改变后，旧摘要和其他派生产物需要失效，避免间接泄露已隐藏的内容。
 func invalidateMemoryDerivations(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, "UPDATE memory_clock SET epoch=epoch+1 WHERE id=1"); err != nil {
 		return err
@@ -131,6 +137,7 @@ func (s *Store) memorySummaryMessages(ctx context.Context, job Job) ([]EvidenceM
 	return s.memoryJobMessagesFor(ctx, job, true)
 }
 
+// 根据任务类型与序号窗口获取证据，提取事实和整理对话摘要需要的消息范围不同。
 func (s *Store) memoryJobMessagesFor(ctx context.Context, job Job, summary bool) ([]EvidenceMessage, error) {
 	start := job.StartSequence
 	// Explicit requests may refer to a preceding user statement. All evidence remains linked to its actual source.
@@ -166,6 +173,7 @@ func (s *Store) memoryJobMessagesFor(ctx context.Context, job Job, summary bool)
 	return messages, rows.Err()
 }
 
+// MemoryOperation 描述一次候选变更。指向已有事实时还要核对目标标识、所属角色和证据来源。
 type MemoryOperation struct {
 	Hints       MemoryHints `json:"hints,omitempty"`
 	Scope       string      `json:"scope,omitempty"`
@@ -193,6 +201,7 @@ type SummaryResult struct {
 	State   WorkingState `json:"working_state"`
 }
 
+// 先校验整批模型输出，再进入写事务，避免只应用一半更新就遇到无效字段。
 func validateExtraction(output MemoryExtraction, messages []EvidenceMessage) error {
 	if len(output.Operations) > 12 {
 		return errors.New("记忆操作超过上限")
@@ -253,6 +262,7 @@ func validateExtraction(output MemoryExtraction, messages []EvidenceMessage) err
 }
 
 // All operations, evidence, summary and batch progress commit together. Failed/retried jobs cannot partly update memory.
+// ApplyMemoryJob 原子提交事实、证据、摘要和队列进度。事务失败时保留原进度，便于安全重试。
 func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtraction, summary *SummaryResult, policy MemoryPolicy) (int, error) {
 	changed := 0
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
@@ -287,6 +297,7 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 			return err
 		}
 		restricted := []string{}
+		// 将本次提取与先前确认的用户意图关联，限制模型能够执行的变更范围。
 		intent := memoryJobIntent(job)
 		for _, op := range output.Operations {
 			if op.Confidence < policy.MinimumConfidence {
@@ -367,6 +378,7 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 			if err != nil {
 				return err
 			}
+			// 周期任务重新表述旧事实时，不能扩大原始证据允许使用的机器人范围。
 			// A periodic rephrasing must not republish evidence confined to a single bot.
 			if op.Scope == "personal" {
 				var blocked bool
@@ -403,6 +415,7 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 				id = ""
 			}
 			if existingID != "" && existingContent == strings.TrimSpace(op.Content) && !historical {
+				// 重试产生的重复来源不算再次确认。只有新证据才能提高稳定性，避免反复读取强化错误记忆。
 				// A duplicate source does not rehearse itself. Only genuinely new evidence refreshes stability.
 				var novel bool
 				if err := tx.QueryRowContext(ctx, "SELECT NOT EXISTS(SELECT 1 FROM memory_evidence WHERE memory_id=$1 AND message_id=$2)", id, sourceID).Scan(&novel); err != nil {
@@ -505,6 +518,7 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 				return err
 			}
 		}
+		// 事实和相关索引处理完毕后再结束任务，让进度推进和内容写入同生效。
 		if err := finishMemoryJob(ctx, tx, job.ID, changed, "applied"); err != nil {
 			return err
 		}

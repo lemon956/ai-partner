@@ -51,6 +51,7 @@ func loadBenchmark() ([]benchmarkCase, error) {
 	return decodeBenchmark(benchmarkData)
 }
 
+// 解析题目时校验场景、探针和预期证据，避免格式错误被误统计为召回失败。
 func decodeBenchmark(data []byte) ([]benchmarkCase, error) {
 	var cases []benchmarkCase
 	dec := json.NewDecoder(strings.NewReader(string(data)))
@@ -147,6 +148,7 @@ type benchCaseReport struct {
 	Error   string          `json:"error,omitempty"`
 }
 
+// 对照期望证据与实际结果计算单题表现，汇总时仍可定位漏召回和错误命中的具体题目。
 func (c benchmarkCase) score(i int, top []benchEvidence, contextText string) benchResult {
 	p := c.Probes[i]
 	number := p.number
@@ -216,6 +218,7 @@ type benchTotals struct {
 	Violations  int     `json:"violations"`
 }
 
+// 按统计项累计分子和分母，保留不同题目实际参与评测的数量。
 func (t *benchTotals) add(c benchCaseReport) {
 	if c.Error != "" {
 		t.Errors++

@@ -23,6 +23,7 @@ def sha(path):
         return hashlib.file_digest(src, "sha256").hexdigest()
 
 
+# 检查形象资源、包名和版本，排除调试包，返回可以参与复现比对的版本信息。
 def identity(path):
     with ZipFile(path) as apk:
         for asset in ("index.html", "portrait.js", "sprout.glb", "three-LICENSE", "fflate-LICENSE"):
@@ -35,6 +36,7 @@ def identity(path):
     return match.groups()
 
 
+# 调用签名工具验证 APK，并将签名证书指纹与预期的正式发布身份核对。
 def verify(path):
     report = subprocess.check_output([SDK / "apksigner", "verify", "--verbose", "--print-certs", path], text=True)
     if re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", report, re.M) != [CERT]:

@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// 控制标记即使被拆在多个增量中也必须被完整识别，避免语音合成读出动作指令。
 func TestAvatarActionFilter(t *testing.T) {
 	for _, tc := range []struct {
 		in, want string

@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
+// 按住开始录音，移动时更新取消意图，松手或到达时限后只允许一次结束动作。
 /** Gesture owns recording lifetime; a cancelled gesture can never send on a later UP. */
 class HoldToTalkButton(private val host:MainActivity):TextView(host) {
     private var down=false
@@ -20,6 +21,7 @@ class HoldToTalkButton(private val host:MainActivity):TextView(host) {
     init {
         text="按住 说话";textSize=16f;gravity=Gravity.CENTER;minHeight=host.dp(48);setTextColor(Palette.ink);background=host.rounded(Palette.inset,24);isClickable=true;contentDescription="按住说话，松开发送，上滑取消；最长60秒"
     }
+    // 同一手势可能因系统接管或视图移除而中断，取消路径要和用户主动松开分开处理。
     override fun onTouchEvent(event:MotionEvent):Boolean {
         if(!isEnabled)return false
         when(event.actionMasked) {
@@ -36,6 +38,7 @@ class HoldToTalkButton(private val host:MainActivity):TextView(host) {
     override fun onDetachedFromWindow(){if(active)host.media.finishVoiceRecording(false);reset();super.onDetachedFromWindow()}
 }
 
+// 录音浮层只负责反馈当前手势与剩余时间，录音资源由媒体模块持有。
 /** A non-focusable overlay keeps the original finger stream on the hold button. */
 class RecordingHud(private val host:MainActivity) {
     private val root=FrameLayout(host)

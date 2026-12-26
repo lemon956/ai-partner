@@ -1,5 +1,6 @@
 import type {Capability,InvocationMode,ModelKind,ModelRole} from './contracts.ts';
 
+// 管理后台和客户端共享能力名称与说明。字段标识属于协议的一部分，调整文案时需保持标识稳定。
 // Display vocabulary shared by admin, clients and usage views. IDs remain API contracts.
 export const capabilityDefinitions:Record<Capability,{name:string;description:string}>={
  video_understanding:{name:'视频理解',description:'读取视频与文字问题，输出文字分析。'},
@@ -35,6 +36,7 @@ export const modelRoleDefinitions:Record<ModelRole,{name:string;capability:Capab
  embedding:{name:'记忆向量化',capability:'embedding',description:'为长期记忆和当前查询生成文字向量，支持语义召回。'},
  rerank:{name:'记忆召回重排',capability:'rerank',description:'按当前查询重新评估候选记忆相关度；不修改事实置信度。'},
 };
+// 调用方式描述输入输出如何交换。同样的业务能力可由单次响应、流或异步任务提供。
 export const invocationDefinitions:Record<InvocationMode,{name:string;description:string}>={
  request_response:{name:'完整响应',description:'提交完整输入，在一次请求中获取完整结果。'},
  server_stream:{name:'流式响应',description:'提交完整输入，逐步接收服务端返回的文字、事件或音频。'},

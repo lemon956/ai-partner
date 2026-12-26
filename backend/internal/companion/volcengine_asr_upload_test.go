@@ -145,6 +145,7 @@ func TestUploadASRTransmitsLocalRecordingAndRequiresFinalResult(t *testing.T) {
 	}
 }
 
+// 资源未开通时保留真实权限错误，不自动改用其他计费路径掩盖问题。
 func TestUploadASRPermissionErrorDoesNotFallbackOrLeak(t *testing.T) {
 	calls := 0
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -206,6 +207,7 @@ func TestUploadASRFrameBoundsAndCompression(t *testing.T) {
 	}
 }
 
+// 取消后应能结束阻塞中的读取，避免用户再次录音时还留有上一轮连接。
 func TestUploadASRCancellationClosesPendingRead(t *testing.T) {
 	connected := make(chan struct{})
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

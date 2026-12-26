@@ -47,6 +47,7 @@ func validUserName(name string) bool {
 	return validLength(name, 1, 48) && strings.IndexFunc(name, unicode.IsControl) < 0 && !strings.ContainsAny(name, "\u2028\u2029")
 }
 
+// 用户名称既用于个人资料展示，也可能作为机器人的默认称呼，修改时需兼顾已有的单独设置。
 func (s *Server) renameUser(ctx context.Context, name string, previous *string) error {
 	if !validUserName(name) {
 		return httpError{422, "名称需要 1 到 48 个字符，不能包含换行或控制字符。"}
@@ -108,6 +109,7 @@ func (s *Server) updatePersonalProfile(w http.ResponseWriter, r *http.Request) e
 	return s.personalProfile(w, r)
 }
 
+// 统一处理上传头像的解码与 JPEG 输出，使不同客户端读取一致的图片格式。
 func avatarJPEG(encoded string) ([]byte, error) {
 	if encoded == "" {
 		return nil, nil

@@ -7,6 +7,7 @@ import (
 )
 
 // Desktop and admin have independent assets. Retired mobile paths never serve stale bundles.
+// 处理前端静态资源和单页应用路由回退，刷新子页面时仍能加载对应前端入口。
 func frontendHandler(config Config) http.Handler {
 	desktop := http.FileServer(http.Dir(config.FrontendDir))
 	admin := http.StripPrefix("/admin/", http.FileServer(http.Dir(config.AdminDir)))

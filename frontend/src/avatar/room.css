@@ -1,3 +1,4 @@
+/* 背景装饰随视口边缘定位，中间区域留给人物，供网页与原生内嵌渲染页共同使用。 */
 /* The side walls stay anchored to the edges as the lens changes. */
 .portrait-live {
   isolation:isolate;

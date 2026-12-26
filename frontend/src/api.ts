@@ -13,6 +13,7 @@ export async function login(token: string) {
   sessionStorage.removeItem('partner-access-token');
   return response.json() as Promise<{authenticated:boolean;expires_at:string}>;
 }
+// 恢复浏览器登录状态后再请求个人数据，认证失效时由上层统一引导重新连接。
 export async function restoreLogin() {
   const fragment = new URLSearchParams(location.hash.slice(1));
   const ticket=fragment.get('connect');
@@ -30,6 +31,7 @@ function headers(json = true): HeadersInit {
     ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 }
 
+// 统一识别非成功响应，保留 HTTP 状态供上层区分需要登录和普通业务错误。
 async function checked(response: Response): Promise<Response> {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -53,6 +55,7 @@ export async function api<T>(path: string, method = 'GET', value?: unknown, sign
   return response.json();
 }
 
+// 使用可取消的 POST 流提交本轮输入，事件按抵达顺序交给页面，已展示的片段在断线时仍应保留。
 export async function chatStream(conversationId: string, content: string,
   signal: AbortSignal, onEvent: (event: StreamEvent) => void, images: ImageInput[] = [], mode: 'chat'|'image' = 'chat',avatarView='') {
   let response: Response;
@@ -87,9 +90,11 @@ export async function chatStream(conversationId: string, content: string,
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      // UTF-8 字符和完整事件都可能跨越网络数据块，解码器维护字节边界，缓冲区维护事件边界。
       buffer += decoder.decode(value, { stream: true });
       consume();
     }
+    // 流关闭时先取出解码器剩余内容，再判断是否收到明确的结束事件，防止截断被误报为完成。
     buffer += decoder.decode();
     consume();
     if (!finished) throw new ApiError('连接已中断，已收到的回复会保留。');

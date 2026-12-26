@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.widget.Switch
 
+// 自绘开关轨道和滑块，将选中状态与主题颜色同步，浅色背景下也要保持清晰的开关边界。
 /** Standard Android switch gestures/semantics with owned, visible track and thumb assets. */
 class AppSwitch(context:Context):Switch(context) {
     init {

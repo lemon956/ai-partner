@@ -13,6 +13,7 @@ type mcpToolSummary struct {
 
 // Discovery is an explicit admin action on a saved connection. It neither
 // enables the connection nor calls tools, including when the allowlist is empty.
+// 读取服务实际声明的工具列表供管理员选择，发现工具本身不会执行这些工具。
 func (s *Server) discoverMCPAPI(w http.ResponseWriter, r *http.Request) error {
 	var input struct {
 		ID        string `json:"id"`

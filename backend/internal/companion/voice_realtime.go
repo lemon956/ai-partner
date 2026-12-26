@@ -26,6 +26,7 @@ type voiceTicket struct {
 
 const nativeVoiceHeader = "X-Partner-Voice-Ticket"
 
+// 部分鸿蒙原生连接会省略来源端口，兼容范围仅限持有通话票据的升级请求，连接后仍需复核凭据。
 // Older HarmonyOS WebSockets omit the port in Origin, even on a LAN with a
 // non-default port. Accept only this mismatch, on a native ticket upgrade.
 // The ticket is consumed and its credential is revalidated in realtimeVoice.
@@ -76,6 +77,8 @@ func (s *Server) voiceProfiles(ctx context.Context) (Settings, error) {
 
 	return settings, nil
 }
+
+// 为本次通话签发短期连接票据，客户端无需把长期凭据直接放入实时连接地址。
 func (s *Server) voiceSessionTicket(w http.ResponseWriter, r *http.Request) error {
 	var input struct {
 		ConversationID string         `json:"conversation_id"`
@@ -100,6 +103,7 @@ func (s *Server) voiceSessionTicket(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
+	// 从文字会话发起电话时单独分配通话记录，保留机器人关联，同时隔离两种对话历史。
 	// Legacy clients may request a call from a text conversation. Always allocate
 	// an independent call record instead of writing voice turns into text history.
 	if conversation.Kind != "call" {
@@ -138,6 +142,8 @@ func (s *Server) voiceSessionTicket(w http.ResponseWriter, r *http.Request) erro
 	writeJSON(w, 200, info)
 	return nil
 }
+
+// 消费票据时移除对应记录，避免同一票据重复建立多个会话。
 func (s *Server) consumeVoiceTicket(ctx context.Context, token string) (voiceTicket, bool) {
 	s.mu.Lock()
 	ticket, ok := s.voiceTickets[digest([]byte(token))]
@@ -163,6 +169,7 @@ func (s *Server) voiceCredentialValid(ctx context.Context, ticket voiceTicket) b
 	return true
 }
 
+// 播放窗口跟踪已发送和已确认的音频进度。客户端播放跟不上时，发送方应等待可用空间。
 type pcmWindow struct {
 	mu           sync.Mutex
 	available    int
@@ -203,6 +210,8 @@ func (w *pcmWindow) wait(ctx context.Context, n int) error {
 		}
 	}
 }
+
+// 等待播放端消化已发送的音频，避免刚发完最后一个分片就把整轮标记为播放结束。
 func (w *pcmWindow) drained(ctx context.Context) error {
 	for {
 		w.mu.Lock()
@@ -244,6 +253,7 @@ type asrPacket struct {
 	err   error
 }
 
+// 实时通话的事件循环统一协调客户端控制帧、音频输入、识别结果和回复协程。
 func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr error) {
 	token := r.URL.Query().Get("ticket")
 	native := r.Header.Get(nativeVoiceHeader)
@@ -300,6 +310,7 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 	conn.SetReadLimit(16 << 10)
 	var writeMu sync.Mutex
 	var generation atomic.Int64
+	// 多个协程共用同一条连接发送事件，通过轮次标识让播放端区分新回复与已中断的旧回复。
 	emit := func(kind string, id int64, data any) error {
 		writeMu.Lock()
 		defer writeMu.Unlock()
@@ -358,6 +369,7 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 		}
 	}
 	defer closeASR()
+	// 新开识别流时单独启动接收循环，通过代次标记隔离重连前尚在途的识别结果。
 	openASR := func() error {
 		closeASR()
 		epoch := asrEpoch
@@ -402,6 +414,7 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 	defer openingTimer.Stop()
 	heardSpeech := false
 	initialLoudSamples := 0
+	// 设备权限与日历目标可能在通话中更新。当前轮次保留启动时的快照，新上下文只影响后续轮次。
 	// Only the event loop replaces this pointer. Each turn keeps its own
 	// immutable snapshot, including the calendar binding, until it completes.
 	device := ticket.ClientContext
@@ -418,6 +431,7 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 	finals := map[string]string{}
 	seen := map[string]bool{}
 	ignored := map[string]bool{}
+	// 打断时先使旧轮次失效，再停止生成和播放，防止晚到的音频重新进入扬声器。
 	interrupt := func() {
 		if active == nil || active.id != generation.Load() {
 			return
@@ -436,6 +450,7 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 			}
 		}
 	}()
+	// 为新发言建立独立的取消范围，用户打断某次回复时仍要保持整条电话连接。
 	start := func(text string) {
 		ownCtx, stop := context.WithCancel(ctx)
 		id := generation.Add(1)
@@ -536,10 +551,12 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 				_ = emit("error", 0, map[string]string{"message": "未知语音控制事件。"})
 				return nil
 			}
+		// 等待期内未听到用户且当前没有回复时，才触发主动开场。
 		case <-openingTimer.C:
 			if !heardSpeech && active == nil {
 				start("")
 			}
+		// 丢弃旧识别会话和静音期间的结果，避免过时语句开启新一轮回答。
 		case packet := <-packets:
 			if packet.epoch != asrEpoch || muted {
 				continue
@@ -595,6 +612,7 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 				}
 				finals[event.ItemID] = strings.TrimSpace(event.Text)
 			}
+			// 最终文本可能乱序到达。按语句首次出现的顺序取出，排在前面的识别未结束时先等待。
 			for len(order) > 0 {
 				item := order[0]
 				text, ready := finals[item]
@@ -653,6 +671,7 @@ func (s *Server) realtimeVoice(w http.ResponseWriter, r *http.Request) (retErr e
 	}
 }
 
+// 执行一次语音轮次，复用聊天中的记忆与工具流程，并把逐步生成的文字交给流式语音合成。
 func (s *Server) runVoiceTurn(ctx context.Context, r *http.Request, settings Settings, text string, turn *voiceTurn, emit func(string, int64, any) error) {
 	started := time.Now()
 	ctx, voiceStep := beginAgentSpan(ctx, "voice_turn")
@@ -682,6 +701,7 @@ func (s *Server) runVoiceTurn(ctx context.Context, r *http.Request, settings Set
 	buffer := ""
 	characters := 0
 	assistantID := ""
+	// 将缓存的文字按可朗读片段入队，结束时还要冲刷没有句末标点的内容。
 	enqueue := func(finish bool) {
 		for buffer != "" {
 			runes := []rune(buffer)
@@ -780,6 +800,7 @@ func (s *Server) runVoiceTurn(ctx context.Context, r *http.Request, settings Set
 	_ = emit("response.done", turn.id, nil)
 }
 
+// 检测到声音只用于抑制主动开场，真正的语句边界由识别服务决定。
 // Initial voice activity only suppresses the unsolicited opening. ASR still owns turn boundaries.
 func voicePCMLoud(raw []byte, threshold float64) bool {
 	if len(raw) < 2 || len(raw)%2 != 0 {
@@ -793,6 +814,7 @@ func voicePCMLoud(raw []byte, threshold float64) bool {
 	return sum/float64(len(raw)/2) >= threshold*threshold
 }
 
+// 单纯的起音信号容易由噪声触发，取消正在播放的回复还需检查有效的识别文字。
 // A sound-onset packet alone is insufficient to cancel an audible reply.
 func confirmedVoiceText(text string) bool {
 	text = strings.TrimSpace(text)

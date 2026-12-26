@@ -21,6 +21,8 @@ type ASREvent struct {
 	ItemID string
 	Text   string
 }
+
+// ASRStream 把持续发送音频与接收识别结果分开，允许客户端在说话的同时看到中间字幕。
 type ASRStream interface {
 	Send(context.Context, []byte) error
 	Read(context.Context) (ASREvent, error)
@@ -42,6 +44,7 @@ type protocolSocket struct {
 	bindings map[string]any
 }
 
+// 使用模型端点和认证信息建立协议连接，后续音频帧在同一连接上交换。
 func (p *CompatibleProvider) streamDial(ctx context.Context, profile Profile, path string) (*protocolSocket, error) {
 	address := profile.requestURL(path)
 	u, err := url.Parse(address)
@@ -178,6 +181,8 @@ func (p *CompatibleProvider) legacyOpenASR(ctx context.Context, profile Profile,
 	stream.meter = meter
 	return stream, nil
 }
+
+// 将上层 PCM 分片编码为火山识别协议要求的数据包。
 func (s *volcASRStream) Send(ctx context.Context, pcm []byte) error {
 	s.bytes.Add(int64(len(pcm)))
 	if s.audio != nil {
@@ -204,6 +209,8 @@ func (s *volcASRStream) Close() {
 		}
 	})
 }
+
+// 从识别响应中区分语音开始、临时转写和最终文本，交给通话事件循环决定是否打断。
 func (s *volcASRStream) Read(ctx context.Context) (event ASREvent, resultErr error) {
 	defer func() {
 		if resultErr != nil {
@@ -292,6 +299,8 @@ func (p *CompatibleProvider) legacyOpenTTS(ctx context.Context, profile Profile)
 	}
 	return &volcTTSStream{conn: conn, profile: profile, meter: meter}, nil
 }
+
+// 持续接收可朗读的文本片段并回传合成后的音频，文本结束后还需读取余下响应。
 func (s *volcTTSStream) Run(ctx context.Context, texts <-chan string, emit func([]byte) error) (resultErr error) {
 	defer func() {
 		if s.meter != nil {

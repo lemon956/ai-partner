@@ -2,6 +2,7 @@ ARG NODE_IMAGE=docker.io/library/node:24-alpine
 ARG GO_IMAGE=docker.io/library/golang:1.26-alpine
 ARG RUNTIME_IMAGE=scratch
 
+# 先按锁文件安装依赖，再复制共享源码和客户端，单纯修改页面时可以复用依赖层。
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS frontend
 WORKDIR /build
 ARG NPM_REGISTRY=https://registry.npmjs.org
@@ -13,6 +14,7 @@ COPY shared/ shared/
 COPY frontend/ frontend/
 RUN npm --prefix frontend run build
 
+# 管理后台复用客户端构建环境，同时读取与 Go 共用的用途和调用方式约束。
 FROM frontend AS admin
 WORKDIR /build
 COPY admin/package*.json admin/
@@ -23,6 +25,7 @@ COPY admin/ admin/
 COPY backend/internal/companion/protocols/purpose_invocations.json backend/internal/companion/protocols/
 RUN npm --prefix admin run build
 
+# 在构建主机上为目标架构编译 Go 可执行文件，后续运行环境无需 Go 或 Node.js 工具链。
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS backend
 ARG TARGETARCH
 WORKDIR /build
@@ -43,6 +46,7 @@ RUN mkdir -p /runtime/etc/ssl/certs /runtime/tmp \
 
 COPY config/partner.example.yaml /public-config/
 
+# 最终镜像只装入运行依赖、应用和静态产物。个人配置由部署时提供，不随构建上下文发布。
 FROM ${RUNTIME_IMAGE}
 LABEL org.opencontainers.image.licenses="MIT"
 COPY --from=backend /runtime/ /

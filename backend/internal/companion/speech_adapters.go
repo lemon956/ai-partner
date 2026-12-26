@@ -12,6 +12,7 @@ import (
 )
 
 // Parse the PCM WAV framing; service limits belong to the compatibility declaration.
+// 按语音服务要求检查 WAV 编码参数，扩展名无法证明文件中的实际采样格式。
 func azureWAVValid(audio []byte) bool {
 	if len(audio) < 44 || string(audio[:4]) != "RIFF" || string(audio[8:12]) != "WAVE" {
 		return false
@@ -89,6 +90,7 @@ func escapedXML(value string) string {
 	return out.String()
 }
 
+// 合成请求中的用户文字需要先按 XML 规则转义，再嵌入语音标记。
 func (p *CompatibleProvider) azureSynthesize(ctx context.Context, profile Profile, text, format string) ([]byte, error) {
 	language := profile.Language
 	if language == "" {
@@ -122,6 +124,7 @@ func (p *CompatibleProvider) elevenSynthesize(ctx context.Context, profile Profi
 	return pcmWAV(raw), nil
 }
 
+// 将裸 PCM 封装成带格式和长度的 WAV 文件，供客户端直接播放。
 func pcmWAV(pcm []byte) []byte {
 	data := make([]byte, 44+len(pcm))
 	copy(data, "RIFF")

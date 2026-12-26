@@ -6,6 +6,7 @@ const ts = tsc ? require(resolve(dirname(fs.realpathSync(tsc)),'../lib/typescrip
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const wire = require('../../.build/hmos/test-js/core/Wire.js')
+// 首次渲染要能从本机偏好确定颜色，避免主题依赖尚未初始化的组件状态。
 test('first render resolves local colors without relying on a component getter',()=>{
   const pages=resolve(__dirname,'../entry/src/main/ets/pages')
   const theme=fs.readFileSync(resolve(pages,'Theme.ets'),'utf8')

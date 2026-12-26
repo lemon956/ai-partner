@@ -7,6 +7,7 @@ import android.text.TextUtils
 import java.net.URLEncoder
 import org.json.JSONObject
 
+// 从记忆列表进入详情和任务状态，用户可以区分已保存的事实与仍在处理的提取任务。
 fun MainActivity.showMemories(query:String="",status:String="active") {
     pageVersion++;body.removeAllViews()
     setToolbar("我们的记忆",listOf("more" to ("记忆整理记录" to {showMemoryJobs(query,status)}),"plus" to ("添加记忆" to {if(store.current().token.isEmpty())navigate("connection")else editMemory()})))
@@ -61,6 +62,7 @@ private fun MainActivity.accessLabel(memory:JSONObject):String {
         "敏感".takeIf { memory.optBoolean("sensitive") }).joinToString(" · ")
 }
 
+// 选择记忆适用范围时区分个人共享与指定机器人，控制后续哪些对话能够检索这条事实。
 private fun MainActivity.pickMemoryScope(done:(String,String,String)->Unit) {
     choose("谁可以使用",listOf("个人资料 · 所有机器人","双方关系 · 约定和经历","机器人自己的设定","私密 · 仅指定机器人在被问到时使用")) { index ->
         val scope=memoryScopes.keys.elementAt(index)
@@ -74,6 +76,7 @@ private fun MainActivity.pickMemoryScope(done:(String,String,String)->Unit) {
     }
 }
 
+// 管理可以使用该记忆的方式，涉及可见性变化时需保留服务端的影响提示。
 private fun MainActivity.memoryAccess(memory:JSONObject) {
     val path="/memories/"+memory.getString("id")
     fun patch(value:JSONObject) {
@@ -132,6 +135,7 @@ private fun MainActivity.showMemoryDetail(memory:JSONObject) {
         listRow(this,"遗忘这条记忆",glyph="close") { dialog.dismiss();confirm("遗忘这条记忆？","将移除历史版本和关联经历。相关消息仍可查看，后续聊天不会再引用。") { task({ api.json(it,"/memories/${memory.getString("id")}","DELETE") }) { showMemories() } } }
     }
 }
+// 调整召回优先级只影响后续查找时的排序，和直接修改记忆正文分开处理。
 private fun MainActivity.editMemoryPriority(memory:JSONObject) {
     lateinit var editor:android.app.AlertDialog
     editor=form("调整召回优先级") {

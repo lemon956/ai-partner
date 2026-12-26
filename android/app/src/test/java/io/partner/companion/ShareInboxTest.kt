@@ -88,6 +88,7 @@ class ShareInboxTest {
         }
         fun connect(host:MainActivity){val base=server.url("/").toString().trimEnd('/');host.store.preferences.edit().putString("server",base).putString("credential","fixture-envelope").putString("expires","2099-01-01T00:00:00Z").apply();ReflectionHelpers.setField(host.store,"cachedBase",base);ReflectionHelpers.setField(host.store,"cachedEnvelope","fixture-envelope");ReflectionHelpers.setField(host.store,"cachedToken","ps_"+"d".repeat(64));host.companionID="a";host.activeCompanionName="青岚";host.selected="chat-a"}
     }
+    // 选中目标机器人后应只投递一次，不能再弹确认页或重复发送同一份分享内容。
     @Test fun selectingRobotAndSendDeliversOnceWithoutAnExtraConfirmationAndKeepsOriginalDraft(){
         val c=Robolectric.buildActivity(MainActivity::class.java).setup();val host=c.get();val backend=Backend();backend.connect(host)
         try {host.composer!!.setText("原来的话还没说完");c.newIntent(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"https://example.invalid/分享内容"));waitFor {host.page=="share_target"&&views(host.body).filterIsInstance<TextView>().any {it.text.toString()=="北屿"}}

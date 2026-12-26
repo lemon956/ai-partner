@@ -13,6 +13,7 @@ import android.os.Looper
 import android.util.Base64
 import org.json.JSONObject
 
+// 负责底层录音设备的启动和释放。通过代次区分录音实例，防止旧采集线程继续投递数据。
 object PartnerAudioCapture {
  @Volatile private var generation=0
  private var recorder:AudioRecord?=null

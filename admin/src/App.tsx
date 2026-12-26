@@ -16,6 +16,7 @@ export default function App() {
   const [busy,setBusy] = useState(false);
   const [saveSlot,setSaveSlot] = useState<HTMLDivElement | null>(null);
 
+  // 先查询当前管理员会话和服务状态，决定进入登录、配置引导或已认证页面。
   async function check(signal?:AbortSignal) {
     setPhase('loading');
     setError('');
@@ -40,6 +41,7 @@ export default function App() {
     return ()=>window.removeEventListener('admin-session-expired',expired);
   },[phase]);
 
+  // 提交账号和密码后由服务端签发会话，页面只维护登录阶段与失败反馈。
   async function login(event:FormEvent) {
     event.preventDefault();
     if (busy || !secure || !username.trim() || !password) return;
@@ -56,6 +58,7 @@ export default function App() {
       setVisible(false);
     }
   }
+  // 退出时同步结束远端会话，避免直接返回后台地址时继续使用旧登录状态。
   async function logout() {
     setBusy(true);
     setError('');

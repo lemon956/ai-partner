@@ -70,6 +70,7 @@ class CalendarMotionTest {
         host.store.preferences.edit().putString("server",base).putString("credential","fixture-envelope").putString("expires","2099-01-01T00:00:00Z").apply()
         ReflectionHelpers.setField(host.store,"cachedBase",base);ReflectionHelpers.setField(host.store,"cachedEnvelope","fixture-envelope");ReflectionHelpers.setField(host.store,"cachedToken","ps_"+"a".repeat(64))
     }
+    // 用两份服务配置验证凭据隔离，切换活动服务不应覆盖另一份登录数据。
     @Test fun savedServicesKeepCredentialsSeparateAndRetainTheActiveServiceOnFailure()=activity {host->
         val key=javax.crypto.KeyGenerator.getInstance("AES").generateKey()
         fun withKey(store:SessionStore):SessionStore {
@@ -122,6 +123,7 @@ class CalendarMotionTest {
         } finally {mock.shutdown()}
     }
 
+    // 头像与名称直接同步个人资料，不能通过发送一条聊天附件来完成更新。
     @Test fun personalPhotoAndNameSyncWithoutCreatingChatAttachments() {
         val writes=CopyOnWriteArrayList<RecordedRequest>()
         val identity=obj("user_name" to "林初","user_avatar" to "","messages" to 10,"memories" to 4,"calls" to 2)

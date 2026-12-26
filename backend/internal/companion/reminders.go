@@ -132,6 +132,8 @@ func reminderDue(ctx context.Context, tx *sql.Tx, v ReminderInput, at time.Time)
 	}
 	return v.Schedule.Next(at, v.Timezone)
 }
+
+// 在调用方的事务内写入计划，便于与来源事件的处理结果一起提交。
 func putReminderTx(ctx context.Context, tx *sql.Tx, id string, v ReminderInput, at time.Time) (string, error) {
 	if id == "" {
 		var existing string
@@ -251,6 +253,8 @@ func (s *Store) Notifications(ctx context.Context) ([]Notification, error) {
 	}
 	return result, rows.Err()
 }
+
+// 把计划的一次触发转换为通知及投递任务。生成记录和送达终端是两个独立阶段。
 func queueOccurrence(ctx context.Context, tx *sql.Tx, r Reminder, due time.Time, state string, at time.Time) error {
 	var oid string
 	err := tx.QueryRowContext(ctx, `INSERT INTO reminder_occurrences(id,reminder_id,scheduled_at,version,state) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, identifier(), r.ID, due, r.Version, state).Scan(&oid)
@@ -282,6 +286,8 @@ func queueOccurrence(ctx context.Context, tx *sql.Tx, r Reminder, due time.Time,
 	}
 	return nil
 }
+
+// ScheduleDue 检查已到期计划并推进下一次触发时间，避免同一触发时刻反复入队。
 func (s *Store) ScheduleDue(ctx context.Context, at time.Time, settings ToolSettings) (int, error) {
 	count := 0
 	err := s.transaction(ctx, func(tx *sql.Tx) error {

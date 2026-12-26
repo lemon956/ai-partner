@@ -13,6 +13,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
+// 在系统返回的可用账户中选择默认目标，具体读写仍由原生日历提供方执行。
 /** A stable default within the phone's Calendar Provider, not a vendor-specific global setting. */
 fun defaultSystemCalendar(items:List<JSONObject>):JSONObject? = items.filter {it.optBoolean("writable")&&it.optBoolean("supports_reminders",true)}.sortedWith(compareBy<JSONObject>(
     {when {it.optString("account_type").equals(CalendarContract.ACCOUNT_TYPE_LOCAL,true)&&it.optBoolean("is_primary")->0;it.optString("account_type").equals(CalendarContract.ACCOUNT_TYPE_LOCAL,true)->1;it.optBoolean("is_primary")->2;else->3}},
@@ -24,6 +25,7 @@ class CalendarSync(private val context:Context,private val store:SessionStore,pr
     private var task:ScheduledFuture<*>?=null
     private var nextSnapshot=0L
     fun available():JSONArray {require(DevicePrivacy(context).allowed("calendar")){"请在更多 → 隐私设置中允许系统日历访问"};return PartnerCalendarNative.execute(context,obj("action" to "authorize")) as JSONArray}
+    // 将允许访问的账户登记到当前个人服务，并保存设备与后端的对应关系。
     fun connect(c:Connection,calendars:JSONArray,mode:String="custom") {synchronized(pollLock){
         val current=available().objects().associateBy {it.getString("id")}
         val chosen=calendars.objects().map {selection->
@@ -56,6 +58,7 @@ class CalendarSync(private val context:Context,private val store:SessionStore,pr
     private fun safePoll(){runCatching {poll()}.onFailure {val error=it.message?.take(200);val changed=store.preferences.getString("calendar.error",null)!=error;store.preferences.edit().putString("calendar.error",error).apply();if(changed)onChanged()}}
     fun stop(){task?.cancel(false);task=null}
     fun close(){stop();worker.shutdown()}
+    // 前台刷新与后台同步可能同时触发，通过同一把锁保证命令领取和执行按顺序进行。
     fun poll(){synchronized(pollLock){
         val c=store.current()
         if(!DevicePrivacy(context).allowed("calendar")||c.token.isEmpty()||store.preferences.getString("calendar.paused_backend","")==c.base)return
@@ -68,11 +71,13 @@ class CalendarSync(private val context:Context,private val store:SessionStore,pr
             val claimed=api.json(c,"/devices/$device/commands/claim","POST")
             if(claimed !is JSONObject||!claimed.has("id"))break
             val args=claimed.getJSONObject("arguments");val ack=obj("lease_token" to claimed.getString("lease_token"))
+            // 领取后到真正写入之间权限和连接都可能变化，因此再次核对服务版本、系统权限和目标白名单。
             try {
                 check(store.current().revision==c.revision&&store.preferences.getString("calendar.backend","")==c.base){"连接已切换"}
                 require(DevicePrivacy(context).allowed("calendar")&&context.checkSelfPermission(Manifest.permission.READ_CALENDAR)==PackageManager.PERMISSION_GRANTED&&context.checkSelfPermission(Manifest.permission.WRITE_CALENDAR)==PackageManager.PERMISSION_GRANTED){"系统日历权限未授予或已撤销"}
                 require(args.optString("calendar_id") in ids){"命令目标不在已授权日历中"}
                 require(claimed.getString("action") in listOf("upsert","delete")){"不支持该日历操作"}
+                // 原生日历回读验证成功后才发送成功回执，异常时保留失败原因让聊天气泡显示真实结果。
                 val result=PartnerCalendarNative.execute(context,JSONObject(args.toString()).put("action",claimed.getString("action"))) as JSONObject
                 require(result.optBoolean("verified")){"目标日历没有确认写入结果"}
                 ack.put("success",true).put("external_id",result.optString("external_id")).put("error","")
@@ -80,6 +85,7 @@ class CalendarSync(private val context:Context,private val store:SessionStore,pr
             api.json(c,"/devices/$device/commands/${claimed.getString("id")}/ack","POST",ack)
             onChanged()
         }
+        // 命令回报后按独立节奏上传一段时间内的日历快照，用于发现用户在系统日历直接做的修改。
         if(context.checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED)return
         if(System.currentTimeMillis()<nextSnapshot)return
         val from=Instant.now().minusSeconds(30L*86400).toString();val to=Instant.now().plusSeconds(90L*86400).toString()

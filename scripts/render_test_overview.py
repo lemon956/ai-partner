@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FONT = '/usr/share/fonts/google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc'
 
 
+# 读取测试数据并生成概览，作为检查场景覆盖情况的可视化入口。
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--font', default=FONT, help='Path to a local CJK font')

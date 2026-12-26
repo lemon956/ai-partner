@@ -12,6 +12,7 @@ import (
 
 // This command validates the actual application runtime without loading .env,
 // connecting to PostgreSQL, or invoking model services.
+// checkRuntime 独立检查镜像中的运行用户、信任根、时区及临时目录，无需连接数据库或访问模型服务。
 func checkRuntime() error {
 	if os.Geteuid() == 0 {
 		return fmt.Errorf("application must run as a non-root user")

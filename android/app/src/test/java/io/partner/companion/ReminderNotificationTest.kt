@@ -29,6 +29,7 @@ class ReminderNotificationTest {
     }
     private fun notice(id:String="n1",at:String="2026-12-12T00:06:00+08:00")=obj("id" to id,"reminder_id" to "r1","scheduled_at" to at,"title" to "去睡觉","body" to "休息一下")
     private fun reminder(id:String="r1",at:Instant=Instant.now().plusSeconds(300),version:Int=1)=obj("id" to id,"title" to "去睡觉","body" to "休息一下","status" to "active","version" to version,"next_run_at" to at.toString(),"channels" to org.json.JSONArray(listOf("in_app")))
+    // 用户未授权时保留未消费记录，避免下次恢复授权后丢失本应显示的通知。
     @Test fun deniedPermissionDoesNotConsumeTheNotificationAndGrantRetries(){
         shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val delivery=ReminderDelivery(app,store)
@@ -40,6 +41,7 @@ class ReminderNotificationTest {
         assertEquals(1,shadowOf(app.getSystemService(NotificationManager::class.java)).size())
         assertEquals(android.app.Notification.CATEGORY_REMINDER,shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.last().category)
     }
+    // 即使应用侧开关允许，系统通知受阻时也不能写入已提交回执。
     @Test fun blockedSystemNotificationsDoNotProduceAReceipt(){
         shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
         val delivery=ReminderDelivery(app,store)

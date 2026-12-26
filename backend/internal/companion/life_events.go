@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+// LifeEvent 为可持续跟进的事件附加进度、跟进时间和开关，底层事实仍由记忆记录维护。
 type LifeEvent struct {
 	ID              string  `json:"id"`
 	ConversationID  string  `json:"conversation_id"`
@@ -104,6 +105,7 @@ func (s *Server) updateLifeEventAPI(w http.ResponseWriter, r *http.Request) erro
 	return nil
 }
 
+// 把记忆变化映射到相应的生活事件，供用户查看进展及决定是否继续跟进。
 func (s *Store) syncLifeEvents(ctx context.Context, policy FollowupPolicy, at time.Time) error {
 	policy.normalize()
 	return s.transaction(ctx, func(tx *sql.Tx) error {
@@ -125,6 +127,8 @@ func (s *Store) syncLifeEvents(ctx context.Context, policy FollowupPolicy, at ti
 		return err
 	})
 }
+
+// 根据跟进策略检查到期事件，避免把所有仍然开放的事件都当成本轮需要主动询问的话题。
 func (s *Store) runFollowups(ctx context.Context, settings Settings, at time.Time) error {
 	if err := s.syncLifeEvents(ctx, settings.Followup, at); err != nil {
 		return err

@@ -10,6 +10,7 @@ import (
 
 // Fetch signed output URLs without API credentials, proxies or redirects. Do not
 // include the signed URL in errors or return it to the client.
+// 拉取模型返回的远程媒体时检查访问目标和内容规模，避免把任意外部地址当作可信附件。
 func downloadGeneratedMedia(ctx context.Context, value, kind string, limit int64) ([]byte, error) {
 	u, err := url.Parse(value)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {

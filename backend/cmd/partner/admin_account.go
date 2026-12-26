@@ -12,6 +12,7 @@ import (
 
 // Optional offline helper. It never opens a database, updates the configuration,
 // or accepts a password on the command line.
+// hashAdminPassword 只负责离线生成管理员密码摘要。输出用于部署配置，原始密码不应进入日志。
 func hashAdminPassword() error {
 	if len(os.Args) != 2 {
 		return errors.New("请通过标准输入提供密码，不要把密码放在命令参数中")

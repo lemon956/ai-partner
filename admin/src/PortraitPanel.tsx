@@ -17,6 +17,7 @@ type Asset={id:string;name:string;size:number};
 type Report=NonNullable<Awaited<ReturnType<ReturnType<typeof createPortrait>['load']>>>;
 const path='/admin/portraits';
 const fail=(e:unknown)=>e instanceof Error && /^[\u4e00-\u9fa5]/.test(e.message)?e.message:'无法读取形象，请检查文件、连接和浏览器 WebGL 2 支持。';
+// 管理后台统一处理自定义形象上传、能力报告与预览，机器人绑定决定客户端实际同步哪份资源。
 export default function PortraitPanel({id='',frame='',selected,changed}:{id?:string;frame?:string;selected:string[];changed:(id:string,frame:string)=>void}){
  const [items,setItems]=useState<Asset[]>([]);
  const [candidate,setCandidate]=useState<File>();
@@ -45,6 +46,7 @@ export default function PortraitPanel({id='',frame='',selected,changed}:{id?:str
    const abort=new AbortController();
    let stage:ReturnType<typeof createPortrait>|undefined;
    setError('');setReport(undefined);model.current=undefined;turn.current=talk.current=0;cue.current=[];
+   // 预览需要异步加载几何、材质和骨骼，切换资源时避免上一份模型的结果覆盖新选择。
    async function preview(){
      let data:ArrayBuffer;
      if(candidate){
@@ -68,6 +70,7 @@ export default function PortraitPanel({id='',frame='',selected,changed}:{id?:str
    preview().catch(e=>{if(!abort.signal.aborted)setError(fail(e))});
    return ()=>{abort.abort();stage?.dispose()};
  },[candidate,id,source]);
+ // 把本次选择的资源整理成可供移动端同步的格式，再提交到形象库。
  async function upload(){
    if(!model.current || !report || !candidate)return;
    setBusy(true);setError('');
@@ -79,6 +82,7 @@ export default function PortraitPanel({id='',frame='',selected,changed}:{id?:str
    }catch(e){if(alive.current)setError(fail(e))}
    finally{if(alive.current)setBusy(false)}
  }
+ // 删除后需要同步更新本地资源列表，已有绑定的冲突由服务端返回。
  async function remove(){
    if(!current||!confirm('从后台形象库永久删除「'+current.name+'」？'))return;
    setBusy(true);

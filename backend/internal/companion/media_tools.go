@@ -8,6 +8,7 @@ import (
 
 // Media tools are scoped to a streaming assistant message. The model supplies
 // creative instructions only. Bindings, credentials and message IDs stay here.
+// 一轮对话内共享媒体计划和缺失能力记录，让工具规划、生成和最终回复保持一致。
 type agentMediaTurn struct {
 	reply     replyMediaPlan
 	available map[string]bool
@@ -54,6 +55,7 @@ func (s *Server) newMediaTurn(settings Settings) *agentMediaTurn {
 	return t
 }
 
+// 按当前可用的生成能力构造工具定义，避免把未配置的模型暴露为可执行工具。
 func (t *agentMediaTurn) definitions() []ToolDefinition {
 	var defs []ToolDefinition
 	missing := []string{}
@@ -79,6 +81,7 @@ func (t *agentMediaTurn) definitions() []ToolDefinition {
 }
 
 // Validate the entire proposed batch before starting any billable generation.
+// 在真正发起生成前校验请求参数并确定将要返回的媒体类型。
 func (t *agentMediaTurn) prepare(plan ToolPlan) error {
 	args := map[string]generationArgs{}
 	missing := []string{}

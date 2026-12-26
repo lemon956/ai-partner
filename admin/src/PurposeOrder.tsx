@@ -24,6 +24,7 @@ type Props = {
   openModels: () => void;
 };
 
+// 将固定首选和后续备用项按实际降级顺序展示，区分已保存设置和当前运行状态。
 export default function PurposeOrder({ base, g, role, row, saveOrder, openBinding, openModels }: Props) {
   const [expanded, setExpanded] = useState(false);
   const binding = base.bindings[role] || { model_id: '' };
@@ -37,6 +38,7 @@ export default function PurposeOrder({ base, g, role, row, saveOrder, openBindin
     const m = base.models.find((m) => m.id === id);
     return m && base.models.some((other) => other.id !== id && other.name === m.name) ? m.name + ' · ' + id : name(id);
   };
+  // 模型临时冷却时保留原排序，恢复后仍可以回到用户指定的位置。
   // Keep the saved order intact even when one model is cooling down.
   const ids = (custom || row?.order || []).filter((id) => id !== pinned);
   const remaining = models.filter((m) => m.id !== pinned && !ids.includes(m.id));

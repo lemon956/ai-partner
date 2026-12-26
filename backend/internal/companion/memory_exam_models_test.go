@@ -11,6 +11,7 @@ import (
 	"testing"
 )
 
+// 检查抽样后每个题集的样本数与总量，避免小样本运行时无意丢掉整类题目。
 func TestExamSampling(t *testing.T) {
 	b, _ := loadBenchmarkCatalog()
 	plans, _ := examPlans(b)

@@ -27,6 +27,7 @@ func globalFixture(url string) Settings {
 	return s
 }
 
+// 从已保存的模型库测试全局候选与失败降级，确保路由计划能落到真实配置的成员。
 func TestGlobalRoutingCatalogAndFallback(t *testing.T) {
 	var calls atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

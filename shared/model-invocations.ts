@@ -7,6 +7,7 @@ export const roleInvocationDefaults=definitions as Record<ModelRole,InvocationMo
 export const invocationModes=Object.keys(invocationDefinitions) as InvocationMode[];
 export const declaredModes=(op:ModelOperation):InvocationMode[]=>op.invocations??[op.invocation];
 export const choiceID=(operation:string,mode:InvocationMode)=>`${operation}:${mode}`;
+// 先核对业务用途允许的调用方式，再检查具体协议声明，避免只看能力名称就允许绑定。
 export function purposeModeIssue(role:ModelRole,mode:InvocationMode,rules?:RoleInvocationRules):string{
  if((rules?.[role]??roleInvocationDefaults[role]).includes(mode))return '';
  const reason=role==='realtime_stt'?'需要持续输入音频并接收临时字幕与定稿':role==='realtime_tts'?'需要增量输入文字并持续接收音频':'当前用途没有对应的执行流程';
@@ -24,6 +25,7 @@ export function toggleDeclaredMode(op:ModelOperation,mode:InvocationMode,checked
  const invocations=invocationModes.filter(m=>selected.has(m));
  return {...op,invocations,invocation:invocations.includes(op.invocation)?op.invocation:invocations[0]??op.invocation};
 }
+// 获取用途的实际绑定，统一处理旧配置兼容和明确选择的操作。
 export function effectiveBinding(catalog:Pick<ModelCatalog,'bindings'>,role:ModelRole):ModelBinding{
  const binding=catalog.bindings[role]??{model_id:''};
  if(binding.router_id||binding.mode==='off')return binding;
@@ -38,6 +40,7 @@ export function bindingOperation(model:ModelProfile,role:ModelRole,binding:Model
  return matches.find(([id])=>id===capability)??(matches.length===1?matches[0]:undefined);
 }
 export type InvocationChoice={id:string;mode:InvocationMode;operation?:string;label:string;description:string;reason:string};
+// 枚举当前模型可用于指定角色的协议操作，供模型下拉框与保存前校验共同使用。
 export function bindingInvocationChoices(role:ModelRole,model:ModelProfile,endpoints:ModelEndpoint[],protocols:ProtocolDefinition[],rules?:RoleInvocationRules):InvocationChoice[]{
  const capability=modelRoleDefinitions[role].capability;
  const entries=Object.entries(model.operations||{}).filter(([,op])=>op.capability===capability);
@@ -73,6 +76,7 @@ export function routerChoices(catalog:ModelCatalog,role:ModelRole,rules?:RoleInv
    .map(operation=>({router,operation,value:'route:'+router.id+':'+operation.id}));
  });
 }
+// 保存整份目录前复核各用途引用，修改模型操作也可能让原有的用途绑定失效。
 export function catalogBindingsIssue(catalog:ModelCatalog,protocols:ProtocolDefinition[],rules?:RoleInvocationRules):string{
  for(const role of modelRoleOrder){
  const own=catalog.bindings[role];

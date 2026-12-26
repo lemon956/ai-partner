@@ -24,6 +24,7 @@ import org.robolectric.annotation.LooperMode
 class MediaInteractionTest {
  private fun views(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap {views(v.getChildAt(it))}else emptyList()
  private fun activity(block:(MainActivity)->Unit){val controller=Robolectric.buildActivity(MainActivity::class.java).setup();try{shadowOf(Looper.getMainLooper()).idle();block(controller.get())}finally{controller.pause().stop().destroy()}}
+ // 自己和助手发送的语音条都要默认收起转写文字，只有用户主动选择时才展开。
  @Test fun userAndAssistantAudioBothHideTranscriptUntilLongPress()=activity {host->
   for(role in listOf("user","assistant"))host.messages.add(obj("id" to role,"role" to role,"content" to "$role 的转写文字","status" to "completed","audio" to obj("duration_ms" to 3000,"transcript_only" to false)))
   host.showChatWithoutReload()
@@ -35,6 +36,7 @@ class MediaInteractionTest {
   actions.single {it.contentDescription=="转文字"}.performClick()
   assertTrue(views(host.messageList!!).filterIsInstance<TextView>().any {it.text.toString()=="assistant 的转写文字"})
  }
+ // 长按图片与放大预览是不同入口，预览时的操作按钮应保留在画面角落。
  @Test fun imageHasLongPressMenuAndFullScreenCornerControls()=activity {host->
   val bitmap=Bitmap.createBitmap(120,180,Bitmap.Config.ARGB_8888);bitmap.eraseColor(android.graphics.Color.rgb(190,220,200));val buffer=java.io.ByteArrayOutputStream();bitmap.compress(Bitmap.CompressFormat.PNG,100,buffer);bitmap.recycle()
   val image=obj("name" to "示例图片","content_type" to "image/png","data" to android.util.Base64.encodeToString(buffer.toByteArray(),android.util.Base64.NO_WRAP))

@@ -49,6 +49,7 @@ type modelTestResult struct {
 	Results    []diagnosticRank `json:"results,omitempty"`
 }
 
+// 解析模型连接测试输入，不同能力使用不同类型的样例和输出结构。
 func readModelTestInput(w http.ResponseWriter, r *http.Request) (modelTestInput, error) {
 	var input modelTestInput
 	if r.Body != nil && r.Body != http.NoBody && r.ContentLength != 0 {
@@ -133,6 +134,7 @@ func (a diagnosticAudio) decode() ([]byte, string, error) {
 	return data, "diagnostic." + ext, nil
 }
 
+// 为语音协议构造可重现的测试输入，避免依赖用户设备上的录音。
 func diagnosticWAV(pcm []byte) []byte {
 	data := make([]byte, 44+len(pcm))
 	copy(data, "RIFF")

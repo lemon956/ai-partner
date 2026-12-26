@@ -35,6 +35,7 @@ type Props = {
   publish: (id: string) => void;
 };
 const sections = ['成员模型', '对外操作', '路由流程', '运行保护', '试算与记录'];
+// 独立路由模型拥有自己的成员和可发布配置，与直接使用模型库的全局路由分别维护。
 export default function RouterPanel({ catalog, base, options, busy, change, publish }: Props) {
   const routers = catalog.routers || [];
   const [selected, select] = useState(''),
@@ -63,6 +64,7 @@ export default function RouterPanel({ catalog, base, options, busy, change, publ
     setTab(0);
     setOpID('');
   };
+  // 新建或复制路由时先得到独立草稿，避免与原路由共享后续修改。
   function create(copy?: ModelRouter) {
     const next = makeRouter(copy ? copy.name.slice(0, 56) + ' 副本' : '新路由 ' + (routers.length + 1));
     if (copy) next.draft = structuredClone(copy.draft);
@@ -74,6 +76,7 @@ export default function RouterPanel({ catalog, base, options, busy, change, publ
   const edit = (draft: RouterConfig) => update({ draft });
   const updateOp = (patch: Partial<RouterOperation>) =>
     edit({ ...cfg, operations: cfg.operations.map((o) => (o === op ? { ...o, ...patch } : o)) });
+  // 新增能力时从当前成员中选取兼容目标，单个成员可以支持多种不同操作。
   const addOp = (o: RouterOperation) => {
     const targets = cfg.members.flatMap((m) => {
       const entry = compatibleEntries(m, o)[0];
@@ -98,6 +101,7 @@ export default function RouterPanel({ catalog, base, options, busy, change, publ
   const used = Object.entries(modelRoleDefinitions)
     .filter(([role]) => r && effectiveBinding(base, role as keyof typeof modelRoleDefinitions).router_id === r.id)
     .map(([, value]) => value.name);
+  // 分开定位已保存的路由与当前发布版本，使未发布的修改不会混入生效信息。
   const saved = base.routers?.find((v) => v.id === r?.id);
   const released = saved?.versions?.find((v) => v.version === saved.active);
   const memberIssue =

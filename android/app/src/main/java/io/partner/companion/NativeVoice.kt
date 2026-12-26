@@ -10,6 +10,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.sqrt
 
+// 安卓负责采集、发送和播放 PCM。服务端负责最终转写、聊天、记忆、工具以及流式语音合成。
 /** Streams microphone PCM to Go. Go owns final ASR -> chat/memory/tools -> streamed TTS. */
 class NativeVoice(
     private val host:MainActivity, private val api:ApiClient, private val connection:Connection,
@@ -48,6 +49,7 @@ class NativeVoice(
     private val speakerGuard=io.partner.companion.audio.SpeakerGuard(verify={speakerVerifier.matches(it)})
     private val inputWorker=object:java.util.concurrent.ThreadPoolExecutor(1,1,0L,TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(64),java.util.concurrent.ThreadPoolExecutor.DiscardPolicy()){override fun terminated(){speakerGuard.reset();speakerVerifier.close();super.terminated()}}
     private val heartbeat=Executors.newSingleThreadScheduledExecutor()
+    // 先通过已登录连接申请本次通话的票据，再建立实时通道，失败时释放通话资源。
     override fun start() {
         phase("正在连接…")
         host.io.execute {
@@ -74,6 +76,7 @@ class NativeVoice(
             } catch(e:Exception) { if(active)fail(host.friendly(e)) }
         }
     }
+    // 异步事件可能在挂断或切换服务后才返回，更新前核对活动状态和连接版本。
     private fun valid() = active && host.store.current().revision==connection.revision
     private fun send(value:JSONObject) { synchronized(lock) { if(active)socket?.send(value.toString()) } }
     override fun refreshContext() {
@@ -91,7 +94,9 @@ class NativeVoice(
             if(socket?.send(obj("type" to "session.context","client_context" to snapshot).toString())==true)lastContext=raw
         }
     }
+    // 模型回答结束与最后一段声音播放完毕是两个时刻，只有播放队列清空后才回到空闲状态。
     private fun idle() { if(responseDone && audioDone && queued==0)phase(if(muted) "已静音" else "正在听你说…") }
+    // 按事件类型驱动字幕、形象、权限与音频队列，旧轮次的音频不得覆盖当前回复。
     private fun receive(text:String) {
         try { synchronized(lock) {
             require(text.length<=3*1024*1024) { "语音片段过大" }
@@ -151,6 +156,7 @@ class NativeVoice(
             }
         } } catch(e:Exception) { fail(e.message ?: "实时语音协议异常") }
     }
+    // 在麦克风采集线程之外处理声纹筛选，降低识别耗时对连续收音的影响。
     private fun push(bytes:ByteArray) {
       if(!active||inputWorker.isShutdown)return
       runCatching {inputWorker.execute {
@@ -160,6 +166,7 @@ class NativeVoice(
         pushVerified(verified)
       }}
     }
+    // 发送通过检查的分片前再次核对静音和会话状态，避免异步验证期间用户已经挂断。
     private fun pushVerified(bytes:ByteArray) { synchronized(lock) {
         if(!valid() || !ready || muted)return
         val speaking=!responseDone || !audioDone || queued>0
@@ -174,6 +181,7 @@ class NativeVoice(
         }
     } }
     override fun mute(value:Boolean) { synchronized(lock) { muted=value;ready=false;pending=ByteArray(0);caption("");send(obj("type" to "input.mute","muted" to value));phase(if(value) "已静音" else "正在恢复收音…") } }
+    // 打断需要同时清理本机待播放内容和通知服务端停止生成，避免收到后续分片又接着播放。
     override fun interrupt() { synchronized(lock) { if(!active)return;interrupted=true;queued=0;portraitActions="";PartnerPCMPlayback.clear();send(obj("type" to "response.interrupt")) } }
     override fun stop() { synchronized(lock) {
         if(!active)return

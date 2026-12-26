@@ -1,5 +1,6 @@
 import { api } from './api';
 
+// 浏览器授权、注册后台脚本和向服务端登记订阅分别执行，只有完成登记后服务端才能定向投递。
 export async function enablePush() {
   if (!window.isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) throw new Error('桌面通知需要支持 Web Push 的浏览器以及 HTTPS 或 localhost。');
   // Ask only after an explicit button click; keep permission inside the gesture.
@@ -22,6 +23,7 @@ export async function enablePush() {
   await api('/push/subscriptions', 'POST', subscription.toJSON());
 }
 
+// 关闭推送时同步撤销服务端登记和当前浏览器上的订阅关系。
 export async function disablePush() {
   if (!('serviceWorker' in navigator)) return;
   const registrations = await navigator.serviceWorker.getRegistrations();

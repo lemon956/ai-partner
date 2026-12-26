@@ -66,6 +66,7 @@ export struct Settings {
   aboutToDisappear(): void { this.mounted=false;this.abort() }
   private observeApp(): void { if (!this.active) this.abort(); else this.refresh() }
   private abort(): void { this.mic.stop();clearInterval(this.timer);this.recording=0 }
+  // 重新加载服务状态与资料，页面已经离开或连接改变时避免继续写入原视图。
   private refresh(): void {
     const state: Obj={}
     for (const key of Object.keys(names)) state[key]=this.device.state(key)
@@ -103,6 +104,7 @@ export struct Settings {
     this.token=''
     this.serviceEditor=true
   }
+  // 切换已保存的服务前先核对认证状态，成功后通知上层重新装载该服务的个人数据。
   private async useService(item: Obj): Promise<void> {
     if (this.busy) return
     this.busy=true
@@ -171,12 +173,14 @@ export struct Settings {
       this.changed(new Api())
     } catch(e) { failure(e as Error) }
   }
+  // 通过统一设备权限模块处理授权，返回时重新读取系统实际状态。
   private async permission(key: string, on: boolean): Promise<void> {
     if (this.requesting || this.permissions[key]==='unavailable') return
     this.requesting=key
     try { await this.device.grant(key,on) } catch (e) { failure(e as Error) }
     finally { this.refresh(); this.requesting='' }
   }
+  // 校准本人声音时独占本轮录音，成功后保存本机特征，取消或离开时释放录音资源。
   private async enroll(): Promise<void> {
     if (this.recording) { this.abort(); return }
     try {
@@ -237,6 +241,7 @@ export struct Settings {
       }.width(56).height(48)
     }.width('100%').alignItems(VerticalAlign.Center).constraintSize({minHeight:56}).padding({top:4,bottom:4})
   }
+  // 选择头像后先准备适合上传的图片，再提交到后端，后台与其他设备通过个人资料读取。
   private async chooseAvatar(): Promise<void> {
     if (this.busy) return
     if (!this.device.allowed('photos')) {
@@ -251,6 +256,7 @@ export struct Settings {
     } catch (e) { failure(e as Error) }
     finally { this.busy=false }
   }
+  // 名称和头像共用资料更新入口，返回后同步当前显示和本机缓存。
   private async saveProfile(patch: Obj): Promise<void> {
     if (this.busy) return
     if (patch['user_avatar'] && !this.device.allowed('photos')) {

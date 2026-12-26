@@ -35,6 +35,7 @@ def run(arguments, message):
     return result.stdout.strip()
 
 
+# 写入代理前校验输入地址，避免把无效的连接配置交给 Docker 服务。
 def validate():
     if not BINARY.is_file() or not BASE.is_file():
         raise RuntimeError('此脚本适用于 /usr/local/bin/sing-box 与 /etc/sing-box/config.jsonc。')
@@ -69,6 +70,7 @@ def proxy_request(host, method, path, headers=None):
         connection.close()
 
 
+# 通过待配置的代理访问镜像仓库，先核对连通性再进入服务配置步骤。
 def verify_registry():
     deadline = time.monotonic() + 15
     while True:
@@ -98,6 +100,7 @@ def active(service):
     return subprocess.run(['systemctl', 'is-active', '--quiet', service], capture_output=True).returncode == 0
 
 
+# 管理 Docker 服务的代理配置，修改前保留原有状态供后续错误处理。
 def install():
     if os.geteuid() != 0:
         raise RuntimeError('应用系统配置需要 sudo：sudo python3 scripts/configure_docker_proxy.py')

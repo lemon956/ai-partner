@@ -10,6 +10,7 @@ const groupIcons:Record<string,typeof Activity>={chat:MessageCircle,memory:Brain
 const shortStates:Record<string,string>={available:'已验证',unverified:'待验证',failed:'验证失败',needs_key:'缺少密钥',unconfigured:'未分配',unsupported:'能力不符',disabled:'已关闭'};
 const scopeNames:Record<string,string>={purpose_sample:'用途业务样例'};
 function StateShape({state}:{state:string}){const Icon=state==='available'?Check:state==='unverified'?Clock3:state==='failed'?X:state==='disabled'?Minus:state==='needs_key'||state==='unsupported'?TriangleAlert:CircleDashed;return <span className={'status-shape '+state}><Icon size={14}/></span>;}
+// 概览以功能用途为单位展示配置与验证状态，同一个模型承担多个用途时分别记录结果。
 export default function CapabilityPanel({configure,active:visible=true}:{active?:boolean;configure:(page:OverviewTarget|'access')=>void}){
  const [report,setReport]=useState<CheckReport|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[selected,setSelected]=useState('chat');
  const revision=useRef(0),checkRequest=useRef<AbortController|null>(null);
@@ -20,6 +21,7 @@ export default function CapabilityPanel({configure,active:visible=true}:{active?
  async function verify(role:string){if(checking)return;const current=statuses[role];if(!current?.configured)return;const abort=new AbortController();checkRequest.current=abort;setChecking(role);setError('');try{const value=await api<PurposeCheckResult>(`/admin/purposes/${encodeURIComponent(role)}/verify`,'POST',{verification_key:current.verification_key,...(sample?{audio:sample}:{}),...(videoSample?{videos:[videoSample]}:{})},abort.signal);if(!abort.signal.aborted){setResults(v=>({...v,[role]:{key:current.verification_key,value}}));await load();if(value.stale)setError(value.detail);}}catch(e){if(!abort.signal.aborted)setError((e as Error).message);}finally{checkRequest.current=null;if(!abort.signal.aborted)setChecking('');}}
  async function readSample(file?:File,kind:'audio'|'video'='audio'){setError('');if(kind==='audio')setSample(null);else setVideoSample(null);if(!file)return;if(!file.size||file.size>4*1024*1024){setError('测试样本须非空且不超过4MiB');return;}const ext=file.name.split('.').pop()?.toLowerCase();const type=(kind==='video'?({mp4:'video/mp4',webm:'video/webm'} as Record<string,string>):({wav:'audio/wav',mp3:'audio/mpeg',ogg:'audio/ogg',flac:'audio/flac',webm:'audio/webm',m4a:'audio/mp4'} as Record<string,string>))[ext||''];if(!type){setError(kind==='video'?'请选择MP4或WebM':'请选择WAV、MP3、OGG、FLAC、WebM或M4A');return;}try{const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('无法读取测试样本'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(file);});if(kind==='audio')setSample({name:file.name,content_type:type,data});else setVideoSample({name:file.name,content_type:type,data});}catch(e){setError((e as Error).message);}}
 
+ // 创建一批验证任务并逐项更新原有卡片，取消后仍保留已经完成的检测结果。
  async function verifyAll(){
   if(checking||checkRequest.current)return;
   const abort=new AbortController();checkRequest.current=abort;setChecking('__all__');setError('');
@@ -39,6 +41,7 @@ export default function CapabilityPanel({configure,active:visible=true}:{active?
   finally{checkRequest.current=null;setChecking('');}
  }
 
+ // 恢复后台保存的最近检查记录，页面刷新后仍能看到各用途最后一次验证状态。
  async function load(finishedBatch?:string){
   const n=++revision.current;setLoading(true);setError('');
   try{

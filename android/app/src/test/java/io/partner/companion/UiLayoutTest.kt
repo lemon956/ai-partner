@@ -58,6 +58,7 @@ class UiLayoutTest {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup();val activity=controller.get()
         try { shadowOf(Looper.getMainLooper()).idle();block(activity) } finally { controller.pause().stop().destroy() }
     }
+    // 同时模拟新一轮发送、布局高度变化和延迟回执，验证跟随最新消息与上滑读历史两种滚动意图互不干扰。
     @Test fun newTurnAndReceiptFollowMeasuredHeightButRespectReadingHistory()=activity { host ->
         fun frame(height:Int) {
             host.root.measure(View.MeasureSpec.makeMeasureSpec(390,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY))
@@ -102,6 +103,7 @@ class UiLayoutTest {
         frame(844)
         capture(host.root,"chat-operation-result")
     }
+    // 输入框应独立于历史滚动区，消息列表变长时仍能在原位置继续输入。
     @Test fun launchShowsConversationAndKeepsComposerOutsideTheMessageScroller()=activity { activity ->
         assertEquals("chat",activity.page)
         assertSame(activity.root,activity.composerDock.parent)

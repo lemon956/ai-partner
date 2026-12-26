@@ -2,6 +2,7 @@ package companion
 
 import "fmt"
 
+// VoiceSettings 汇总通话的识别、播放与打断策略。指针选项可以区分未配置和显式关闭。
 type VoiceSettings struct {
 	Transport             string  `json:"transport"`
 	ASRDelay              string  `json:"asr_delay"`

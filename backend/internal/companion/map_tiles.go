@@ -21,6 +21,7 @@ import (
 
 const tiandituKey = "PARTNER_TOOL_TIANDITU_KEY"
 
+// MapSettings 为不同地图来源保存接入参数，预览和全屏地图共用同一套来源设置。
 type MapSettings struct {
 	TiandituEnabled     bool   `json:"tianditu_enabled"`
 	TiandituAttribution string `json:"tianditu_attribution"`
@@ -97,6 +98,7 @@ func (s *Server) mapKey(ctx context.Context) (string, error) {
 
 // Fixed WMTS origin, allowlisted layers and numeric coordinates only. Never
 // forward client headers or propagate upstream URLs, bodies or errors with tk.
+// 服务端代为访问天地图，按图层和瓦片坐标构建请求，避免前端自行拼接服务端密钥。
 func (s *Server) tiandituTile(w http.ResponseWriter, r *http.Request) error {
 	var layers [2]string
 	switch r.PathValue("style") {

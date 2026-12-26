@@ -91,6 +91,7 @@ func usageConversation(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, usageContextKey{}, id)
 }
 
+// UsageRecord 描述一次实际调用，业务用途、供应商、模型与会话是不同的统计维度。
 type UsageRecord struct {
 	pendingRates    []UsagePrice
 	pricingResolved bool
@@ -126,6 +127,7 @@ type usageMeter struct {
 	err         error
 }
 
+// 在调用开始时关联当前用途和链路，后续流式响应可以持续补充计费所需的数据。
 func (p *CompatibleProvider) meter(ctx context.Context, profile Profile) *usageMeter {
 	id, _ := ctx.Value(usageContextKey{}).(string)
 	role := profile.purpose
@@ -151,6 +153,8 @@ func (p *CompatibleProvider) meter(ctx context.Context, profile Profile) *usageM
 	recognition := profile.resolvedOperation != nil && profile.resolvedOperation.Capability == "stt"
 	return &usageMeter{recognition: recognition, span: span, policy: policy, provider: p, ctx: ctx, record: UsageRecord{operation: profile.operationID, ID: identifier(), ConversationID: id, Purpose: role, ModelID: profile.ID, Model: profile.Model, EndpointID: profile.EndpointID, Provider: supplier, StartedAt: time.Now(), Units: units}}
 }
+
+// 从各供应商的返回格式读取用量，区分图片数量、语音时长和文本 Token 等不同计量单位。
 func (m *usageMeter) observe(raw []byte) {
 	// Count image outputs for normal generation and diagnostics, never embedding rows.
 	var imageResult struct {
@@ -198,6 +202,7 @@ func (m *usageMeter) observe(raw []byte) {
 	if len(frame.Usage) == 0 || string(frame.Usage) == "null" {
 		return
 	}
+	// 录音可能通过远程地址提交，本地没有文件字节时仍可从供应商回执取得计费时长。
 	// A transcription receipt can specify billable seconds even for a URL
 	// input whose bytes never passed through this server.
 	if m.recognition {
@@ -295,6 +300,8 @@ func (m *usageMeter) observe(raw []byte) {
 		m.record.Total = &n
 	}
 }
+
+// 若计量还依赖正在生成的媒体，则延后保存，等拿到实际文件信息后再结算。
 func (m *usageMeter) finish() {
 	if capture, ok := m.ctx.Value(mediaCaptureKey{}).(*mediaCapture); ok && capture.hold(m) {
 		return
@@ -312,6 +319,8 @@ func (m *usageMeter) normalizeAudioUnits() {
 		}
 	}
 }
+
+// 汇总调用耗时、结束状态和各类用量。调用成功与能否计算出金额分别判断。
 func (m *usageMeter) persist() {
 	m.normalizeAudioUnits()
 	if m.provider.RecordUsage == nil && m.span == nil {
@@ -361,6 +370,8 @@ func (m *usageMeter) persist() {
 		m.provider.RecordUsage(m.ctx, m.record)
 	}
 }
+
+// 按本次调用对应的计价策略保存单价快照，后续价格更新不应重算旧调用。
 func calculateUsageCost(r *UsageRecord, policy UsagePolicy) {
 	if policy.quotes != nil {
 		settleQuote(r, policy.quotes)
@@ -438,6 +449,7 @@ type UsageGroup struct {
 	Cost          float64 `json:"estimated_cost"`
 }
 
+// 先确定查询时间和过滤范围，再按用户选择的维度分组，保证概览与明细使用同一批记录。
 func (s *Server) usageReport(w http.ResponseWriter, r *http.Request) error {
 	at := s.Store.clockNow()
 	from := at.AddDate(0, -1, 0)
@@ -467,6 +479,7 @@ func (s *Server) usageReport(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// 总金额独立按币种聚合，不受明细最多显示多少行的限制，也不跨币种直接相加。
 	// Every report includes currency-separated totals independent of the group row limit.
 	filter := ` FROM model_usage u LEFT JOIN conversations c ON c.id=u.conversation_id WHERE started_at >= $1 AND started_at < $2 AND ($3='' OR model_id=$3) AND ($4='' OR provider=$4) AND ($5='' OR COALESCE(c.chat_root,conversation_id)=$5) AND ($6<>'' OR true)`
 	args := []any{from, to, r.URL.Query().Get("model_id"), r.URL.Query().Get("provider"), r.URL.Query().Get("conversation_id"), settings.Tools.Timezone}
@@ -537,6 +550,8 @@ func periodStart(at time.Time, period, zone string) time.Time {
 	}
 	return time.Date(v.Year(), v.Month(), day, 0, 0, 0, 0, loc)
 }
+
+// 按预算周期与阈值检查累计用量，达到条件后生成可投递的系统通知。
 func (s *Store) checkUsageLimits(ctx context.Context, settings Settings, at time.Time) error {
 	for _, l := range settings.Usage.Limits {
 		start := periodStart(at, l.Period, settings.Tools.Timezone)

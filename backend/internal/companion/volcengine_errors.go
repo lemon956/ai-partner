@@ -12,6 +12,7 @@ var volcRequestLabel = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 var volcStatusLabel = regexp.MustCompile(`^[0-9]{1,12}$`)
 
 // Do not echo arbitrary provider messages, response bodies, URLs or credentials.
+// 结合 HTTP 状态和语音业务错误码生成提示，帮助区分凭据问题、资源未开通和录音格式问题。
 func volcASRError(profile Profile, response *http.Response, secret string) error {
 	code := strings.TrimSpace(response.Header.Get("X-Api-Status-Code"))
 	if !volcStatusLabel.MatchString(code) || (secret != "" && strings.Contains(code, secret)) {

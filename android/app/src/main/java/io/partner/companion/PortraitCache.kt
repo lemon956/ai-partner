@@ -7,6 +7,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
+// 管理从个人服务同步的自定义模型文件，内置默认形象可在没有网络时独立加载。
 /** One atomic, content-verified cache per connection and robot. No private imports are uploaded. */
 internal class PortraitCache(dir:File, private val settings:SharedPreferences, base:String, val bot:String) {
     val key="call-sync-"+hex(MessageDigest.getInstance("SHA-256").digest((base+"\u0000"+bot).toByteArray()))
@@ -28,6 +29,7 @@ internal class PortraitCache(dir:File, private val settings:SharedPreferences, b
             get("$path/"+info.getString("id")).body!!.byteStream()
         }
     }
+    // 下载并核对缓存内容，更新时需避免将未完成文件暴露给渲染器。
     @Synchronized
     fun update(id:String,label:String,size:Long,framing:String="custom",download:()->InputStream):Boolean {
         if(id.isEmpty()){

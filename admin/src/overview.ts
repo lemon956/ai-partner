@@ -7,11 +7,13 @@ export const overviewGroups=[
  {id:'video',name:'视频',description:'原视频理解与异步生成',roles:['video_understanding','video']},
  {id:'tools',name:'工具规划',description:'聊天中理解并调用工具的模型',roles:['tools']},
 ] as const;
+// 功能概览、待处理计数和跳转目标共用同一组用途，避免界面各处重复维护项目清单。
 export function overviewItems(statuses:Record<string,CapabilityStatus>){return overviewGroups.flatMap(g=>g.roles.flatMap(role=>statuses[role]?[{role,status:statuses[role]}]:[]));}
 export function overviewIssues(statuses:Record<string,CapabilityStatus>){
  return overviewItems(statuses).filter(({role,status:s})=>role!=='realtime'&&s.state!=='disabled'&&(['failed','needs_key','unsupported'].includes(s.state)||(s.state==='unconfigured'&&(role==='chat'||role==='memory'||!!s.model_id))));
 }
 export type OverviewTarget='apis'|'bindings'|'models'|'usage'|'memory'|'tools'|'voice';
+// 按问题所属的配置位置确定跳转页面，便于从未通过的功能直接定位到编辑入口。
 export function overviewTarget(role:string,status:CapabilityStatus):OverviewTarget{
  if(status.state==='disabled')return role==='memory'||role==='summary'?'memory':role==='tools'?'tools':'models';
  if(status.state==='needs_key')return 'apis';

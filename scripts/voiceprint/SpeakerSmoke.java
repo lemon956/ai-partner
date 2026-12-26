@@ -3,6 +3,7 @@ import javax.sound.sampled.*;
 import java.io.*;
 import java.nio.*;
 import java.util.*;
+// 对比完整录音和短片段的特征相似度，模拟助手播报期间只有一小段用户插话的情况。
 public class SpeakerSmoke {
  static float[] samples(String path)throws Exception{try(AudioInputStream stream=AudioSystem.getAudioInputStream(new File(path))){if(stream.getFormat().getSampleRate()!=16000||stream.getFormat().getChannels()!=1)throw new Exception("fixture must be 16k mono");byte[] b=stream.readAllBytes();float[] f=new float[b.length/2];ByteBuffer data=ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);for(int i=0;i<f.length;i++)f[i]=data.getShort()/32768f;return f;}}
  static float[] embed(SpeakerEmbeddingExtractor engine,float[] samples){OnlineStream stream=engine.createStream();try{stream.acceptWaveform(samples,16000);stream.inputFinished();if(!engine.isReady(stream))throw new RuntimeException("not ready");return engine.compute(stream);}finally{stream.release();}}

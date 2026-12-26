@@ -9,6 +9,7 @@ import (
 	"testing"
 )
 
+// 升级管理认证时保留普通客户端的登录状态，同时使旧管理入口的临时授权失效。
 func TestAdminMigrationPreservesClientsAndRevokesOldBridgeTickets(t *testing.T) {
 	store := testStore(t)
 	app := NewServer(store, fixtureProvider(), Config{AccessToken: "migration-owner"})
@@ -46,6 +47,7 @@ func TestAdminMigrationPreservesClientsAndRevokesOldBridgeTickets(t *testing.T) 
 	}
 }
 
+// 同一浏览器可以同时拥有两种会话，登录后台不能提升普通客户端权限，两边注销也应互不影响。
 func TestAdminLoginDoesNotElevateClientSessionsAndLogoutsAreSeparate(t *testing.T) {
 	store := testStore(t)
 	app := NewServer(store, fixtureProvider(), Config{AccessToken: "isolated-admin-owner"})

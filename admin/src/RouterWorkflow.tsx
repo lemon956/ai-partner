@@ -57,6 +57,7 @@ function Numeric({
     </label>
   );
 }
+// 单项能力下分别编辑成员优先级、匹配规则和失败处理，操作之间的限制互不混用。
 export function RouteEditor({ op: o, cfg, tab, endpoints, update, remove, duplicate }: Props) {
   const roles = availableRoles(o),
     rules = o.rules || [],
@@ -76,6 +77,7 @@ export function RouteEditor({ op: o, cfg, tab, endpoints, update, remove, duplic
   );
   const single = o.invocation.startsWith('async_') || o.invocation === 'duplex_stream' || o.capability === 'image';
   const text = ['chat', 'vision', 'video_understanding'].includes(o.capability);
+  // 用成员支持的操作筛选决策模型，避免把纯音频或向量模型放进文本分类入口。
   const classifiers = members.flatMap((m) =>
     Object.entries(m.operations || {})
       .filter(
@@ -515,6 +517,7 @@ export function Decision({ trace: t }: { trace: Trace }) {
     </div>
   );
 }
+// 根据输入场景试算候选与选择依据，用户可在实际业务调用前核对路由顺序。
 export function RouterSimulation({ router, op }: { router: ModelRouter; op: RouterOperation }) {
   const roles = availableRoles(op).filter((r) => !op.purposes?.length || op.purposes.includes(r));
   const [input, set] = useState({ role: roles[0], text: '', tokens: 0, label: '', confidence: 0.9, fault: '' });
@@ -621,6 +624,7 @@ export function RouterSimulation({ router, op }: { router: ModelRouter; op: Rout
     </fieldset>
   );
 }
+// 按路由查询真实执行历史，和当前草稿的模拟结果分开呈现。
 export function RouterLogs({ id }: { id: string }) {
   const [traces, set] = useState<Trace[]>(),
     [error, fail] = useState('');

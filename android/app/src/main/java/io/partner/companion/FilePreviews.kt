@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.ImageView
 import java.io.File
 
+// 依据内容类型选择本地预览方式，未知格式保留原始文件名和打开入口。
 fun MainActivity.localFilePreview(file:File,mime:String,name:String):android.view.View {
  val group=column().apply {setPadding(0,dp(8),0,dp(8))}
  if(mime.startsWith("image/")){

@@ -3,6 +3,7 @@ export type FunctionCheck = {role:string;name:string;state:string;detail:string;
 export type FunctionCheckRow = FunctionCheck & {result?:PurposeCheckResult};
 export type TestMedia = {name:string;content_type:string;data:string};
 // Batch only the purpose checks already present in the configuration overview.
+// 逐项处理功能验证，跳过当前不能执行的项目，缺少必需样例时提示补齐，避免发出无效请求。
 export async function runFunctionChecks(items:FunctionCheck[],request:<T>(path:string,method?:string,body?:unknown,signal?:AbortSignal)=>Promise<T>,samples:{audio?:TestMedia;video?:TestMedia},signal:AbortSignal,update:(row:FunctionCheckRow)=>void,batchId?:string) {
  for(const item of items){
   if(signal.aborted)break;
@@ -12,6 +13,7 @@ export async function runFunctionChecks(items:FunctionCheck[],request:<T>(path:s
   try{
    const body={...(batchId?{batch_id:batchId}:{}),verification_key:item.verification_key,...(item.sample==='audio'?{audio:samples.audio}:{}),...(item.sample==='video'?{videos:[samples.video]}:{})};
    const result=await request<PurposeCheckResult>(`/admin/purposes/${encodeURIComponent(item.role)}/verify`,'POST',body,signal);
+   // 用户可能在请求途中停止验证，此时不能把未知的远端执行结果当作已通过。
    if(signal.aborted){update({...item,state:'cancelled',detail:'等待已停止，未取得最终结果'});break;}
    update({...item,state:result.stale?'stale':result.ok?'passed':'failed',detail:result.detail,result});
   }catch(e){
@@ -30,6 +32,7 @@ export type CheckReport = {
 
 // An older result remains useful to the owner. Never promote it to a current
 // runtime health check or use it to certify a changed configuration.
+// 结合配置版本和记录时效计算当前显示状态，旧配置的成功结果不能直接沿用。
 export function overviewStatus(report:CheckReport){
  return Object.fromEntries(Object.entries(report.statuses).map(([role,s])=>{
   const last=report.history[role];

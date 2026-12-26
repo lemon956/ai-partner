@@ -17,6 +17,7 @@ import org.robolectric.annotation.LooperMode
 @Config(sdk=[34])
 @LooperMode(LooperMode.Mode.PAUSED)
 class CallPortraitTest {
+    // 以渲染器上报的实际范围决定镜头选项，半身模型不应出现无法实现的全身构图。
     @Test fun cameraMenuTracksRenderedModel(){
         assertTrue(portraitChoices("head").isEmpty())
         assertTrue(portraitChoices("off").isEmpty())
@@ -26,6 +27,7 @@ class CallPortraitTest {
 
     private fun flatten(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap {flatten(v.getChildAt(it))} else emptyList()
 
+    // 检查缓存的作用范围和内容校验，切换服务或机器人后不能误用其他角色的模型。
     @Test fun backendAssignmentIsScopedVerifiedAndCached(){
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
         val host=controller.get()

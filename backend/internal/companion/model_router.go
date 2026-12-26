@@ -10,6 +10,7 @@ import (
 
 // Members live in the catalog snapshot, never in the ordinary model list.
 // Published configs keep references to connections, not their credentials.
+// ModelRouter 表示可独立引用的路由配置，和面向整个项目的 GlobalRouting 共用执行器。
 type ModelRouter struct {
 	ID          string         `json:"id"`
 	Name        string         `json:"name"`
@@ -25,6 +26,8 @@ type RouterConfig struct {
 	Members    []Profile        `json:"members"`
 	Operations []RouteOperation `json:"operations"`
 }
+
+// RouteOperation 把候选模型、匹配规则、重试条件及超时预算限制在某一项具体能力内。
 type RouteOperation struct {
 	ID              string        `json:"id"`
 	Name            string        `json:"name"`
@@ -101,6 +104,8 @@ func (r ModelRouter) activeConfig() *RouterConfig {
 	}
 	return nil
 }
+
+// 保存配置时处理路由版本，运行中的计划仍可按对应版本关联原始配置。
 func (c *ModelCatalog) prepareRouterVersions() error {
 	for i := range c.Routers {
 		r := &c.Routers[i]
@@ -160,6 +165,7 @@ func (s Settings) routerBinding(role string) ModelBinding {
 	return b
 }
 
+// 校验路由标识及其与模型库的引用关系，防止递归路由和不兼容的用途绑定。
 func (s Settings) validateRouters(ids map[string]bool) error {
 	if len(s.Routers) > 32 {
 		return fmt.Errorf("最多创建 32 个路由模型")
@@ -258,6 +264,8 @@ func (s Settings) validateRouteConfig(id string, cfg RouterConfig) error {
 	}
 	return nil
 }
+
+// 限制并发、请求频率和重试预算，保证一次上游请求不会无限放大下游调用。
 func (o RouteOperation) validateLimits() error {
 	if o.Attempts < 0 || o.Attempts > 8 || o.RetrySame < 0 || o.RetrySame > 3 || o.BackoffMS < 0 || o.BackoffMS > 30000 || o.TimeoutMS < 0 || o.TimeoutMS > 600000 || o.AttemptMS < 0 || o.AttemptMS > 600000 || o.Concurrency < 0 || o.Concurrency > 512 || o.QueueMS < 0 || o.QueueMS > 60000 || o.RPM < 0 || o.RPM > 100000 || o.Failures < 0 || o.Failures > 100 || o.Cooldown < 0 || o.Cooldown > 86400 || o.LogDays < 0 || o.LogDays > 90 {
 		return fmt.Errorf("请检查超时、重试、限流与记录保留范围")
@@ -314,6 +322,8 @@ func (o RouteOperation) validate() error {
 	}
 	return nil
 }
+
+// 将保存的配置解析为可执行候选。计划固定本次使用的模型和参数，实际可用性在调用时再检查。
 func (s Settings) makeRoutePlan(id string, cfg RouterConfig, o RouteOperation, b ModelBinding, role string) (*routePlan, error) {
 	plan := &routePlan{role: role, router: id, version: cfg.Version, op: o}
 	resolve := func(mid, key, mode, cap string) (Profile, error) {
@@ -420,6 +430,8 @@ func (s Settings) makeRoutePlan(id string, cfg RouterConfig, o RouteOperation, b
 	}
 	return plan, nil
 }
+
+// 为业务层提供与普通模型一致的入口，使上层可按用途调用而无需感知成员选择过程。
 func (s Settings) routerProfile(role string, b ModelBinding) (Profile, error) {
 	for _, r := range s.Routers {
 		if r.ID != b.RouterID || !r.Enabled {

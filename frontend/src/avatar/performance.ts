@@ -13,6 +13,7 @@ const MiB=1024*1024;
 // Inspect the loaded scene. VRM files can carry thumbnails and extension-only
 // textures which the active materials never sample. UV transforms also create
 // texture clones backed by the same source. Count each source once.
+// 统计场景中实际的网格、三角形和纹理资源，压缩文件大小不能直接代表运行内存。
 export function sceneStats(root:Object3D) {
   const sources=new Set<Texture['source']>();
   const buffers=new Set<ArrayBufferView>();
@@ -62,6 +63,7 @@ const tiers=[
   {ram:16,memory:480,triangles:450000,draws:200,edge:8192},
 ];
 
+// 将模型开销与手机配置结合生成展示建议，供用户在导入前判断适用设备。
 export function recommend(stats:SceneStats,phone:Pick<Phone,'ram_mib'|'max_texture'>) {
   // Both OSes may report less than the marketed memory after reservations.
   const tier=tiers.filter(t=>phone.ram_mib>=t.ram*1024*.88).pop()??tiers[0];

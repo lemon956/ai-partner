@@ -6,6 +6,7 @@ import (
 )
 
 // The browser-facing PCM contract stays stable. Each driver can bridge its configured provider rate/channels.
+// 分片转换需要跨调用保留不完整样本和采样进度，不能把每个网络包当作独立录音。
 type protocolPCM struct {
 	from, to, channels, outChannels int
 	phase                           int64
@@ -16,6 +17,8 @@ type protocolPCM struct {
 func newProtocolPCM(from, to, channels, outChannels int) *protocolPCM {
 	return &protocolPCM{from: from, to: to, channels: channels, outChannels: outChannels}
 }
+
+// 在不同采样率之间转换连续音频，保证上一片末尾与下一片开头的样本衔接。
 func (p *protocolPCM) convert(raw []byte) ([]byte, error) {
 	if p.from <= 0 || p.to <= 0 || p.channels <= 0 || p.outChannels <= 0 || p.channels > maxAudioBytes/2 || p.outChannels > maxAudioBytes/2 || len(raw) > maxAudioBytes || p.to > int(^uint(0)>>1)/(maxAudioBytes+1) || p.from > int(^uint(0)>>1)/(maxAudioBytes+1) {
 		return nil, ProviderError("PCM 兼容参数无效")

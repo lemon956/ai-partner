@@ -15,6 +15,7 @@ export type LabInput=LabUser&{
 export type Hit={id:string;scope?:string;decision?:string;content:string;keyword:number|null;vector:number|null;rerank:number|null;relevance:number;confidence:number;decay:number;score:number};
 export const strategies={classic:'基础检索',expanded:'同义扩展',contextual:'场景匹配',adaptive:'自适应召回'} as const;
 export type Strategy=keyof typeof strategies;
+// 检索轨迹描述候选来源、排序和最终是否进入提示词，便于定位问题发生在哪个阶段。
 export type RetrievalTrace={
   strategy:Strategy;lanes:Record<string,number>;weights?:Record<string,number>;dropped:Record<string,number>;
   embedding:string;rerank:string;rewrite?:string;merged:number;delivered:number;duration_ms:number;
@@ -38,6 +39,7 @@ export function step(text='',day=0,patch:Partial<Step>={}):Step{
 }
 const code={action:'remember',key:'user.book_code',value:'银杉读书会 暗号是琥珀风铃'} as const;
 const tea={key:'user.tea',kind:'preference'} as const;
+// 用固定人物与可重复的事实变更构造场景，时间偏移用于模拟多天对话。
 export const presets:Scenario[]=[
   {name:'偏好变更与遗忘',steps:[
     step('以后选茶都帮我选乌龙茶。',0,{...tea,action:'remember',value:'用户选茶偏好乌龙茶'}),
@@ -75,6 +77,7 @@ export const presets:Scenario[]=[
     step('我旅行的代号是什么？',2,{fresh:true,forbidden:'青柚'}),
   ]},
 ];
+// 从逐轮结果计算表现，区分事实更新、召回命中和是否按要求使用记忆。
 export function stats(report:Report){
   const checked=report.turns.filter(t=>t.status==='pass'||t.status==='fail');
   const targets=report.turns.filter((t,i)=>(t.status==='pass'||t.status==='fail')&&report.input.steps[i].expected.trim());
@@ -95,6 +98,7 @@ export function stats(report:Report){
     cost:report.input.mode==='mock'?'免费':amounts+(unknownPrice&&amounts?' + 未知':'')||'未知',
   };
 }
+// 仅比较场景输入一致的运行结果，避免把题目变化误读为策略提升。
 export function sameScenario(a:Report,b:Report){
   return a.input.user===b.input.user&&a.input.persona===b.input.persona&&JSON.stringify(a.input.steps)===JSON.stringify(b.input.steps);
 }

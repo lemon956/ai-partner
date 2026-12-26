@@ -69,6 +69,7 @@ var purposeCheckSchema string
 //go:embed migrations/029_call_portraits.sql
 var portraitSchema string
 
+// Store 封装 PostgreSQL 连接及持久化操作。涉及多条记录的一致性由事务保证。
 type Store struct {
 	pricing      func(context.Context, *ConfigManager, *Settings)
 	db           *sql.DB
@@ -88,6 +89,7 @@ func OpenStore(ctx context.Context, databaseURL string) (*Store, error) {
 	return OpenStoreWithPassword(ctx, databaseURL, "")
 }
 
+// OpenStoreWithPassword 完成数据库连接初始化和结构迁移，启动成功后才能对外提供读写服务。
 func OpenStoreWithPassword(ctx context.Context, databaseURL, password string) (*Store, error) {
 	if databaseURL == "" {
 		return nil, errors.New("请设置 PARTNER_DATABASE_URL，后端使用 PostgreSQL + pgvector")
@@ -120,6 +122,7 @@ func OpenStoreWithPassword(ctx context.Context, databaseURL, password string) (*
 
 func (s *Store) Close() error { return s.db.Close() }
 
+// transaction 只在回调成功后提交。延迟回滚同时覆盖提前返回和异常退出，已提交的事务不会再被撤销。
 func (s *Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -183,8 +186,10 @@ var pricingSchema string
 //go:embed migrations/034_chat_operations.sql
 var operationSchema string
 
+// migrate 在同一事务中读取版本、逐步升级并登记迁移结果。新版本必须追加迁移，保留既有升级路径。
 func (s *Store) migrate(ctx context.Context) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
+		// 事务级咨询锁让多个同时启动的实例依次检查版本，防止并发执行同一批结构变更。
 		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(73916021)"); err != nil {
 			return err
 		}
@@ -196,6 +201,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_migrations").Scan(&version); err != nil {
 			return err
 		}
+		// 旧程序无法判断更新版本的数据约束，遇到更高版本时拒绝继续启动。
 		if version > 34 {
 			return errors.New("数据库版本高于当前应用，请升级应用")
 		}
@@ -557,6 +563,8 @@ func scanConversation(row scanner) (Conversation, error) {
 func (s *Store) Conversations(ctx context.Context) ([]Conversation, error) {
 	return s.ConversationsByKind(ctx, "")
 }
+
+// ConversationsByKind 将会话类别作为查询条件，让聊天和通话历史可以独立分页或展示。
 func (s *Store) ConversationsByKind(ctx context.Context, kind string) ([]Conversation, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+conversationColumns+` FROM conversations WHERE (chat_root IS NULL OR chat_root=id) AND ($1='' OR kind=$1) ORDER BY updated_at DESC,id`, kind)
 	if err != nil {
@@ -603,6 +611,8 @@ func (s *Store) CallState(ctx context.Context, id, state string) error {
 	}
 	return nil
 }
+
+// BeginAssistantTurn 用于无需用户输入的主动开场，仍要维护会话内的消息顺序。
 func (s *Store) BeginAssistantTurn(ctx context.Context, id string) (Message, error) {
 	v := Message{ID: identifier(), ConversationID: id, Role: "assistant", Status: "streaming", CreatedAt: stamp(s.clockNow()), Images: []ImageInput{}}
 	err := s.db.QueryRowContext(ctx, `INSERT INTO messages(id,conversation_id,role,content,status,memory_allowed,created_at,images) VALUES($1,$2,'assistant','','streaming',0,$3,'[]') RETURNING sequence`, v.ID, id, v.CreatedAt).Scan(&v.Sequence)
@@ -664,6 +674,7 @@ func scanMessage(row scanner) (Message, error) {
 // sequence is globally ordered, including the transcripts linked during migration.
 const chatScope = "conversation_id IN (SELECT id FROM conversations WHERE id=$1 OR chat_root=$1)"
 
+// Messages 读取给客户端展示的消息，包含重建媒体气泡和任务状态所需的信息。
 func (s *Store) Messages(ctx context.Context, id string) ([]Message, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id,conversation_id,role,content,status,memory_allowed,created_at,images,sequence,audio,attachments,operation
 		FROM messages WHERE `+chatScope+` ORDER BY sequence`, id)
@@ -703,6 +714,7 @@ func (s *Store) Messages(ctx context.Context, id string) ([]Message, error) {
 }
 
 // Context reads are bounded before decoding image payloads, independent of full history display.
+// ContextMessages 只选适合进入模型上下文的历史。尚未确定结果的操作不能成为下一轮的既成事实。
 func (s *Store) ContextMessages(ctx context.Context, id string, limit int) ([]Message, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id,conversation_id,role,content,status,memory_allowed,created_at,images,sequence,audio,attachments,operation
  FROM messages WHERE `+chatScope+` AND NOT memory_hidden AND operation IS NULL AND status IN ('completed','interrupted')
@@ -735,6 +747,8 @@ func (s *Store) BeginMultimodalTurn(ctx context.Context, id, content string, rem
 func (s *Store) BeginMemoryTurn(ctx context.Context, id, content string, images []ImageInput, policy MemoryPolicy) (Message, Message, error) {
 	return s.beginTurn(ctx, id, content, policy.Enabled, images, &policy, nil)
 }
+
+// beginTurn 是多种输入共用的持久化入口。同一轮的用户消息、助手占位和相关附件需保持一致。
 func (s *Store) beginTurn(ctx context.Context, id, content string, remember bool, images []ImageInput, policy *MemoryPolicy, audio *acceptedAudio, files ...[]MessageAttachment) (Message, Message, error) {
 	if err := validateImages(images); err != nil {
 		return Message{}, Message{}, err
@@ -756,6 +770,7 @@ func (s *Store) beginTurn(ctx context.Context, id, content string, remember bool
 		user.MemoryAllowed = 1
 	}
 	assistant := Message{ID: identifier(), ConversationID: id, Role: "assistant", Status: "streaming", CreatedAt: stamp(s.clockNow())}
+	// 提交事务后工作线程可能立即领取任务，需要提前绑定用户消息与来源链路。
 	// Bind before the jobs transaction becomes visible to the worker.
 	bindAgentTrace(ctx, "message:", user.ID)
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
@@ -774,6 +789,7 @@ func (s *Store) beginTurn(ctx context.Context, id, content string, remember bool
 				return err
 			}
 		}
+		// 消息保存播放所需的描述信息，实际录音单独存储。拉取历史列表时无需加载每一条语音的字节。
 		if audio != nil {
 			if _, err := tx.ExecContext(ctx, "UPDATE messages SET audio=$2 WHERE id=$1", user.ID, string(mustJSON(user.Audio))); err != nil {
 				return err
@@ -785,11 +801,13 @@ func (s *Store) beginTurn(ctx context.Context, id, content string, remember bool
 		if err := claimAttachments(ctx, tx, user.ID, user.Attachments); err != nil {
 			return err
 		}
+		// 把客户端消息回执和本轮消息一起提交，这样即使流式连接在首个事件前断开，也可查询接收结果。
 		if clientID, _ := ctx.Value(clientMessageKey{}).(string); clientID != "" {
 			if _, e := tx.ExecContext(ctx, "INSERT INTO client_message_receipts(conversation_id,client_id,message_id) VALUES($1,$2,$3)", id, clientID, user.ID); e != nil {
 				return e
 			}
 		}
+		// 只有获准参与记忆的输入才进入语义判断队列。此时还没有确定是否需要长期保存。
 		if policy != nil && user.MemoryAllowed == 1 {
 			var err error
 			user.MemoryJobID, err = enqueueMemoryIntent(ctx, tx, user)
@@ -797,6 +815,7 @@ func (s *Store) beginTurn(ctx context.Context, id, content string, remember bool
 				return err
 			}
 		}
+		// 按 Unicode 字符截取会话标题，避免截断多字节中文字符。
 		title := []rune(content)
 		if len(title) == 0 {
 			title = []rune("图片对话")
@@ -811,6 +830,7 @@ func (s *Store) beginTurn(ctx context.Context, id, content string, remember bool
 	return user, assistant, err
 }
 
+// FinishTurn 保存流式输出的最终状态。中途检查点只记录已生成的内容，不能作为整轮成功的依据。
 func (s *Store) FinishTurn(ctx context.Context, assistantID, content, status, sourceID string) (bool, error) {
 	queued := false
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
@@ -894,6 +914,7 @@ func (s *Store) Memories(ctx context.Context, query, status string) ([]Memory, e
 
 // Filter eligibility and rank distinct query terms before the database limit.
 // A recent partial match must not evict an older complete match.
+// searchMemories 负责从数据库取出符合查找范围的记忆，注意区分用户浏览与对话自动召回的条件。
 func (s *Store) searchMemories(ctx context.Context, query, status string, at *time.Time, a *memoryAudience) ([]Memory, error) {
 	order := "m.updated_at DESC,m.id"
 	clauses, args := make([]string, 0), make([]any, 0)
@@ -993,6 +1014,8 @@ func (s *Store) RecallWithLimit(ctx context.Context, query string, limit int) ([
 func (s *Store) AddMemory(ctx context.Context, content, kind, sourceID, status string) (*Memory, error) {
 	return s.addScopedMemory(ctx, content, kind, sourceID, status, visibilityChange{Scope: "personal", UsePolicy: "normal"})
 }
+
+// addScopedMemory 在写入时保留记忆的作用范围，使个人事实与特定机器人的上下文可以独立处理。
 func (s *Store) addScopedMemory(ctx context.Context, content, kind, sourceID, status string, v visibilityChange) (*Memory, error) {
 	value := Memory{Scope: v.Scope, CompanionID: v.CompanionID, UsePolicy: v.UsePolicy, Sensitive: v.Sensitive != nil && *v.Sensitive, ID: identifier(), Content: content, Kind: kind, Status: status, CreatedAt: stamp(s.clockNow()), UpdatedAt: stamp(s.clockNow()), Confidence: .95, Importance: .5, StabilityDays: 90, Version: 1, LastConfirmedAt: stamp(s.clockNow())}
 	if sourceID != "" {
@@ -1093,11 +1116,14 @@ func (s *Store) ApproveMemory(ctx context.Context, id string) (bool, error) {
 func (s *Store) ClaimJob(ctx context.Context) (*Job, error) {
 	return s.claimJobQueue(ctx, "")
 }
+
+// claimJobQueue 按队列和可执行时间领取任务。检查条件与状态更新放在同一事务内，避免重复领取。
 func (s *Store) claimJobQueue(ctx context.Context, queue string) (*Job, error) {
 	var job *Job
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		var value Job
 		var created time.Time
+		// 周期任务要等覆盖范围内的显式记忆意图判断完成，防止同一内容被两条路径抢先处理。
 		err := tx.QueryRowContext(ctx, `SELECT j.id,COALESCE(j.source_message_id,''),j.attempts,j.created_at,CASE WHEN m.memory_hidden OR j.kind='periodic' THEN '' ELSE COALESCE(m.content,'') END,COALESCE(m.memory_allowed,1),j.kind,COALESCE(j.conversation_id,''),j.start_sequence,j.end_sequence,j.epoch,COALESCE(j.memory_id,''),j.payload
 			FROM jobs j LEFT JOIN messages m ON m.id=j.source_message_id
 			WHERE j.state='pending' AND j.available_at<=now()
@@ -1148,6 +1174,7 @@ func (s *Store) JobCounts(ctx context.Context) (map[string]int, error) {
 	return values, rows.Err()
 }
 
+// Export 汇集个人数据供用户导出，修改消息或记忆结构时需同步检查导出的字段和关联关系。
 func (s *Store) Export(ctx context.Context) (map[string]any, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {

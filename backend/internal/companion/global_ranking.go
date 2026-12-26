@@ -13,6 +13,7 @@ import (
 // IDs or raw text in the shared health counters.
 type voiceRouteKey struct{}
 
+// 把本次通话选中的路由信息随上下文传递，避免不同会话共享可变的选择状态。
 func withVoiceRoutes(ctx context.Context) context.Context {
 	return context.WithValue(ctx, voiceRouteKey{}, &sync.Map{})
 }
@@ -52,6 +53,7 @@ func (plan *routePlan) weights() [4]int {
 
 // Price data comes from the existing billing policy. Unknown or incomparable
 // prices never count as free. Use an identical reference workload per role.
+// 根据本次调用和可用价格信息比较候选开销，最终费用仍取决于实际用量及计费快照。
 func (plan *routePlan) price(id string, in routeInput) (float64, string) {
 	for _, p := range plan.prices {
 		if p.ModelID != id {
@@ -94,6 +96,7 @@ func globalFit(req ModelRequirement, v Profile) float64 {
 	return fit
 }
 
+// 综合任务匹配度和运行指标生成全局排序，只有满足前置能力限制的模型才参与比较。
 func (plan *routePlan) rankGlobal(group []routeCandidate, in routeInput) {
 	req := requirement(plan.role)
 	weights := plan.weights()

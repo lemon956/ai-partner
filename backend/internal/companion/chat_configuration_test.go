@@ -50,6 +50,7 @@ func TestAssistantMediaHistoryUsesInputReferencesWithoutChangingAttribution(t *t
 	}
 }
 
+// 未配置视频模型时应定位到缺失能力，避免把可修复的设置问题笼统归为远端请求失败。
 func TestMissingVideoRequestUsesSemanticConfigurationDiagnosis(t *testing.T) {
 	for _, tc := range []struct {
 		name, plan string

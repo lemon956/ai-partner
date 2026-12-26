@@ -11,6 +11,7 @@ export const decode = (b: ArrayBuffer): string => util.TextDecoder.create('utf-8
 export const b64 = new util.Base64Helper()
 export function message(e: Error): string { return e.message || '操作未完成，请检查连接和系统权限' }
 
+// Store 管理本机偏好、已保存服务和登录状态，服务标识用于隔离不同连接下的本地数据。
 export class Store {
   private data: preferences.Preferences
   readonly device: string
@@ -32,6 +33,7 @@ export class Store {
     tags.set(asset.Tag.ALIAS, encode(key))
     return tags
   }
+  // 通过系统提供的安全存储读取连接凭据，普通设置中只需保留相应引用。
   secret(key: string): string {
     const q = this.alias(key)
     q.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL)
@@ -99,6 +101,7 @@ export class Store {
     if (base===this.get('address')) this.put('address','')
     this.put('services',JSON.stringify(list.filter(entry=>str(entry,'base')!==base)))
   }
+  // 先用候选连接检查凭据，等待期间仍需确认用户没有离开页面或修改目标服务。
   async select(base: string, active: ()=>boolean): Promise<Api | undefined> {
     const data=this.record(base)
     const token=str(data,'token')
@@ -131,6 +134,7 @@ export class Store {
   }
 }
 
+// Api 封装同一服务下的请求与取消操作，切换服务时可整体关闭旧实例。
 export class Api {
   readonly base: string
   readonly scope: string
@@ -147,6 +151,7 @@ export class Api {
   }
   stop(): void { if (this.streaming) this.session.cancel(this.streaming) }
   close(): void { if(this.closed) return; this.closed = true; this.session.cancel(); this.session.close() }
+  // 统一处理请求地址、授权、响应状态和增量读取，具体业务接口只负责整理输入输出。
   private async fetch(path: string, method: string, body: string | ArrayBuffer = '', mime: string = 'application/json', emit?: Emit): Promise<ArrayBuffer> {
     if (this.closed || !this.base) throw new Error('请先连接个人服务')
     assertPath(path)
@@ -186,6 +191,7 @@ export class Api {
     return bytes.byteLength ? obj(JSON.parse(decode(bytes))) : {}
   }
   async list(path: string): Promise<Obj[]> { return rows(JSON.parse(decode(await this.raw(path)))) }
+  // 聊天通过事件流逐段返回，客户端应区分已收到部分数据与正常结束。
   async stream(path: string, body: Obj, emit: Emit): Promise<void> {
     await this.fetch(path,'POST',JSON.stringify(body),'application/json',emit)
   }

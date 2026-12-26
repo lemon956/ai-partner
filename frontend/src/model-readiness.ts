@@ -2,6 +2,7 @@ import type { ModelProfile, Settings } from '../../shared/contracts.ts';
 
 type MediaRole = 'chat' | 'vision' | 'stt' | 'tts';
 
+// 根据用途绑定解析当前模型，供客户端在发起媒体操作前检查必要配置。
 export function modelFor(settings: Settings | null, role: MediaRole): ModelProfile | undefined {
  if (!settings) return undefined;
  // A present empty binding explicitly disables a capability. Legacy IDs are

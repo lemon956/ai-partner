@@ -11,6 +11,7 @@ import (
 // delayed periodic extraction all refer to the right piece of evidence.
 type labFixtures map[string]labStep
 
+// 固定样例按场景提供可重复的模型输出，使本地回归主要反映业务逻辑变化。
 func (f labFixtures) Stream(_ context.Context, _ Profile, messages []ModelMessage, emit func(string) error) error {
 	var input struct {
 		ID       string            `json:"request_message_id"`
@@ -91,6 +92,7 @@ type labRunner struct {
 	previous     []Memory
 }
 
+// 执行单轮输入并记录前后状态，便于区分记忆写入错误和查询时未命中。
 func (r *labRunner) turn(ctx context.Context, in labRequest, step labStep, t *labTurn) error {
 	bot := step.Bot
 	if bot == "" {
@@ -234,6 +236,7 @@ func (t *labTurn) diff(before, after []Memory) {
 	}
 }
 
+// 让本轮产生的后台任务处理到稳定状态，再对可见结果做断言。
 func (r *labRunner) drain(ctx context.Context, t *labTurn) error {
 	for range 64 {
 		job, err := r.store.ClaimJob(ctx)

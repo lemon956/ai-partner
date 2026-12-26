@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
+// 聊天页将当前机器人、历史记录和输入区组装在一起。刷新消息无需每次重新建立服务连接。
 fun MainActivity.showChat() {
     showChatWithoutReload()
     if(store.current().token.isEmpty())return
@@ -37,6 +38,7 @@ fun MainActivity.showChatWithoutReload() {
     renderMessages();showComposer()
     if(!store.enabled("autoScroll"))scroll.post { scroll.scrollTo(0,previous) }
 }
+// 输入区在文字、附件和按住说话之间切换，草稿与待发送媒体由宿主保存，避免重绘时丢失。
 fun MainActivity.showComposer() {
     draft=composer?.text?.toString() ?: draft;composerDock.removeAllViews();composerDock.visibility=android.view.View.VISIBLE
     if(images.isNotEmpty()) {
@@ -92,6 +94,7 @@ fun MainActivity.showComposer() {
     composerDock.addView(inputRow,LinearLayout.LayoutParams(-1,-2))
     chatOperations.dock()
 }
+// 加号入口集中展示媒体相关操作，拍照、相册和通用文件各自走系统提供的选择流程。
 private fun MainActivity.showAttachmentSheet() = showChatFeatures()
 fun MainActivity.showChatFeatures(category:String="media") {
     (getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(composerDock.windowToken,0)
@@ -161,6 +164,7 @@ private fun MainActivity.deleteSelectedConversation() {
     val id=selected;if(id.isEmpty())return
     confirm("删除对话","同时删除此对话消息及图片附件。") { task({ api.json(it,"/conversations/$id","DELETE") }) { if(selected==id) { stopCall();selected="";messages.clear();toolEvents.clear();images.clear();draft="";composer=null;showChatWithoutReload() } } }
 }
+// 根据消息所属角色选择气泡外观和对齐方向。语音、图片、附件和进行中的操作使用各自的展示组件。
 fun MainActivity.renderMessages() {
     val list=messageList ?: return
     val previous=scroll.scrollY
@@ -271,6 +275,7 @@ private fun MainActivity.showMessageActions(message:JSONObject) {
         listRow(this,"当前对话线索",glyph="chat") { dialog.dismiss();conversationDetails() }
     }
 }
+// 获取历史后使用服务端保存的消息状态恢复对话，包括尚未收到最终回执的操作。
 fun MainActivity.loadMessages() {
     if(selected.isEmpty()) { showChatWithoutReload();return }
     val id=selected
@@ -285,8 +290,10 @@ fun MainActivity.conversationDetails() {
         form("短期记忆与工具记录") { addView(label(state.toString(2),14)); runs.objects().forEach { addView(label(it.toString(2),13)) } }.show()
     }
 }
+// 在主线程消费本轮事件。文字增量只更新目标气泡，媒体、权限和操作状态变化可能需要重建内容。
 fun MainActivity.acceptChatEvent(type:String,data:JSONObject) {
     val current=messages.find { it.optString("id")==assistant }
+    // 首次有效回复到达后清除临时活动提示，避免工具仍显示执行中而最终结果已经出现在下方。
     val finishedActivity=type in listOf("delta","audio","attachment","image","operation","done","error") && current?.remove("activity")!=null
     when(type) {
         "activity" -> current?.put("activity",data)
@@ -298,6 +305,7 @@ fun MainActivity.acceptChatEvent(type:String,data:JSONObject) {
         "audio" -> messages.find {it.optString("id")==data.optString("assistant_id",assistant)}?.let {it.put("audio",data.getJSONObject("audio"));if(data.has("transcript"))it.put("content",data.optString("transcript"))}
         "done" -> messages.find { it.optString("id")==assistant }?.put("status",data.optString("status","completed"))
         "capability_diagnosis" -> messages.find {it.optString("id")==data.optString("assistant_id",assistant)}?.put("capability_diagnostics",data.optJSONArray("reports"))
+        // 工具事件用于驱动系统交互与权限请求，界面已有弹层时避免再叠加一个审批窗口。
         "tool" -> {
             acceptPermissionTool(data)
             if(callDialog==null && historyDialog?.isShowing!=true && openSheets.isEmpty()) {
@@ -311,6 +319,7 @@ fun MainActivity.acceptChatEvent(type:String,data:JSONObject) {
         else if(type!="heartbeat"){renderMessages();if(type=="start")followLatest(true)}
     }
 }
+// 发送流程先固定本轮输入，再切到后台请求。普通草稿、语音和外部分享分别维护，防止内容混发。
 fun MainActivity.sendMessage(mode:String,voice:Boolean=false,overrideText:String?=null,shared:JSONObject?=null,sharedAccepted:(()->Unit)?=null) {
     if(shareInbox.isAdding&&shared==null){toast("分享附件仍在添加，请完成后再发送");return}
     if(!companionIsEnabled()){toast("此机器人已停用，已有记录仍可查看");return}
@@ -327,6 +336,7 @@ fun MainActivity.sendMessage(mode:String,voice:Boolean=false,overrideText:String
     val fileIDs=shared?.optJSONArray("attachments")?:JSONArray(if(voice||isolated)emptyList<String>() else pendingFiles.map {it.getString("id")})
     val attachments=shared?.optJSONArray("images")?:if(voice||isolated)JSONArray()else JSONArray(images.map { JSONObject(it.toString()) }); val c=store.current(); val initialID=selected
     val generation=++chatGeneration
+    // 连接版本和发送代次共同标识请求，切换个人服务或取消后丢弃原请求晚到的事件。
     fun valid() = !isDestroyed && generation==chatGeneration && store.current().revision==c.revision
     if(!voice&&!isolated)draft=content;preserveDraftForTurn=isolated;sendingVoice=voice;followChat=true; sending=true; showChatWithoutReload()
     io.execute {
@@ -336,6 +346,7 @@ fun MainActivity.sendMessage(mode:String,voice:Boolean=false,overrideText:String
             if(!valid())return@execute
             val target=id
             main.post { if(valid()) {selected=target;RecentChat.remember(this)} }
+            // 断线后重试分享或录音前先核对已有回执，避免已经入库的内容在同一会话内出现两次。
             if(shared!=null){val receipt=try {api.objectValue(c,"/conversations/$id/message-receipts/${shared.getString("client_id")}")}catch(e:ApiException){if(e.status==404)null else throw e};if(receipt?.optBoolean("accepted")==true){main.post {if(valid()){sharedAccepted?.invoke();loadMessages()}};return@execute}}
             if(voiceData!=null) {
                 val accepted=api.array(c,"/conversations/$id/messages").objects().any {it.optJSONObject("audio")?.optString("client_id")==voiceData.optString("client_id")}
@@ -346,6 +357,7 @@ fun MainActivity.sendMessage(mode:String,voice:Boolean=false,overrideText:String
             if(voiceData!=null)payload.put("audio",obj("name" to voiceData.getString("name"),"content_type" to voiceData.getString("content_type"),"data" to voiceData.getString("data"))).put("client_message_id",voiceData.getString("client_id"))
             val request=api.request(c,"/conversations/$id/messages","POST",payload);stream=request
             if(!valid()) { request.cancel();return@execute }
+            // 服务器开始接收与整轮正常结束是两个不同节点，流提前关闭时需要根据实际阶段恢复界面。
             api.checked(request.execute()).use { response ->
                 EventStream.read(response.body!!.charStream().buffered()) { type,raw ->
                     val data=JSONObject(raw); if(type=="start")began.set(true); if(type=="done")done.set(true)
@@ -360,6 +372,7 @@ fun MainActivity.sendMessage(mode:String,voice:Boolean=false,overrideText:String
         }
     }
 }
+// 通话有独立的会话与音频资源，启动时先核对麦克风和可用能力，结束后再恢复聊天交互。
 fun MainActivity.startVoiceCall() {
     if(!companionIsEnabled()){toast("此机器人已停用，已有记录仍可查看");return}
     if(sending || call!=null || callConnecting)return

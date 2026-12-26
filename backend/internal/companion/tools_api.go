@@ -11,6 +11,7 @@ import (
 	webpush "github.com/SherClockHolmes/webpush-go"
 )
 
+// 工具相关接口在这里统一注册。直接调用、设备回执和外部事件入口各自有不同的身份要求。
 func (s *Server) registerToolRoutes() {
 	s.route("POST /api/time/resolve", s.resolveTimeAPI)
 	s.route("GET /api/tools", s.toolsList)
@@ -153,6 +154,8 @@ func (s *Server) toolRunsAPI(w http.ResponseWriter, r *http.Request) error {
 	}
 	return err
 }
+
+// 读取客户端所见的资源版本，用于避免旧请求覆盖新的日程状态。
 func readVersion(w http.ResponseWriter, r *http.Request) (int, error) {
 	var v struct {
 		Version int `json:"version"`
@@ -303,6 +306,8 @@ func (s *Server) ackDeviceAPI(w http.ResponseWriter, r *http.Request) error {
 	}
 	return err
 }
+
+// 外部系统回调不依赖浏览器登录会话，需单独验证来源凭据。
 func (s *Server) eventWebhookAuthorized(r *http.Request) bool {
 	if r.Method != "POST" || !strings.HasPrefix(r.URL.Path, "/api/events/") {
 		return false
@@ -439,6 +444,7 @@ func (s *Server) calendarSnapshotAPI(w http.ResponseWriter, r *http.Request) err
 	return nil
 }
 
+// 保留旧客户端入口的明确提示，防止继续通过旧提醒路径创建记录。
 func (s *Server) retiredReminderAPI(w http.ResponseWriter, r *http.Request) error {
 	return httpError{410, "独立提醒已移除，请使用系统日历日程；请更新客户端并连接可写的系统日历"}
 }

@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {messageAudio,type Message} from './api';
 export default function MessageAudio({message}:{message:Message}){
  const [url,setURL]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(false),[attempt,setAttempt]=useState(0);
+ // 用户点击播放后才下载音频，切换消息或卸载组件时终止请求并释放浏览器临时地址。
  useEffect(()=>{if(!attempt)return;const controller=new AbortController();let objectURL='';setLoading(true);
  void messageAudio(message.id,controller.signal).then(blob=>{objectURL=URL.createObjectURL(blob);setURL(objectURL);}).catch(e=>{if(!controller.signal.aborted)setError((e as Error).message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
  return()=>{controller.abort();if(objectURL)URL.revokeObjectURL(objectURL);};},[message.id,attempt]);

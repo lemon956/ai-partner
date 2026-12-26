@@ -18,6 +18,7 @@ func validAdapter(adapter string) bool {
 	return adapter == "explicit" || adapter == "compatible" || adapter == "siliconflow" || adapter == "azure_speech" || adapter == "elevenlabs" || adapter == "volcengine_ark" || adapter == "volcengine_asr" || adapter == "volcengine_tts" || adapter == "volcengine_asr_stream" || adapter == "volcengine_tts_stream"
 }
 
+// 按适配器声明判断支持的能力，相同的服务地址不代表所有接口都能共用协议。
 func adapterSupports(adapter, capability string) bool {
 	switch adapter {
 	case "volcengine_asr_stream":
@@ -65,6 +66,7 @@ func validateAPIPaths(paths map[string]string) error {
 	return nil
 }
 
+// 结合能力和显式路径选择实际接口，集中处理各服务的默认路径差异。
 func (p Profile) apiPath(capability string) string {
 	if p.resolvedOperation != nil {
 		if path := p.resolvedOperation.Paths[capability]; path != "" {

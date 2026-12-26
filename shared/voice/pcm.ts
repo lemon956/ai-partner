@@ -3,6 +3,7 @@ export function encodeWAV(samples:Int16Array,rate=16000):ArrayBuffer{
  const text=(at:number,s:string)=>{for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i));};
  text(0,'RIFF');v.setUint32(4,out.byteLength-8,true);text(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);text(36,'data');v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++)v.setInt16(44+i*2,samples[i],true);return out;
 }
+// 连续重采样到语音服务所需的 16 kHz。保留插值所需的边界样本及小数偏移，避免逐块取整导致漂移。
 export class Resampler{
  private pending:number[]=[];private offset=0;private rate=0;
  push(input:Float32Array,rate:number):Int16Array{
@@ -14,6 +15,7 @@ export class Resampler{
  }
 }
 export type VADOptions={onsetMS?:number;silenceMS:number;threshold:number;minimumMS:number;maximumMS:number};
+// 依据音量、持续时间和尾部静音划分发言，既保留开头也限制单段最大长度。
 export class VoiceActivity{
  private speaking=false;private voicedMS=0;private quietMS=0;private frames:Int16Array[]=[];private length=0;private pre:Int16Array[]=[];private preLength=0;private onsetMS=0;private noise=.003;
  private options:VADOptions;private start:()=>void;private utterance:(pcm:Int16Array)=>void;private end:()=>void;
@@ -36,6 +38,7 @@ export class VoiceActivity{
  }
  reset(){this.speaking=false;this.voicedMS=0;this.quietMS=0;this.frames=[];this.length=0;this.pre=[];this.preLength=0;this.onsetMS=0;}
 }
+// 将分散到达的文字合并成适合朗读的句段，回复结束时需要取出未遇到标点的尾句。
 export class SentenceBuffer{
  private text='';
  push(delta:string,finish=false):string[]{

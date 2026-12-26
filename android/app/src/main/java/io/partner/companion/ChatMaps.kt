@@ -26,6 +26,7 @@ internal class ChatMaps(private val host:MainActivity) {
     private fun configured()=MapOptions.from(host.capabilities.optJSONObject("maps"))
     // A changed custom URL may be operated by a different party. Ask for a
     // new selection instead of silently sending tile coordinates there.
+    // 根据当前个人服务启用的地图源和本机选择计算实际可用选项。
     private fun activeOptions():MapOptions{
         val opts=configured()
         return if(opts.xyzBase==host.store.preferences.getString("maps.xyzAddress",""))opts
@@ -53,6 +54,7 @@ internal class ChatMaps(private val host:MainActivity) {
     fun close(){viewer?.dismiss();viewer=null;callOwner=null;lookup.clear()}
     fun closeCall(){if(callOwner!=null)close()}
 
+    // 在消息气泡中创建地点缩略图，点击后复用同一个地点对象打开全屏地图。
     fun thumbnail(parent:LinearLayout,action:JSONObject,scene:Dialog?){
         val place=MapPlace.fromAction(action)
         if(place==null){parent.addView(host.caption("没有可用的位置数据"));return}
@@ -115,6 +117,7 @@ internal class ChatMaps(private val host:MainActivity) {
                 map.onVisible=::resolve
             }else map.display(original)
         }
+        // 将工具得到的位置整理成可展示的地点，异步地名查询完成后刷新对应条目。
         private fun resolve(){
             status("正在查找地点…",false)
             lookup.resolve(original) found@{place->
@@ -212,6 +215,7 @@ internal class ChatMaps(private val host:MainActivity) {
         return dialog.isShowing
     }
 
+    // 用户选择跳转后交给已安装的地图应用，地图坐标和地点名称分别编码。
     private fun openApp(place:MapPlace,scene:Dialog?,dialog:Dialog) {
         if(!host.privacy.allowed("maps"))return
         val options=MapApps.choices(host.packageManager,place)
@@ -238,6 +242,7 @@ internal class ChatMaps(private val host:MainActivity) {
 internal val mapPermissions=setOf("maps","location")
 
 // A single inline row, with independent touch targets for approval and dismissal.
+// 授权入口只属于发起本次请求的气泡，处理完成后按真实动作状态更新。
 internal fun MainActivity.mapApproval(parent:LinearLayout,title:String,summary:String,expires:java.time.Instant,
                                      waiting:Boolean,inCall:Boolean,accept:()->Unit,dismiss:()->Unit){
     val duration=runCatching {expires.toEpochMilli()-System.currentTimeMillis()}.getOrDefault(0)

@@ -35,6 +35,7 @@ type benchmarkCatalog struct {
 	Suites     []benchmarkSuite `json:"suites"`
 }
 
+// 读取题库清单并检查题集引用，题集标识同时用于筛选测试范围与归属统计。
 func loadBenchmarkCatalog() (benchmarkCatalog, error) {
 	b := benchmarkCatalog{Protocol: benchmarkProtocol, Hash: benchmarkHash()}
 	var err error

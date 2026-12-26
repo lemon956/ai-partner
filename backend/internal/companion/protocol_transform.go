@@ -31,6 +31,8 @@ func pointerParts(path string) []string {
 	return parts
 }
 func jsonPointer(doc any, path string) (any, bool) { return pointerGet(doc, pointerParts(path)) }
+
+// 以 JSON 指针定位嵌套字段，支持在统一请求和供应商结构之间映射值。
 func pointerGet(doc any, parts []string) (any, bool) {
 	if len(parts) == 0 {
 		return doc, true
@@ -102,6 +104,8 @@ func validJSONPointer(path string) bool {
 func transformEmpty(t JSONTransform) bool {
 	return !t.OnlyMapped && len(t.Copy)+len(t.Move)+len(t.Set)+len(t.Remove)+len(t.Values) == 0
 }
+
+// 按配置执行字段转换，区分缺失字段、空值和有效的零值，避免错误覆盖默认参数。
 func transformJSON(raw []byte, t JSONTransform, bindings map[string]any) ([]byte, error) {
 	if transformEmpty(t) {
 		return raw, nil
@@ -153,6 +157,8 @@ func transformJSON(raw []byte, t JSONTransform, bindings map[string]any) ([]byte
 	}
 	return json.Marshal(result)
 }
+
+// 将模板中的引用替换为上下文内的实际值，处理对象、数组和单个字段的不同结构。
 func resolveTemplate(value any, bindings map[string]any) (any, error) {
 	switch v := value.(type) {
 	case string:
@@ -316,6 +322,8 @@ func (p *CompatibleProvider) protocolBindings(v Profile, request *http.Request) 
 	}
 	return map[string]any{"model_id": parameters["model_id"], "resource_id": parameters["resource_id"], "voice_id": v.Voice, "language": v.Language, "parameters": parameters, "media": media, "request_id": id, "secret": p.modelSecret(v)}
 }
+
+// 在发送前应用路径、头部和请求体映射，协议内部仍使用统一字段。
 func (p *CompatibleProvider) prepareProtocolRequest(r *http.Request) (WireCompatibility, error) {
 	call, ok := r.Context().Value(protocolContextKey{}).(protocolCallContext)
 	if !ok {
@@ -429,6 +437,8 @@ func (p *CompatibleProvider) prepareProtocolRequest(r *http.Request) (WireCompat
 	}
 	return w, nil
 }
+
+// 将供应商响应还原成适配器预期的结构，使后续解析和用量采集能够复用。
 func normalizeProtocolResponse(r *http.Response, w WireCompatibility) (*http.Response, error) {
 	for dest, src := range w.ResponseHeaders {
 		r.Header.Set(dest, r.Header.Get(src))

@@ -11,6 +11,7 @@ export interface Suite {
   protocol:string;dataset_sha256:string;case_ids:string[];
 }
 export interface Catalog {protocol:string;dataset_sha256:string;cases:CaseInfo[];supplement:CaseInfo[];suites:Suite[]}
+// 从题库目录提取所选范围内的场景，保留题号供跨次运行对应。
 export function suiteCases(bank:Catalog,suite:Suite){
   const cases=new Map([...bank.cases,...bank.supplement].map(c=>[c.id,c]));
   return suite.case_ids.map(id=>{
@@ -57,6 +58,7 @@ export interface ScoreGroup {
 
 // Preference histories have paired direct and indirect probes. Show the
 // wording effect instead of grouping them by the source of the fixture.
+// 按评测类别汇总各项得分和样本数，供总览与图表重复使用。
 export function scoreGroups(report:Pick<BenchReport,'suite'|'totals'|'groups'|'cases'>):ScoreGroup[]{
   if(report.suite==='locomo-plus'&&contextScore(report.totals).complete){
     return [false,true].map(indirect=>{
@@ -74,6 +76,7 @@ export function scoreGroups(report:Pick<BenchReport,'suite'|'totals'|'groups'|'c
 export type Arm='reply'|'control';
 export type Grade='pass'|'fail'|'unclear';
 export type Review={order:Arm[];grades:Partial<Record<Arm,Grade>>};
+// 准备人工复核需要的对照组与记录，原始自动评测结果仍可单独查看。
 export function prepareReview(rows:ProbeResult[],flip:()=>boolean){
   const result:Record<string,Review>={};
   for(const row of rows){

@@ -19,6 +19,7 @@ function sample() {
     cat: { revision: 1, endpoints: [], models: [], routers: [route], bindings: {} } as ModelCatalog,
   };
 }
+// 路由成员复制后可以独立编辑，不能反向修改模型库记录或自动加入所有能力。
 test('private members are deep copies and only selected operations are changed', () => {
   const { route, source, cat } = sample();
   assert.equal(cat.models.length, 0);

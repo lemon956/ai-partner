@@ -6,6 +6,7 @@ export default function MCPSettings({value,saved,pendingSecrets,changed,secretFi
  const [busy,setBusy]=useState(''),[error,setError]=useState('');
  const [discovered,setDiscovered]=useState<Record<string,{url:string;key:string;tools:MCPTool[];truncated:boolean}>>({});
  const update=(i:number,patch:Partial<MCPConnection>)=>changed(value.map((c,j)=>i===j?{...c,...patch}:c));
+ // 通过已配置连接发现服务提供的工具，再决定允许模型调用哪些工具。
  async function discover(c:MCPConnection){
   setBusy(c.id);setError('');
   try{const result=await api<{tools:MCPTool[];truncated:boolean}>('/admin/mcp/discover','POST',{id:c.id,url:c.url,api_key_env:c.api_key_env});setDiscovered(v=>({...v,[c.id]:{url:c.url,key:c.api_key_env,...result}}));}

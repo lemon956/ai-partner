@@ -8,6 +8,7 @@ export type UsagePrice={
 export type UsageLimit={id:string;period:'day'|'month';scope:'all'|'model'|'provider';target:string;tokens:number;cost:number;currency:string};
 export type UsagePolicy={limits:UsageLimit[]};
 export type FollowupPolicy={enabled:boolean;after_hours:number;expiry_days:number;max_per_day:number;cooldown_hours:number};
+// 每组分别保存可计量的总值和缺少数据的次数，避免将未知费用解释为零费用。
 export type UsageGroup={unknown_input?:number;unknown_output?:number;unknown_cached?:number;key:string;currency:string;requests:number;failed:number;input_tokens:number;output_tokens:number;cached_tokens:number;total_tokens:number;unknown_tokens:number;unknown_cost:number;estimated_cost:number};
 export type UsageCall={price_snapshot?:UsagePrice;id:string;conversation_id:string;purpose:string;model_id:string;model:string;provider:string;started_at:string;duration_ms:number;status:string;input_tokens:number|null;output_tokens:number|null;cached_tokens:number|null;total_tokens:number|null;units:Record<string,number>;currency:string;estimated_cost:number|null};
 export type UsageReport={retention_days?:number;allowances?:{label:string;remaining:number;unit:string;updated_at:string;stale:boolean}[];from:string;to:string;timezone:string;groups:UsageGroup[];totals:UsageGroup[];calls:UsageCall[];group_limit:number;call_limit:number};

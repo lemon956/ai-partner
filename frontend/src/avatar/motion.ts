@@ -8,6 +8,7 @@ function descendant(parent:THREE.Object3D,child:THREE.Object3D){
   return false;
 }
 
+// 对直臂的标准静止姿势做一次自然放松，保留作者已经弯曲的肘部，跳过不连通的骨骼。
 // Establish a relaxed rest pose once for straight A/T arms, on any supported rig.
 // Never rotate a disconnected joint or straighten an authored bent elbow.
 export function relaxArms(bones:Joints){
@@ -25,6 +26,7 @@ export function relaxArms(bones:Joints){
   }
 }
 
+// 从原始绑定姿态记录旋转基准，每帧相对基准求值，防止长期播放后逐渐偏离原位。
 // Capture bind-space axes once, before the preview's user rotation is applied.
 // All offsets are relative to the original pose. No cumulative joint drift.
 function motor(node:THREE.Object3D){
@@ -44,6 +46,7 @@ function motor(node:THREE.Object3D){
       node.quaternion.copy(rest).multiply(q.setFromEuler(e.set(x,y,z,'YXZ')));
     },
     wrist(pitch:number,twist:number,sway:number){
+      // 先在前臂坐标系中屈腕和转掌，再沿掌面方向摆动，避免手掌绕错误轴翻转。
       // Bend in the forearm frame before twisting the palm, then wave in the palm plane.
       node.quaternion.setFromAxisAngle(xAxis,pitch).multiply(rest).multiply(q.setFromEuler(e.set(0,twist,sway)));
     }
@@ -52,6 +55,7 @@ function motor(node:THREE.Object3D){
 
 const xAxis=new THREE.Vector3(1,0,0);
 
+// 根据手指和前臂方向推算手掌朝向。单独弯曲肘关节往往只会让镜头看到掌缘。
 // Build a palm frame in model space once. A typical VRM in a relaxed pose
 // has the thumb pointing forwards and the palm facing the thigh. Bending the
 // elbow alone would show the edge of the hand to the camera.
@@ -93,6 +97,7 @@ function greetingPose(bones:Joints){
 }
 
 export type WaveTime={progress:number;duration:number};
+// 挥手依次带动肩、前臂和手腕，手指随抬手展开，后续摆动幅度逐渐减小。
 // The shoulder starts the lift, the fingers open on the way up, then the
 // wrist follows the forearm through one or two progressively softer sweeps.
 function waveMotion({progress:p,duration}:WaveTime){
@@ -126,6 +131,7 @@ export function bodyMotion(bones:Joints,builtin:boolean){
     const forearm=bind(side+'LowerArm'),hand=bind(side+'Hand');
     const elbow=bones.get(side+'LowerArm')?.node,wrist=bones.get(side+'Hand')?.node;
     const direction=elbow&&wrist&&descendant(elbow,wrist)?position(wrist).sub(position(elbow)).normalize():undefined;
+    // 对已经弯曲或绑定方式特殊的手臂降低动作幅度，尽量保留原有造型。
     // Unusual or already flexed arms get small, non-destructive beats.
     const relaxed=direction && direction.y<-.78;
     const palm=bones.get(side+'Fingerindex')?.node;
@@ -179,6 +185,7 @@ export function bodyMotion(bones:Joints,builtin:boolean){
       const {s,shoulder,upper,forearm,hand,relaxed,fingers,axis,out}=arm;
       const side=s===lead?0:Math.PI;
       const pulse=Math.max(0,Math.cos(phrase*1.48-1.58+side))**2;
+      // 短时间打断再开始可能改变主动作手，从两臂各自的当前位置平滑过渡。
       // A very quick interruption and restart can change the leading hand.
       // Ease from the last position of each arm instead of jumping sides.
       const hello=s===-1?greeting:0;

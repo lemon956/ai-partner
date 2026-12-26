@@ -14,6 +14,7 @@ class NoticePoller(private val context:Context,private val store:SessionStore,pr
     fun refresh() {if(!worker.isShutdown)worker.execute {runCatching {poll()}}}
     fun stop() {scheduled?.cancel(false);scheduled=null}
     fun close() {stop();worker.shutdown()}
+    // 拉取服务端通知记录交给本机投递模块，网络请求成功不代表系统已经显示通知。
     fun poll() {synchronized(lock) {
         val c=store.current();if(c.base.isEmpty()||c.token.isEmpty())return
         val values=api.array(c,"/notifications").objects()

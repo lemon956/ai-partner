@@ -19,6 +19,8 @@ func systemCalendarTarget(t *testing.T, s *Store) string {
 func systemCalendarInput(t *testing.T, s *Store) CalendarInput {
 	return CalendarInput{Title: "去睡觉", StartsAt: stamp(s.clockNow().Add(5 * time.Minute)), EndsAt: stamp(s.clockNow().Add(6 * time.Minute)), Timezone: "Asia/Shanghai", Target: systemCalendarTarget(t, s), IdempotencyKey: identifier()}
 }
+
+// 系统日历接管到点提示后，不具备设备目标的请求不能回退创建应用内部定时任务。
 func TestSystemCalendarRejectsLocalOnlyTargetsAndDoesNotCreateAppTimers(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
@@ -104,6 +106,8 @@ func TestSystemCalendarRetiresOldOperationsAndRejectsAccountsWithoutAlarms(t *te
 		t.Fatal(e)
 	}
 }
+
+// 查询操作可以给后续写入提供参数，但写入请求仍需保持待确认状态直至设备回报。
 func TestSystemCalendarWorkflowContinuesReadAndPreservesPendingState(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
@@ -143,6 +147,8 @@ func TestSystemCalendarWorkflowContinuesReadAndPreservesPendingState(t *testing.
 		t.Fatal(toolCompletionReceipt(runs))
 	}
 }
+
+// 升级后停用旧定时任务的同时保留用户可查看的历史数据。
 func TestSystemCalendarUpgradeRetiresTimersWithoutDeletingHistory(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()

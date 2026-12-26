@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import type {AccessSetup} from '../../shared/contracts.ts';
 import {currentBrowserRecordingBlockReason} from '../../shared/voice/recording-policy.ts';
 
+// 根据服务端提供的入口状态展示连接引导，区别访问地址问题、证书准备状态和设备侧操作。
 export default function AccessSetupNotice(){
  const [info,setInfo]=useState<AccessSetup|null>(null);
  const insecure=!!currentBrowserRecordingBlockReason();

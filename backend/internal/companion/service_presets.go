@@ -9,6 +9,7 @@ type ServiceProtocol struct {
 	Paths        map[string]string `json:"paths"`
 }
 
+// ServicePreset 封装常用服务的默认连接信息和可选协议，密钥仍由部署者单独提供。
 type ServicePreset struct {
 	ID          string        `json:"id"`
 	Name        string        `json:"name"`
@@ -37,6 +38,7 @@ type ServiceOptions struct {
 
 // Presets are copied into the user's draft. They never activate a binding or contain credentials.
 // Model identifiers are editable examples, not a guarantee about availability or free quotas.
+// 整理管理端可选的模型与外部服务配置，减少前端重复维护协议清单。
 func serviceOptions() ServiceOptions {
 	model := func(id, name, remote string, capabilities ...string) Profile {
 		p := DefaultSettings().Profiles[0]

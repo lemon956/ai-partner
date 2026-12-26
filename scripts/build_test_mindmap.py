@@ -15,6 +15,7 @@ def cases_of(data):
     return [c for m in data['modules'] for g in m['groups'] for c in g['cases']]
 
 
+# 在生成不同视图前统一检查用例结构，避免图形版和文字版展示不一致的数据。
 def validate(data):
     cases = cases_of(data)
     assert len({c['id'] for c in cases}) == len(cases), 'Duplicate case IDs'

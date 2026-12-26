@@ -5,6 +5,7 @@ const field = find('input')
 const results = find('#results')
 const sidebar = find('#sidebar')
 
+// 移动端导航展开状态同时反映到页面样式和无障碍属性，关闭后恢复正文交互。
 function showMenu(open) {
   document.body.classList.toggle('open', open)
   menu.setAttribute('aria-expanded', String(open))
@@ -18,6 +19,7 @@ window.addEventListener('resize', () => { if (window.innerWidth > 880) showMenu(
 const current = sidebar.querySelector('[aria-current]')
 if (current) sidebar.scrollTop = current.offsetTop - sidebar.clientHeight / 2
 
+// 从静态站构建出的索引查找页面，无需向栖伴的个人服务发送查询内容。
 function search() {
   const q = field.value.trim().toLowerCase()
   results.replaceChildren()
@@ -85,6 +87,7 @@ function savedShell() {
   }
 }
 
+// 按当前选择显示对应终端的命令示例，切换 Shell 后同步更新各处代码块。
 function setShell(shell) {
   for (const { code, versions, buttons } of shellSamples) {
     code.textContent = versions[shell]
@@ -93,6 +96,7 @@ function setShell(shell) {
   }
 }
 
+// 复制按钮读取对应代码块的实际文本，避免带上界面标记和其他终端的命令。
 function copyButton(code) {
   const button = document.createElement('button')
   button.type = 'button'
@@ -169,6 +173,7 @@ window.addEventListener('pageshow', event => {
 const preview = find('#preview')
 const previewImage = find('.preview-window img')
 const resize = find('#resize-preview')
+// 放大查看截图时调整当前图片的显示比例，关闭后恢复文档的正常滚动。
 function setZoom(zoomed) {
   preview.classList.toggle('zoomed', zoomed)
   resize.textContent = zoomed ? '适应窗口' : '放大'

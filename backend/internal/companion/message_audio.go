@@ -13,6 +13,8 @@ type AudioInput struct {
 	ContentType string `json:"content_type"`
 	Data        string `json:"data"`
 }
+
+// AudioInfo 描述聊天语音条展示和播放所需的信息，音频字节与文字转写分开读取。
 type AudioInfo struct {
 	Kind           string `json:"kind,omitempty"`
 	TranscriptOnly bool   `json:"transcript_only,omitempty"`
@@ -29,6 +31,7 @@ type acceptedAudio struct {
 
 var clientAudioID = regexp.MustCompile(`^[a-zA-Z0-9_-]{8,80}$`)
 
+// 接收客户端录音时校验容器、体积与内容，为后续转写和回放保留原始音频。
 func acceptAudio(input AudioInput, clientID string) (*acceptedAudio, error) {
 	if !clientAudioID.MatchString(clientID) {
 		return nil, httpError{422, "语音消息需要有效的客户端消息标识"}

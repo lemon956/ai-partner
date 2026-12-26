@@ -10,6 +10,8 @@ type ClientPermission struct {
 	State string `json:"state"`
 	Kind  string `json:"kind"`
 }
+
+// ClientContext 描述本次请求来自哪台设备及其报告的权限，不能直接沿用上次聊天的授权状态。
 type ClientContext struct {
 	Actions          map[string]bool             `json:"actions,omitempty"`
 	CalendarDeviceID string                      `json:"calendar_device_id,omitempty"`
@@ -56,12 +58,16 @@ func withClientContext(ctx context.Context, v *ClientContext) context.Context {
 	}
 	return context.WithValue(ctx, clientContextKey{}, v)
 }
+
+// 将当前可申请的权限整理为工具定义，规划器据此判断是否需要先请求用户授权。
 func permissionToolDefinitions(ctx context.Context) []ToolDefinition {
 	if clientPermissions(ctx) == nil {
 		return nil
 	}
 	return []ToolDefinition{{"device.request_permission", "仅当本轮client_device.permissions中所需权限尚未授予时请求授权，状态为granted时直接使用对应功能，只请求所需的一项权限；permission为microphone/calendar/notifications/bluetooth/camera/photos/files/clock/maps/contacts/dialer/system_settings/share/location。前台客户端会尝试直接请求系统授权。不要声称已授权，收到新的权限状态前不能继续执行依赖此权限的操作。", schema(map[string]any{"permission": textSchema(), "reason": textSchema()}, "permission", "reason"), false}}
 }
+
+// 本步骤发起授权请求，最终状态由设备侧系统弹窗和后续权限快照决定。
 func requestClientPermission(ctx context.Context, args json.RawMessage) (any, error) {
 	var input struct {
 		Permission string `json:"permission"`

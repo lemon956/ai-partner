@@ -80,6 +80,7 @@ func (s *Server) cancelExam(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// 创建评测任务与运行参数快照，页面可通过任务标识查询进度或取消。
 func (s *Server) startExam(w http.ResponseWriter, r *http.Request) error {
 	var input examInput
 	if err := readInput(w, r, &input); err != nil {
@@ -121,6 +122,7 @@ func (s *Server) startExam(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// 在请求之外执行题集，统一管理运行结束、失败和取消时的报告状态。
 func (s *Server) executeExam(ctx context.Context, job *examTask, run *examRun) {
 	defer s.turns.Done()
 	defer s.labMu.Unlock()

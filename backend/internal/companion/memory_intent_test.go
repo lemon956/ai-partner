@@ -19,6 +19,7 @@ func classifyV2Turn(t *testing.T, s *Store, user Message, action string) {
 	}
 }
 
+// 用多种自然表达覆盖语义判断入口，避免只有命中固定关键词才执行即时记忆操作。
 func TestSemanticIntentEveryMessageWithoutKeywordGate(t *testing.T) {
 	// The fixture supplies model decisions; this verifies routing and persistence, not linguistic model accuracy.
 	cases := []struct{ text, action string }{

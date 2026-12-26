@@ -17,6 +17,7 @@ import (
 	"time"
 )
 
+// GatewayOptions 描述网关对外提供的地址和转发方式，和应用内部监听端口分别校验。
 type GatewayOptions struct {
 	Mode         string `json:"mode"`
 	Host         string `json:"host"`
@@ -116,6 +117,8 @@ func gatewayAdminURL() string {
 	}
 	return strings.TrimRight(u.String(), "/")
 }
+
+// 预览与实际应用共用相同的配置渲染逻辑，便于管理员在生效前检查转发目标。
 func renderGateway(g GatewayOptions) (string, error) {
 	if err := g.Validate(); err != nil {
 		return "", err
@@ -266,6 +269,8 @@ func (s *Server) gatewayPreviewAPI(w http.ResponseWriter, r *http.Request) error
 	writeJSON(w, 200, map[string]string{"caddyfile": config, "public_url": g.publicURL(), "hash": digest([]byte(config))})
 	return nil
 }
+
+// 应用网关设置时区分配置请求与执行回执，只有实际执行得到的状态才能用于展示部署结果。
 func (s *Server) gatewayApplyAPI(w http.ResponseWriter, r *http.Request) error {
 	if s.Manager == nil {
 		return httpError{503, "请先启用文件配置管理。"}

@@ -1,6 +1,7 @@
 import java.util.Properties
 
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+// 区分使用本机发布密钥与仅构建未签名包的流程，后者可交给独立的发布步骤处理签名。
 val signingFile = rootProject.file("../.signing/signing.properties")
 val unsignedRelease = providers.gradleProperty("partnerUnsignedRelease").orNull == "true"
 val useLocalKey = !unsignedRelease && signingFile.exists()
@@ -61,6 +62,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.18")
 }
 
+// 编译移动端共用的形象渲染资源，避免在设备运行时从外部网站获取渲染脚本。
 val prepareCallAvatar by tasks.registering(Exec::class) {
     val repo = rootProject.file("..")
     workingDir(repo)

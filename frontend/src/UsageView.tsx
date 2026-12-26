@@ -6,6 +6,7 @@ import './usage-view.css';
 function amounts(line:UsageLine){
  return Array.from(line.amounts,([currency,n])=>money(n,currency)).join(' / ')||'—';
 }
+// 以同一组时间与维度条件读取统计结果，金额按币种展示，未知金额不可直接计作免费。
 export default function UsageView({settings,conversations}:{settings:Settings|null;conversations:Conversation[]}){
  const [days,setDays]=useState(30),[group,setGroup]=useState('model'),[report,setReport]=useState<UsageReport|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');const version=useRef(0);
  async function load(){const n=++version.current;setBusy(true);setError('');try{const data=await api<UsageReport>('/usage?group='+group+'&from='+encodeURIComponent(new Date(Date.now()-days*86400000).toISOString()));if(n===version.current)setReport(data);}catch(e){if(n===version.current)setError((e as Error).message);}finally{if(n===version.current)setBusy(false);}}

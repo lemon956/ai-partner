@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {personaPresets} from './persona-presets';
+// 预设用于快速填入可编辑的风格描述，最终对话采用保存到机器人配置中的内容。
 export default function PersonaPresets({value,changed}:{value:string;changed:(value:string)=>void}){
  const [selected,setSelected]=useState<string>(personaPresets.find(p=>p.prompt===value)?.id||personaPresets[0].id);
  const [previous,setPrevious]=useState<string|null>(null),preset=personaPresets.find(p=>p.id===selected)!;

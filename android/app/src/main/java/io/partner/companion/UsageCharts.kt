@@ -13,6 +13,7 @@ import kotlin.math.max
 
 /** Nullable values remain unknown; charts always use a zero baseline and one unit. */
 data class UsagePoint(val label:String,val value:Double?,val partial:Boolean=false)
+// 图表和明细共享同一组统计点，按可用宽度安排绘制区域与触摸选择范围。
 class UsageChart(context:Context,private val points:List<UsagePoint>,private val horizontal:Boolean,private val format:(Double)->String):View(context) {
     private val density=resources.displayMetrics.density
     private fun d(value:Float)=value*density
@@ -26,6 +27,7 @@ class UsageChart(context:Context,private val points:List<UsagePoint>,private val
         val desiredHeight=d(if(horizontal)points.size*42f+32f else 222f).toInt()
         setMeasuredDimension(resolveSize(desiredWidth,widthMeasureSpec),resolveSize(desiredHeight,heightMeasureSpec))
     }
+    // 以当前数据范围计算柱高，标签和金额展示保留原统计单位。
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas);val rawMaximum=points.mapNotNull {it.value}.maxOrNull() ?: 0.0;val maximum=if(rawMaximum>0)rawMaximum else 1.0
         if(horizontal) {

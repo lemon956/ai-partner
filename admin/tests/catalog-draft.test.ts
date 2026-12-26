@@ -14,6 +14,7 @@ function withPreset(base: ModelCatalog) {
   draft.models.push({...draft.models[0],id:'preset-model',endpoint_id:'preset-api',name:'预设模型'});
   return draft;
 }
+// 预设会同时带入服务和模型。验证当前页保存的必要依赖完整，其他页面草稿仍保持独立。
 test('saving a preset service also persists its models while leaving unrelated edits in the draft',()=>{
   const base=fixture(),draft=withPreset(base);draft.models[0].name='未保存的模型名';
   const scoped=projectCatalog(base,draft,'apis');

@@ -15,6 +15,7 @@ type Props = {
   save?: () => void;
 };
 
+// 普通页面把保存操作挂到固定的公共位置。模态框打开后外层不可交互，因此在弹窗内提供操作入口。
 // A modal dialog makes the page header inert. Keep its own action in the
 // non-scrolling footer, and mount only the active page's action in the header.
 export default function SaveControl({name, dirty, busy, reason, error, hint, inDialog, save}: Props) {

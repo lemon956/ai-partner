@@ -12,6 +12,7 @@ function options(values:Record<string,string>){
  return Object.entries(values).map(([id,name])=><option value={id} key={id}>{name}</option>);
 }
 
+// 分别管理搜索来源与网页读取方式。搜索返回候选链接，浏览器能力用于打开页面或参与备用搜索。
 export default function WebSettings({value:v,saved,toolsEnabled,connections,keyReady,changed,blocked,secretField}:Props){
  const [testing,setTesting]=useState(false);
  const [check,setCheck]=useState<{text:string;ok:boolean;key:string}>();
@@ -36,6 +37,7 @@ export default function WebSettings({value:v,saved,toolsEnabled,connections,keyR
     }).catch(()=>{});
   return ()=>controller.abort();
  },[savedKey,testing]);
+ // 调用后台测试当前浏览器接入状态，便于定位运行环境和连接配置问题。
  async function test(){
   setTesting(true); setCheck(undefined);
   const key=browserKey(saved);

@@ -21,6 +21,8 @@ func startOverview(t *testing.T, c testClient) checkBatch {
 	}
 	return decoded[checkBatch](t, c.request("POST", "/api/admin/purpose-checks", map[string]any{"keys": keys}, 200))
 }
+
+// 重新打开数据库后验证上次检查结果仍可读取，防止重启时把已完成的验证清空。
 func TestCheckHistoryAfterReopeningDatabase(t *testing.T) {
 	ctx := context.Background()
 	app, c, _ := purposeFixtureApp(t, providerFunc(purposeFixtureText))

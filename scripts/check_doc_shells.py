@@ -15,6 +15,7 @@ PARSERS = {"bash": ["bash", "--noprofile", "--norc", "-n"],
            "zsh": ["zsh", "-fn"], "fish": ["fish", "--no-config", "-n"]}
 
 
+# 检查文档里的终端命令示例，确保读者能找到与当前 Shell 匹配的写法。
 def check(path, issues):
     source = path.read_text(encoding="utf-8")
     previous = None

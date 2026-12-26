@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
 
+// 聊天语音消息只依赖开始、停止和采集结果，底层录音实现可独立替换。
 /** Keeps microphone capture separate from buffering, upload and recording lifecycle. */
 interface MessageAudioSource {
     fun start(context:Context,onFrame:(ByteArray)->Unit,onError:(String)->Unit):String?

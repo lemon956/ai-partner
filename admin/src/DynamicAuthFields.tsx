@@ -1,6 +1,7 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import type {EndpointAuth} from '../../shared/contracts.ts';
 
+// 组织 OAuth 请求使用的授权范围，输入控件的文本需要转换成服务端接受的列表。
 function OAuthScopes({scopes,changed}:{scopes:string[];changed:(value:string[])=>void}){
  const [text,setText]=useState(scopes.join(' '));
  const key=JSON.stringify(scopes);
@@ -8,6 +9,7 @@ function OAuthScopes({scopes,changed}:{scopes:string[];changed:(value:string[])=
  return <label>Scopes（空格分隔）<input value={text} onChange={e=>{setText(e.target.value);changed(e.target.value.split(/\s+/).filter(Boolean));}}/></label>;
 }
 
+// 根据选择的认证方式显示相应参数，密钥仍交由统一的凭据输入组件管理。
 export default function DynamicAuthFields({auth,changed,secretField}:{auth:EndpointAuth;changed:(auth:EndpointAuth)=>void;secretField:(name:string,label:string)=>ReactNode}){
  const update=(patch:Partial<EndpointAuth>)=>changed({...auth,...patch});
  const ref=(field:'client_id_ref'|'access_key_ref'|'session_token_ref',label:string)=><div><label>{label}引用<input list="catalog-key-references" value={auth[field]||''} placeholder="PARTNER_MODEL_..." onChange={e=>update({[field]:e.target.value})}/></label>{auth[field]&&secretField(auth[field]!,label)}</div>;

@@ -21,6 +21,7 @@ import kotlin.math.sqrt
 internal fun avatarPlan(data:JSONObject):String =
     data.optJSONArray("actions")?.takeIf { it.length() in 1..4 }?.toString()?.takeIf { it.length<=512 } ?: ""
 
+// 通话界面依赖统一的会话接口，实时流与分段语音可以复用静音、打断和形象控制。
 interface VoiceSession {
     fun setPortrait(view:String) {}
     val portraitActions:String get()=""
@@ -33,6 +34,7 @@ interface VoiceSession {
     fun refreshContext() {}
 }
 
+// 分段模式在设备侧识别一段发言的边界，然后依次进行识别、对话和语音播放。
 /** Compatibility mode for deployments that configure ordinary HTTP STT/TTS. */
 class SegmentedVoice(
     private val host:MainActivity,private val connection:Connection,private val conversation:String,
@@ -85,6 +87,7 @@ class SegmentedVoice(
     }
     private fun valid(n:Int) = active && generation==n && host.store.current().revision==connection.revision
     private fun reset() { lead.clear();speech=ByteArrayOutputStream();speaking=false;silence=0;duration=0;onset=0 }
+    // 连续处理麦克风分片，根据声音活动和静音间隔决定何时形成一整句输入。
     private fun push(bytes:ByteArray) {
         if(!active || muted)return
         var sum=0.0;var samples=0
@@ -115,6 +118,7 @@ class SegmentedVoice(
             if(longEnough){if(busy)confirmInterruption(data)else process(data)}
         }
     }
+    // 正在播放时对疑似插话做额外确认，避免短促噪声直接取消回答。
     private fun confirmInterruption(pcm:ByteArray) {
         if(checkingBarge)return
         checkingBarge=true;val current=generation
@@ -169,6 +173,7 @@ class SegmentedVoice(
             } catch(e:Exception) { if(valid(current)) { busy=false;error(host.friendly(e));phase("正在听你说…") } }
         }
     }
+    // 将可朗读的回复片段排队，生成速度和实际播放速度可以不同。
     private fun queueSpeech(text:String,current:Int) {
         if(text.isBlank())return
         speaker.execute {

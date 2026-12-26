@@ -31,6 +31,7 @@ import (
 
 const grpcMessageLimit = 32 << 20
 
+// 从描述文件构建运行时方法和消息定义，按配置定位请求、响应和流式方法。
 func grpcDescriptors(raw json.RawMessage) (*protoregistry.Files, error) {
 	if len(raw) == 0 || len(raw) > 512<<10 {
 		return nil, ProviderError("gRPC 需要不超过 512 KiB 的 Protobuf JSON FileDescriptorSet")
@@ -109,6 +110,7 @@ func grpcAdapter() ProtocolAdapter {
 
 // gRPC has native Metadata and trailers, not arbitrary HTTP request bodies or
 // query authentication. Keep the supported mechanisms explicit.
+// 根据连接与认证方式创建 gRPC 通道，调用完成后需释放底层连接。
 func (p *CompatibleProvider) grpcConnection(ctx context.Context, v Profile, path string) (*grpc.ClientConn, context.Context, error) {
 	u, err := url.Parse(v.BaseURL)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || strings.Trim(u.Path, "/") != "" {
@@ -206,6 +208,7 @@ func grpcOutput(message *dynamicpb.Message, transform JSONTransform) (map[string
 	return out, nil
 }
 
+// 将业务参数映射为动态消息并调用选定方法，返回值再转换成通用响应结构。
 func genericGRPCCall(ctx context.Context, p *CompatibleProvider, v Profile, input map[string]any, emit func(map[string]any) error) (resultErr error) {
 	if v.resolvedOperation.Execution.TimeoutSeconds <= 0 {
 		var cancel context.CancelFunc
@@ -278,6 +281,7 @@ func genericGRPCCall(ctx context.Context, p *CompatibleProvider, v Profile, inpu
 	}
 }
 
+// 双向流需要同时维护发送、接收和关闭状态，任一方向失败都可能使整条会话结束。
 type grpcDuplex struct {
 	conn     *grpc.ClientConn
 	stream   grpc.ClientStream
@@ -395,6 +399,8 @@ func (g *grpcDuplex) read(ctx context.Context) (map[string]any, error) {
 	g.pending = g.pending[1:]
 	return value, nil
 }
+
+// 处理需要先发送配置帧的协议，后续音频分片无需重复携带完整初始化参数。
 func (g *grpcDuplex) initialize(ctx context.Context) error {
 	defer g.startup.Stop()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)

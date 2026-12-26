@@ -10,6 +10,7 @@ directory = root / '.signing'
 directory.mkdir(mode=0o700, exist_ok=True)
 directory.chmod(0o700)
 store, properties = directory / 'partner-release.p12', directory / 'signing.properties'
+# 已存在密钥或配置时先核对完整性，避免生成新身份导致原有安装无法覆盖更新。
 if store.exists() or properties.exists():
     if not (store.exists() and properties.exists()):
         raise SystemExit('签名文件不完整，已保留现有文件；请先恢复备份，不会覆盖已有密钥。')
@@ -21,6 +22,7 @@ command = ['keytool', '-genkeypair', '-noprompt', '-storetype', 'PKCS12', '-keys
            '-alias', 'partner-release', '-keyalg', 'RSA', '-keysize', '3072', '-sigalg', 'SHA256withRSA',
            '-validity', '36500', '-dname', 'CN=Partner Android, OU=Personal Companion, O=Partner Open Source',
            '-storepass:env', 'PARTNER_GENERATED_STORE_PASSWORD', '-keypass:env', 'PARTNER_GENERATED_STORE_PASSWORD']
+# 将新建文件权限限制为当前用户，结束后恢复原始权限掩码。
 previous = os.umask(0o077)
 try:
     completed = subprocess.run(command, env=environment, capture_output=True)

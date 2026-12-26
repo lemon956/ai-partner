@@ -35,6 +35,7 @@ export class Calendars {
   }
   get device(): string { return this.selected.length && this.allowed() ? this.store.device : '' }
   get target(): string { return this.device ? 'device:'+this.device+'/'+this.selected[0].id : '' }
+  // 获取本机系统日历可用账户，后续按允许的同步范围登记，避免误操作其他账户。
   async accounts(): Promise<Obj[]> {
     if (!this.allowed()) throw new Error('请先允许访问系统日历')
     const lists = await this.manager.getAllCalendars()
@@ -51,6 +52,7 @@ export class Calendars {
     const capabilities = items.length ? ['calendar.read','calendar.write','calendar.reminders','calendar.verified_write'] : []
     await this.api.get('/devices','POST',{ id:this.store.device,name:'鸿蒙 · 本机日历',platform:'harmonyos',capabilities:capabilities,calendars:data })
   }
+  // 首次配置优先选择本机默认日历，用户后续可在设置中管理其他允许的目标。
   async configure(ids?: string[]): Promise<void> {
     if (!this.allowed()) return
     const rev = ++this.revision
@@ -92,6 +94,7 @@ export class Calendars {
   private ensure(rev: number): void {
     if (!this.active || rev!==this.revision || !this.allowed() || this.api.closed) throw new Error('日历授权或连接已变化')
   }
+  // 按服务端命令更新原生日历，处理期间用版本号检测连接是否已被切换。
   private async execute(action: string, args: Obj, rev: number): Promise<string> {
     const cal = this.selected.find(c=>String(c.id)===str(args,'calendar_id'))
     const input = obj(args['event'])
@@ -127,6 +130,7 @@ export class Calendars {
     }
     return String(key)
   }
+  // 每轮限制处理的命令数量，避免长时间占用后台同步机会或阻塞界面刷新。
   async tick(force: boolean = false): Promise<boolean> {
     if (!this.active || !this.allowed() || this.busy || !this.api.base) return false
     this.busy=true
@@ -139,6 +143,7 @@ export class Calendars {
         this.ensure(rev)
         const job=await this.api.get(base+'/commands/claim','POST')
         if (!id(job)) break
+        // 回执携带本次领取的租约，只有系统操作成功后才改写成功标志并填入外部标识。
         const ack: Obj={lease_token:str(job,'lease_token'),success:false,error:'',external_id:''}
         try {
           this.ensure(rev)
@@ -148,6 +153,7 @@ export class Calendars {
         await this.api.get(base+'/commands/'+id(job)+'/ack','POST',ack)
         changed=true
       }
+      // 主动刷新、刚执行变更或到达刷新间隔时，才重新读取并提交系统日历快照。
       if (force || changed || Date.now()-this.last>=90000) {
         const from=Date.now()-30*86400000, to=Date.now()+90*86400000
         for (const cal of this.selected) {

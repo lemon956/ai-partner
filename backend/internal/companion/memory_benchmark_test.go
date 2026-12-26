@@ -16,6 +16,7 @@ import (
 
 const benchmarkPath = "/api/admin/memory-lab/benchmark"
 
+// 先用已知证据核验评分器，避免评分逻辑错误导致召回表现被高估或低估。
 func TestMemoryBenchmarkScore(t *testing.T) {
 	bank, err := loadBenchmark()
 	if err != nil {

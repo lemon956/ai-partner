@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
+// 实验时钟由题目推进，可在一次测试中模拟跨日对话、长期遗忘和到期跟进。
 type labClock struct{ at time.Time }
 
 func (l *labClock) Now() time.Time { return l.at }
@@ -18,6 +19,7 @@ func (l *labClock) Now() time.Time { return l.at }
 // A single, disposable physical connection. LIKE INCLUDING ALL clones definitions
 // and identity sequences, never rows. Do not let a missing table resolve to an
 // application table or silently restart an experiment on a fresh connection.
+// 复用连接参数并建立独立的实验空间。真实连接只用于获取必要的结构信息，样例数据在隔离环境运行。
 func (s *Store) newLabStore(ctx context.Context, clock Clock) (*Store, error) {
 	source, err := s.db.Conn(ctx)
 	if err != nil {

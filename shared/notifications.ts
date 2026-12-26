@@ -1,6 +1,7 @@
 export type NoticeSummary={id:string;created_at:string;read:boolean};
 // Reopening the app may announce its newest unread notice once, never a backlog
 // every five seconds. Keeping a watermark also handles old rows reentering a page.
+// 记录上次见过的通知与时间边界，轮询列表重排或刷新时避免重复弹出同一条未读通知。
 export class ForegroundNoticeCursor {
  private seen=new Set<string>();private latest='';private initialized=false;
  next<T extends NoticeSummary>(items:T[]):T|undefined {

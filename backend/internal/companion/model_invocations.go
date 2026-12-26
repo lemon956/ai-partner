@@ -19,6 +19,8 @@ func purposeInvocations() map[string][]string {
 	}
 	return out
 }
+
+// 检查模型声明的调用方式能否支持指定用途，同一能力还可能要求流式、异步等不同执行方式。
 func purposeInvocationIssue(role, mode string) error {
 	modes, exists := purposeInvocations()[role]
 	if !exists || containsString(modes, mode) {
@@ -46,6 +48,8 @@ func declaredInvocations(op ModelOperation) []string {
 	}
 	return []string{op.Invocation}
 }
+
+// 从模型声明和业务用途解析最终调用方式，供协议分派前统一使用。
 func resolveInvocation(op ModelOperation, selected string) (ModelOperation, error) {
 	if selected == "" {
 		selected = op.Invocation

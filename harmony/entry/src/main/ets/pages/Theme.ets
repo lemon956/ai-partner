@@ -1,4 +1,5 @@
 // Palette choice stays on this device. Color resources resolve day/night with the system.
+// 主题只决定本机视图使用的颜色，语义色统一映射，避免每个页面分别判断主题。
 export class ClientColors {
   readonly ink: Resource
   readonly muted: Resource

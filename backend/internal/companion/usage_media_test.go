@@ -13,6 +13,7 @@ import (
 	"time"
 )
 
+// 以客户端最长查询窗口为边界，核对过期数据清理与报表展示的保留范围一致。
 func TestUsageRollingRetention(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -49,6 +50,8 @@ func TestUsageRollingRetention(t *testing.T) {
 		clock.at = now.Add(time.Second)
 	}
 }
+
+// 用实际媒体测量检查计量记录，避免将附件个数、音频时长与文本用量混用。
 func TestUsageActualMedia(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "images") {

@@ -69,6 +69,7 @@ export struct Phone {
   @State shot: string='auto'
   @State pose: string='ready'
   @State scope: string='off'
+  // 将渲染器实际支持的景别反馈给通话控制器，模型加载失败时也需更新能力。
   private reportPortrait(value:string): void {
     this.scope=value
     if(value==='head'||(this.shot==='whole' && value!=='whole' && value!=='off'))this.shot='auto'
@@ -110,6 +111,7 @@ export struct Phone {
   private source: string=''
   private timer: number=-1
   private captionScroll: Scroller=new Scroller()
+  // 打开通话界面时建立本轮状态并开始监听事件，离开时一并停止音频与计时。
   aboutToAppear(): void {
     this.captions=this.device.store.enabled('captions')
     this.motion=this.device.store.enabled('motion')
@@ -132,6 +134,7 @@ export struct Phone {
     })
   }
   aboutToDisappear(): void { this.files=undefined;clearInterval(this.timer);this.call?.stop() }
+  // 将识别、回复和控制事件转换为字幕、状态提示及形象动作，视图无需直接读取网络帧。
   private event(type: string,data: Obj): void {
     if (type==='failed') {this.failed=true;this.pose='ready';this.phase=str(data,'text');clearInterval(this.timer)}
     if (type==='phase') {

@@ -18,6 +18,7 @@ OUT = ROOT / 'docs/testing/evidence/web-test-ops'
 COMPOSE = ['docker', 'compose', '-p', 'partner-web-test', '--env-file', str(ROOT / '.env.web-test'), '-f', str(ROOT / 'deploy/testing/compose.yaml')]
 
 
+# 只对独立的网页验收环境执行重建与短时中断，检查恢复情况，输出证据中不应包含登录凭据。
 def main():
     env = dict(line.split('=', 1) for line in (ROOT / '.env.web-test').read_text().splitlines() if '=' in line and not line.startswith('#'))
     base = 'http://127.0.0.1:' + env.get('PARTNER_TEST_HTTP_PORT', '18080')

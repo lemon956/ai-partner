@@ -11,6 +11,7 @@ export class Speaker {
   private store: Store
   private reference?: Float32Array
   constructor(ctx: common.UIAbilityContext, store: Store) { this.ctx=ctx; this.store=store }
+  // 将足够长度和音量的 PCM 转换为声纹向量，首次使用时再初始化离线模型。
   private extract(pcm: Uint8Array): Float32Array {
     if (pcm.length<32000 || level(pcm)<0.004) throw new Error('声音太轻或太短，请在安静处重试')
     if (!this.engine) {
@@ -36,6 +37,7 @@ export class Speaker {
     this.store.put('verify','1')
     vector.fill(0)
   }
+  // 用校准向量与当前声音比较，给播报期间的插话判断提供附加条件。
   matches(pcm: Uint8Array): boolean {
     if (!this.reference) this.reference=new Float32Array(b64.decodeSync(this.store.secret('campplus-v1')).buffer)
     const v=this.extract(pcm), r=this.reference
@@ -47,6 +49,7 @@ export class Speaker {
   }
   clear(): void { this.reference?.fill(0); this.engine=undefined }
 }
+// 录音器把系统不定长回调整理成连续分片，用代次区分刚停止的录音和新录音。
 export class Recorder {
   private recorder?: audio.AudioCapturer
   private generation: number=0
@@ -85,6 +88,7 @@ export class Recorder {
       if (seconds && rev===this.generation) this.timer=setTimeout(()=>end(''),seconds*1000)
     } catch (e) { if (rev===this.generation) this.stop(); throw e as Error }
   }
+  // 先让旧回调失效，再异步释放底层音频资源，防止停止后仍然提交音频。
   stop(): Uint8Array {
     this.generation++
     clearTimeout(this.timer)
@@ -112,6 +116,7 @@ class Packet {
   ack: ()=>void
   constructor(bytes: Uint8Array, done: ()=>void) { this.data=bytes; this.ack=done }
 }
+// 播放器维护音频队列和真实播放进度，供通话回执、口型和动作同步使用。
 export class SpeakerOutput {
   private renderer?: audio.AudioRenderer
   private queue: Packet[]=[]
@@ -139,6 +144,7 @@ export class SpeakerOutput {
         target.set(packet.data.subarray(packet.offset,packet.offset+take),at)
         at+=take
         packet.offset+=take
+        // 缓冲不足时填入的静音只用于维持输出，不能把这些字节算作已播放的助手语音。
         // Count only rendered 24 kHz PCM16, never the underrun zero fill.
         this.rendered+=take
         if (packet.offset===packet.data.length) { this.queue.shift(); packet.ack() }

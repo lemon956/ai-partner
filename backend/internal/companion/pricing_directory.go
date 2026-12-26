@@ -17,6 +17,7 @@ type directoryProvider struct {
 	Models map[string]struct{ Cost map[string]json.RawMessage }
 }
 
+// 在一次同步批次中复用社区目录响应，保留来源区别以便区分供应商报价与社区资料。
 func (b *pricingBatch) directoryPrice(ctx context.Context, q quote) ([]UsagePrice, error) {
 	if b.community == nil && b.directoryErr == nil {
 		b.directoryErr = b.fetch(ctx, "https://models.dev/api.json", nil, nil, &b.community)
@@ -55,6 +56,7 @@ func (b *pricingBatch) directoryPrice(ctx context.Context, q quote) ([]UsagePric
 
 // OpenAI Costs is an organization total. Never assign it to a single call
 // or interpret it as credit remaining. Current month is defined in UTC.
+// 组织级费用按平台提供的聚合口径读取，不能直接当成某一次模型请求的实际扣款。
 func (b *pricingBatch) orgCosts(ctx context.Context, q quote) (*monthlyCost, error) {
 	to := b.now.UTC()
 	from := time.Date(to.Year(), to.Month(), 1, 0, 0, 0, 0, time.UTC)

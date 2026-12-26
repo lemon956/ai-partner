@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import java.util.concurrent.Executors
 
+// 使用系统作业调度器安排后台同步，系统可能根据联网和电量状态推迟执行。
 object BackgroundSync {
     fun cancel(context:Context) { context.getSystemService(JobScheduler::class.java).cancel(42001);LegacyReminderCleanup.run(context,SessionStore(context).preferences) }
     fun schedule(context:Context) {
@@ -18,6 +19,7 @@ class CompanionSyncJob:JobService() {
     private val worker=Executors.newSingleThreadExecutor()
     private var api:ApiClient?=null
     @Volatile private var stopped=false
+    // 在工作线程中运行同步，作业被系统停止时取消仍在进行的请求。
     override fun onStartJob(params:JobParameters):Boolean {
         stopped=false
         worker.execute {

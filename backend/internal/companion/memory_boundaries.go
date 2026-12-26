@@ -9,6 +9,7 @@ import (
 )
 
 // session-only material uses the existing skip outcome and never enters memories.
+// Episode 用一段会话证据描述事件，供后续记忆提取与来源核查使用。
 type Episode struct {
 	Title        string   `json:"title"`
 	Participants []string `json:"participants,omitempty"`
@@ -26,6 +27,7 @@ type memoryAudience struct {
 
 const proactiveFilter = `m.use_policy='normal' AND NOT m.sensitive AND m.scope<>'private'`
 
+// 查询会话所属机器人，作为共享个人事实与角色私有信息的可见性边界。
 func (s *Store) memoryAudience(ctx context.Context, id string) (*memoryAudience, error) {
 	a := &memoryAudience{}
 	err := s.db.QueryRowContext(ctx, "SELECT companion_id FROM conversations WHERE id=$1", id).Scan(&a.bot)
@@ -84,6 +86,7 @@ func (op MemoryOperation) validateScope(messages []EvidenceMessage) error {
 
 // Only the conversation identifies the bot. The model cannot choose a companion
 // or widen the audience of an update by omitting its scope.
+// 结合已有记录和当前机器人约束变更范围，不能仅依赖模型生成的目标标识。
 func bindOperation(ctx context.Context, tx *sql.Tx, op *MemoryOperation, bot string) (string, string, error) {
 	policy := "normal"
 	// A model may omit the target when rephrasing a previous private fact.

@@ -4,6 +4,7 @@ import {usesConnection} from './model-operations.ts';
 import {modelCredentialReferences} from '../../shared/model-auth.ts';
 
 export type CatalogPage = 'apis' | 'models' | 'routers' | 'bindings' | 'protocols';
+// 根据目录页和正在编辑的连接收集密钥引用，同一凭据可以被多个服务复用。
 export function catalogPageSecretReferences(base:ModelCatalog,draft:ModelCatalog,page:CatalogPage):string[]{
  const refs=page==='apis'?[...base.endpoints,...draft.endpoints].flatMap(modelCredentialReferences):page==='protocols'?[...(base.protocol_compatibilities||[]),...(draft.protocol_compatibilities||[])].map(p=>p.task?.callback?.secret_ref||''):[];
  return [...new Set(refs.filter(Boolean))];
@@ -19,6 +20,7 @@ export function mergeCatalog(base: ModelCatalog, local: ModelCatalog, remote: Mo
   const merged = mergeDraft(indexed(base), indexed(local), indexed(remote));
   return { value: listed(merged.value), conflicts: merged.conflicts };
 }
+// 远端目录变化后重新应用未提交修改，避免保存其他页面时覆盖模型编辑器中的草稿。
 export function rebaseCatalog(base: ModelCatalog, local: ModelCatalog, remote: ModelCatalog) {
   const merged = mergeDraft(indexed(base), indexed(local), indexed(remote));
   let baseline = indexed(remote);
@@ -29,6 +31,7 @@ export function rebaseCatalog(base: ModelCatalog, local: ModelCatalog, remote: M
 export function synchronizeCatalogEditor(base:ModelCatalog,outside:ModelCatalog,edited:ModelCatalog,remote:ModelCatalog){
   return {outside:mergeCatalog(base,outside,remote).value,edited:mergeCatalog(base,edited,remote).value};
 }
+// 生成当前目录页面的提交内容，服务预设可能同时添加端点和一组依赖它的模型。
 /** A preset service and its new models form one save scope. Unrelated model edits stay local. */
 export function projectCatalog(base: ModelCatalog, draft: ModelCatalog, page: CatalogPage): ModelCatalog {
   if(page==='routers')return {...base,routers:structuredClone(draft.routers),global_routing:structuredClone(draft.global_routing)};
@@ -41,6 +44,7 @@ export function projectCatalog(base: ModelCatalog, draft: ModelCatalog, page: Ca
     ...draft.models.filter(m => !oldIDs.has(m.endpoint_id) && currentIDs.has(m.endpoint_id)),
   ] };
 }
+// 删除服务前找出受影响的模型及用途，向用户展示还需要解除的绑定。
 export function endpointDependents(catalog: ModelCatalog, id: string) {
   const models = catalog.models.filter(m => usesConnection(m,id));
   const ids = new Set(models.map(m => m.id));

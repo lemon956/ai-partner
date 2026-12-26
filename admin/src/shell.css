@@ -1,3 +1,4 @@
+/* 后台外层容器负责页面宽度、导航和顶部操作区，业务表单只控制内部布局。 */
 .admin-app{min-height:100vh;background:var(--bg-canvas);color:var(--text-primary)}.admin-app-brand{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}.admin-app-header a{color:inherit}.admin-app-main{max-width:1500px;margin:auto;padding:28px}.admin-login{max-width:470px;margin:8vh auto;padding:30px;background:var(--bg-surface);border:1px solid var(--border,#dedbd4);border-radius:18px}.admin-login p{line-height:1.8;color:var(--muted,#6c7278)}body:has(.admin-app){height:auto;overflow:visible}.admin-app .admin-workspace{min-height:650px}@media(max-width:700px){.admin-app-main{padding:16px}.admin-login{padding:20px;margin:24px auto}}
 
 .admin-app-brand>svg {color:var(--accent-text)}
@@ -16,6 +17,7 @@
 .admin-login code {display:block;overflow-wrap:anywhere;padding:12px;background:var(--bg-inset);border-radius:10px;line-height:1.65;font-size:13px}
 .admin-login .form-error {color:#a92f35;margin:0}
 
+/* 保存入口跟随公共页头，模态框拥有自己的滚动和操作区，防止长表单滚动后无法保存。 */
 /* The page scrolls under one shared header. Dialogs own their scroll area. */
 html:has(.admin-app) { scroll-padding-top:84px }
 .admin-app-header {

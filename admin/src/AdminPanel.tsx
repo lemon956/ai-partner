@@ -16,6 +16,7 @@ import TracePanel from './TracePanel';
 import CapabilityPanel from './CapabilityPanel';
 import {draftOf,mergeDraft,projectDraft,scopePaths,scopeSecrets,scopeChanged,secretConflicts,fieldLabel,rebaseCommitted,type ToolSection} from './config-draft';
 
+// 记忆实验室包含题库、图表和报告视图，首次进入时再加载对应代码。
 const MemoryLab = lazy(()=>import('./MemoryLab'));
 
 type Tab = 'profile' | 'lab' | 'biography' | 'protocols' | 'usage' | 'traces' | 'status' | 'companion' | 'apis' | 'models' | 'routers' | 'bindings' | 'memory' | 'tools' | 'system' | 'voice' | 'files' | 'access';
@@ -48,6 +49,7 @@ const fieldNames: Record<string, string> = {
   'server.access':'安全访问设置', 'admin.account':'管理员账号或密码',
 };
 
+// 后台保留最近已保存版本、本机编辑草稿和远端变动三份信息，供跨页面编辑和保存冲突处理。
 export default function AdminPanel({ saved }: { saved: (value: Settings) => void }) {
   const [base, setBase] = useState<AdminConfig | null>(null);
   const [remote, setRemote] = useState<AdminConfig | null>(null);
@@ -64,6 +66,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
   const [error, setError] = useState('');
   const mounted = useRef(true);
   const live=useRef({base,draft,secretChanges,busy});live.current={base,draft,secretChanges,busy};
+  // 收到新配置后合并远端变化，当前用户还没保存的字段需要单独保护。
   const applyLatest=(value:AdminConfig,preferLocal=false)=>{
     const current=live.current;setRemote(value);
     if(!current.base||!current.draft){adopt(value);return;}
@@ -74,6 +77,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
       if(current.base.revision!==value.revision)setMessage('已同步最新配置，当前未保存的修改与密钥已保留。');
     }
   };
+  // 仅清除这次已经提交且值未再改变的密钥输入，保存期间新录入的内容仍保留在草稿。
   const acceptSaved=(value:AdminConfig,submitted:Record<string,string|null>,baseline:AdminConfig)=>{
     const current=live.current;
     const remaining=Object.fromEntries(Object.entries(current.secretChanges).filter(([name,v])=>!(name in submitted&&submitted[name]===v)));
@@ -95,6 +99,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
+  // 定期检查服务器版本，让另一窗口保存或文件外部修改能够被当前编辑页面发现。
   useEffect(() => {
     mounted.current = true;
     void readLatest();
@@ -114,6 +119,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
   const updateSettings = (patch: Partial<Settings>) => setDraft(value => value && ({ ...value, settings: { ...value.settings, ...patch } }));
   const activePaths=scopePaths(tab,toolSection);
   const activeSecrets=draft?scopeSecrets(draft,tab,toolSection):[];
+  // 根据当前页面实际使用的凭据选择提交范围，防止保存一个页面时误提交其他页面的密钥。
   const selectedSecrets=Object.fromEntries(Object.entries(secretChanges).filter(([name])=>activeSecrets.includes(name)));
   const pageDirty=!!base&&!!draft&&(scopeChanged(draftOf(base),draft,activePaths)||Object.keys(selectedSecrets).length>0);
   const pageName=tab==='tools'?toolLabels[toolSection]:tabs.find(t=>t.id===tab)?.label||'当前页面';
@@ -121,6 +127,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
   const invalidName=tab==='profile' && pageDirty && (!draft?.settings.user_name?.trim() || Array.from(draft.settings.user_name.trim()).length>48);
   const saveReason=invalidName?'名称需要 1 到 48 个字符':busy?'正在保存，请稍候':externalChanges?'配置文件有外部改动，请先同步文件':pageConflicts.length?'这些字段同时被修改，请先合并配置':!pageDirty?'当前页面没有未保存的修改':'';
   const editable = !catalogTab && !['traces','lab','files','status','biography'].includes(tab);
+  // 保存先取最新配置，用编辑起点、当前页面草稿和最新版本做三方合并。
   const submit=async(event:FormEvent)=>{
     event.preventDefault();
     if(!editable||!base||!draft||saveReason)return;
@@ -128,12 +135,14 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
     try{
       const latest=await api<AdminConfig>('/admin/config');
       if(latest.external_changes){setRemote(latest);throw new Error('配置文件已在外部修改。请点击“同步文件并保留草稿”后再保存。');}
+      // 先把更改限制在当前页，再分别检查普通字段与敏感字段的冲突，最后使用最新版本号提交。
       const scoped=projectDraft(draftOf(base),draft,activePaths);
       const merged=mergeDraft(draftOf(base),scoped,draftOf(latest));
       const conflicts=[...merged.conflicts,...secretConflicts(base,latest,selectedSecrets)];
       if(conflicts.length){setRemote(latest);throw new Error('以下项目在其他位置也有修改：'+conflicts.map(fieldLabel).join('、')+'。草稿与密钥已保留，请先选择合并方式。');}
       merged.value.runtime.server.allowed_origins=merged.value.runtime.server.allowed_origins.map(v=>v.trim()).filter(Boolean);
       const value=await api<AdminConfig>('/admin/config','PUT',{revision:latest.revision,...merged.value,secrets:selectedSecrets});
+      // 服务端可能规范化字段或省略默认值，重建草稿时与提交前的值比较，避免刚保存就再次提示未保存。
       // Compare submitted fields to their submitted values, so normalized or
       // omitted optional values from the server do not stay dirty after save.
       acceptSaved(value,selectedSecrets,{...base,...scoped});
@@ -149,6 +158,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
+  // 管理页面只能读取已配置状态和本次新输入，不能用掩码代替原密钥提交。
   const renderSecret = (name: string, label: string, catalog=false) => {
     const changes=catalog?catalogSecrets:secretChanges;
     const update=catalog?setCatalogSecrets:setSecretChanges;
@@ -182,6 +192,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
     {busy ? <><LoaderCircle size={20} className="spin" />正在读取配置…</> : <><CircleHelp size={22} /><p>{error || '配置暂时不可用'}</p><button className="button secondary" onClick={() => void readLatest()}>重新读取</button></>}
   </div>;
 
+  // 环境变量覆盖的字段在此标记为锁定，便于区分文件值与服务真正使用的值。
   const locked = (field: string) => !!base.overrides[field];
   const overrideHint = (field: string) => base.overrides[field]
     ? <span className="hint">由环境变量 {base.overrides[field]} 覆盖，请在部署环境中修改。</span> : null;

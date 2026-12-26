@@ -34,6 +34,7 @@ func testManager(t *testing.T) *ConfigManager {
 	return manager
 }
 
+// 连续验证保存、外部编辑、重载和版本冲突，确保磁盘内容与内存快照保持对应。
 func TestConfigFileSaveReloadConflictAndPermissions(t *testing.T) {
 	manager := testManager(t)
 	before := manager.Snapshot()
@@ -90,6 +91,7 @@ func TestConfigFileSaveReloadConflictAndPermissions(t *testing.T) {
 	}
 }
 
+// 管理后台能够替换密钥，但读取配置时不能取回原文，部署环境的覆盖值仍应优先。
 func TestConfigSecretsAreWriteOnlyAndEnvironmentWins(t *testing.T) {
 	manager := testManager(t)
 	snapshot := manager.Snapshot()
@@ -214,6 +216,7 @@ func TestInvalidYAMLAndConfigurationKeepSafeDefaults(t *testing.T) {
 	}
 }
 
+// 模拟持久化失败，检查当前可用的配置不会提前切换到未成功写盘的新值。
 func TestFailedConfigWriteKeepsCurrentSnapshot(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("requires POSIX owner permissions")
@@ -239,6 +242,7 @@ func TestFailedConfigWriteKeepsCurrentSnapshot(t *testing.T) {
 	}
 }
 
+// 并发读取只应该看到修改前或完整更新后的快照，不能读到一半旧字段一半新字段。
 func TestConfigConcurrentReadersSeeValidatedSnapshots(t *testing.T) {
 	manager := testManager(t)
 	var group sync.WaitGroup

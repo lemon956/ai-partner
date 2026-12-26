@@ -1,3 +1,4 @@
+/* 这里处理全局路由策略和用途顺序，独立路由编辑器使用自己的样式范围。 */
 .central-head {
   border-radius: 23px;
   background: var(--bg-inset);

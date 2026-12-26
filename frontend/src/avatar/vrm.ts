@@ -17,6 +17,7 @@ type Extensions = {
 
 // VRM 0.x refers to mesh IDs and percentages, 1.0 to node IDs and unit
 // weights. Use parser associations, not mesh names (which may be duplicated).
+// 适配不同 VRM 版本的人形骨骼与表情定义，将模型内部索引转换为可直接驱动的引用。
 export function vrmControls(root:THREE.Object3D, parser?:GLTFParser) {
   const ext:Extensions=parser?.json.extensions??{};
   const modern=ext.VRMC_vrm, legacy=ext.VRM;
@@ -44,6 +45,7 @@ export function vrmControls(root:THREE.Object3D, parser?:GLTFParser) {
     root.rotateY(Math.PI);
   }
   const bindings=new Map<THREE.Mesh, Binding[]>();
+  // 将表达式绑定到实际网格和变形目标，同一表情可能需要同时改变多个网格。
   function bind(mesh:THREE.Mesh,index:number,scale:number,name:string) {
     if (!mesh.morphTargetInfluences || !Number.isInteger(index) || index<0 ||
         index>=mesh.morphTargetInfluences.length || !Number.isFinite(scale) || scale<=0) return;

@@ -35,6 +35,7 @@ func (p *CompatibleProvider) volcImages(ctx context.Context, profile Profile, pr
 
 // Ark fuses one multimodal input list into one vector. Never put independent
 // memories into that list: they would silently become a single shared vector.
+// 适配火山的向量请求格式，将返回的向量整理为统一批次供记忆检索使用。
 func (p *CompatibleProvider) volcEmbed(ctx context.Context, profile Profile, texts []string) (EmbeddingBatch, error) {
 	batch := EmbeddingBatch{Model: profile.Model, Vectors: make([][]float32, len(texts))}
 	for i, text := range texts {
@@ -72,6 +73,7 @@ func (p *CompatibleProvider) volcEmbed(ctx context.Context, profile Profile, tex
 }
 
 // LLM scoring uses the explicitly selected generation protocol and connection.
+// 将重排任务交给文本模型时，通过候选编号关联评分和原始文档。
 func (p *CompatibleProvider) llmRerank(ctx context.Context, profile Profile, query string, documents []string) ([]float64, error) {
 	if len(documents) == 0 {
 		return []float64{}, nil
@@ -98,6 +100,7 @@ func (p *CompatibleProvider) llmRerank(ctx context.Context, profile Profile, que
 
 // The existing VAD call path uploads utterances as WAV; the same adapter also
 // supports the retained file-transcription feature. This is not live ASR captions.
+// 文件识别和双向实时识别使用不同的服务资源，录音上传路径需单独检查格式及服务状态。
 func (p *CompatibleProvider) volcTranscribe(ctx context.Context, profile Profile, audio []byte, filename string) (text string, resultErr error) {
 	meter := p.meter(ctx, profile)
 	meter.measurePCM(audio)
@@ -141,6 +144,7 @@ func (p *CompatibleProvider) volcTranscribe(ctx context.Context, profile Profile
 	return strings.TrimSpace(*result.Result.Text), nil
 }
 
+// 解析语音合成返回的分块内容，合并可播放数据后交给消息或朗读接口。
 func (p *CompatibleProvider) volcSynthesize(ctx context.Context, profile Profile, text, format string) (result []byte, resultErr error) {
 	meter := p.meter(ctx, profile)
 	defer func() { meter.err = resultErr; meter.finish() }()

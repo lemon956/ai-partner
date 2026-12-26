@@ -19,6 +19,7 @@ export function ExamModels({sections,busy,start}:{sections:ExamSection[];busy:bo
   const [limit,setLimit]=useState(''),[budget,setBudget]=useState(''),[confirm,setConfirm]=useState(false);
   const count=sections.filter(s=>suite==='all'||s.id===suite).reduce((a,s)=>a+s.planned,0);
   function reset(){setEstimate(undefined);setConfirm(false);setBudget('');setError('')}
+  // 修改抽样范围或真实模型参与方式后先重新预估用量，旧估算不能继续代表本次运行。
   async function preview(){
     reset();setLoading(true);
     try{
@@ -69,6 +70,7 @@ export function ExamModels({sections,busy,start}:{sections:ExamSection[];busy:bo
   </details>;
 }
 
+// 分阶段展示实际请求量和费用，区分固定回归样例与有模型参与的运行。
 export function ModelResults({file:f}:{file:ExamFile}){
   const s=f.stats,e=f.estimate;
   if(!s||!e)return <p className="paper-note">离线 · 预设提取 · 未调用模型。通过率只衡量记忆上下文。</p>;
@@ -94,6 +96,7 @@ export function ModelResults({file:f}:{file:ExamFile}){
   </section>;
 }
 
+// 结合单题表现和实际调用记录判断问题发生在写入、检索还是回答阶段。
 export function ExamReview({file}:{file:ExamFile}){
   const [revealed,setRevealed]=useState(false);
   const [reviews,setReviews]=useState(()=>prepareReview(questionRows(file).map(r=>r.q),()=>crypto.getRandomValues(new Uint8Array(1))[0]<128));

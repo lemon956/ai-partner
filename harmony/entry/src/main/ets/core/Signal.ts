@@ -1,4 +1,5 @@
 // Audio capture and rendering both supply mono PCM16 frames.
+// 从有符号 PCM 样本计算音频强度，供声音活动判断和形象开口幅度使用。
 export function level(pcm: Uint8Array): number {
   const sample=new Int16Array(pcm.buffer,pcm.byteOffset,pcm.length/2)
   let sum=0
@@ -7,6 +8,7 @@ export function level(pcm: Uint8Array): number {
 }
 
 // Retain only the peak RMS between UI ticks. Reset across turns and interrupts.
+// 只保留两次界面刷新之间的最大音量，读取后清零，切换轮次或打断时一并重置。
 export class VoiceMeter {
   private peak: number=0
   epoch: number=0

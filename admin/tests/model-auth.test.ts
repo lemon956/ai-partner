@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {modelCredentialReferences,selectModelAuth} from '../../shared/model-auth.ts';
 import type {EndpointAuth} from '../../shared/contracts.ts';
 
+// 动态认证可能依赖多份密钥，测试需核对引用集合，不能只检查默认的接口密钥。
 test('dynamic connections account for all referenced credentials without copying values',()=>{
  const base={api_key_env:'PARTNER_MODEL_OLD'};
  assert.deepEqual(modelCredentialReferences(base),['PARTNER_MODEL_OLD']);

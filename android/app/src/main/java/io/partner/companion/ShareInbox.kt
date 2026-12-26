@@ -26,6 +26,7 @@ class ShareInbox(private val host:MainActivity) {
     private fun redraw(){if(!host.isDestroyed){if(host.page=="chat"){host.updateChrome();host.renderMessages()}else if(host.page=="share_target")showTargets()}}
     private fun allowedMime(mime:String)=mime.isNotBlank()&&mime.length<=160&&mime.contains("/")
     private fun fileFor(item:JSONObject):File {val file=File(item.getString("path")).canonicalFile;require(file.path.startsWith(folder.canonicalPath+File.separator)&&file.isFile&&file.length()<=32L*1024*1024){"分享文件已失效，请重新分享"};return file}
+    // 接收系统分享的文字和文件，把临时内容准备好后再让用户选择目标机器人。
     fun receive(intent:Intent){
         if(!accepts(intent))return
         if(!host.privacy.allowed("share")){host.requirePrivacyAccess("share","允许接收你主动分享给栖伴的内容，先查看，再决定是否发送。 "){receive(intent)};return}
@@ -59,6 +60,7 @@ class ShareInbox(private val host:MainActivity) {
     private var targetLoading=false
     private var targetError=""
     fun render(parent:LinearLayout){if(hasPending){host.listRow(parent,"待发送的分享",if(receiving)"正在接收…"else "${batches.size} 项，选择接收机器人","share"){host.navigate("share_target")}}}
+    // 选择目标页只展示当前服务可发送的对话，选定后直接进入对应的发送流程。
     fun showTargets(){
         if(host.page!="share_target")return
         host.body.removeAllViews();host.setToolbar("发送给机器人")
@@ -88,6 +90,7 @@ class ShareInbox(private val host:MainActivity) {
             if(host.page=="share_target")showTargets()
         }}
     }
+    // 使用本次分享的稳定标识发起发送，网络异常重试时可向服务端查询是否已经接收。
     private fun send(batch:JSONObject,target:JSONObject){
         if(adding||host.sending)return
         if(!host.privacy.allowed("share")){host.requirePrivacyAccess("share","允许发送本次主动分享的内容。 "){send(batch,target)};return}

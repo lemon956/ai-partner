@@ -39,6 +39,8 @@ type command struct {
 	Arguments map[string]any `json:"arguments"`
 	Lease     string         `json:"lease_token"`
 }
+
+// connector 把服务端日程同步协议与本机日历命令隔离。设备身份用于后续注册、领取和回报操作。
 type connector struct {
 	server, token, device, name, helper string
 	args                                []string
@@ -107,6 +109,8 @@ func main() {
 		}
 	}
 }
+
+// identity 在多次运行间复用本机身份，保证服务端能把增量变更交给同一设备。
 func identity(file, server string) (string, error) {
 	type saved struct {
 		Server string `json:"server"`
@@ -144,6 +148,8 @@ func identity(file, server string) (string, error) {
 	}
 	return id, closeErr
 }
+
+// api 统一构造发往栖伴的请求，日历命令无需接触后端的认证细节。
 func (c *connector) api(ctx context.Context, path string, input, output any) error {
 	raw, err := json.Marshal(input)
 	if err != nil {
@@ -168,6 +174,8 @@ func (c *connector) api(ctx context.Context, path string, input, output any) err
 	}
 	return nil
 }
+
+// native 通过子进程与系统日历交互，限制输出规模，避免异常输出持续占用内存。
 func (c *connector) native(ctx context.Context, input any, output any) error {
 	work, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
@@ -228,6 +236,8 @@ func (c *connector) register(ctx context.Context) error {
 	}
 	return c.api(ctx, "/devices", map[string]any{"id": c.device, "name": c.name, "platform": runtime.GOOS, "capabilities": []string{"calendar.read", "calendar.write"}, "calendars": c.calendars}, nil)
 }
+
+// syncCommand 将一次服务端操作交给本地执行，并把执行结果关联回原命令。
 func (c *connector) syncCommand(ctx context.Context) error {
 	var cmd *command
 	if err := c.api(ctx, "/devices/"+c.device+"/commands/claim", map[string]any{}, &cmd); err != nil {
@@ -248,6 +258,8 @@ func (c *connector) syncCommand(ctx context.Context) error {
 	}
 	return c.api(ctx, "/devices/"+c.device+"/commands/"+cmd.ID+"/ack", map[string]any{"lease_token": cmd.Lease, "success": err == nil, "external_id": result.ExternalID, "error": message}, nil)
 }
+
+// snapshot 上报本机日历的当前视图，用于和服务端保存的事件映射核对。
 func (c *connector) snapshot(ctx context.Context) error {
 	from := time.Now().AddDate(0, -1, 0).UTC().Format(time.RFC3339)
 	to := time.Now().AddDate(0, 3, 0).UTC().Format(time.RFC3339)

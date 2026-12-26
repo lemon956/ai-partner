@@ -8,11 +8,13 @@ import { VoiceMeter, level } from './Signal'
 import { Player } from './Media'
 import { Device } from './Device'
 
+// 不同版本的鸿蒙 SDK 提供的连接选项不同，新增的可选字段集中在此兼容。
 // API 26 adds this optional WebSocket field. Keep the project buildable with SDK 18.
 interface VoiceSocketOptions extends webSocket.WebSocketRequestOptions {
   supportOriginPort?: boolean
 }
 
+// 一次通话持有独立的采集、识别、回复和播放状态。实时与分段两条路径共用界面事件。
 export class Call {
   private device: Device
   private options: Obj
@@ -90,6 +92,7 @@ export class Call {
     this.emit('failed',{text:text})
     this.stop()
   }
+  // 根据当前语音配置选择模式。实时连接先申请会话，再使用服务端下发的票据。
   async start(bot: string): Promise<void> {
     const api=this.device.api
     if (this.device.store.enabled('tones')) this.player.play(this.device.ctx,chime()).catch(()=>{})
@@ -142,6 +145,7 @@ export class Call {
       this.stage==='WebSocket 握手'?'请核对后端版本及网关 WebSocket 转发':'请检查网络并重新拨打'
     this.fail(this.stage+'失败'+(code?'（'+code+'）':'')+'，'+hint)
   }
+  // 采集麦克风输入的同时，根据播放端实际消耗的样本更新进度和人物口型。
   private async listen(): Promise<void> {
     if (!this.active || this.connected) return
     this.player.stop()
@@ -173,6 +177,7 @@ export class Call {
     if (this.contextUpdates) this.send({type:'session.context',client_context:snapshot})
     else this.emit('warning',{message:'当前后端不支持通话中更新权限，请重新拨打或更新后端'})
   }
+  // 等待模型回复和本机播放都结束后再恢复聆听状态，避免最后一段语音尚未播完就切换阶段。
   private idle(): void {
     if (this.responseDone && this.audioDone && this.out.empty) {
       if (this.speaking) {this.reset();this.resetMeters()}
@@ -181,6 +186,7 @@ export class Call {
       this.phase(this.muted?'已静音':'正在听你说')
     }
   }
+  // 按实时协议事件分派识别、回复、形象动作和设备请求，区分本轮与已中断的旧轮次。
   private receive(value: Obj): void {
     const type=str(value,'type'),data=obj(value['data'])
     switch (type) {
@@ -236,6 +242,7 @@ export class Call {
     this.fragment=[]
     this.checked=false
   }
+  // 采集分片按当前播放状态选择直传或进行声纹校验，分段模式还需本地判断静音边界。
   private capture(buf: Uint8Array): void {
     if (!this.ready || !this.active || this.muted) return
     try {
@@ -295,6 +302,7 @@ export class Call {
     this.sent++
     this.socket.send(frame.buffer).then(()=>{this.sent--}).catch(()=>this.fail('语音发送失败'))
   }
+  // 分段模式将一句录音转写后送入聊天流程，收到回复后再调用语音合成。
   private async segment(bytes?: Uint8Array): Promise<void> {
     this.resetMeters()
     const turn=++this.turn
@@ -347,6 +355,7 @@ export class Call {
     if (this.socket && this.connected) { this.ready=false; this.send({type:'input.mute',muted:value}) }
     if (!this.speaking)this.phase(value?'已静音':'正在听你说')
   }
+  // 主动打断需要停止本地播放，同时让服务端取消尚未完成的回答。
   interrupt(): void {
     if (this.socket) this.send({type:'response.interrupt'})
     else this.device.api.stop()
@@ -358,6 +367,7 @@ export class Call {
   private closeRecord(): void {
     if (this.conversation) this.device.api.get('/conversations/'+this.conversation+'/call-state','POST',{status:'ended'}).catch(()=>{})
   }
+  // 挂断时清理录音、网络连接、计时器和正在播放的音频，防止影响下一次通话。
   stop(): void {
     if (!this.active) return
     this.send({type:'session.stop'})

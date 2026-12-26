@@ -24,6 +24,7 @@ func inputMediaReferences(messages []ModelMessage) []ModelMessage {
 	return out
 }
 
+// 收集工具已经产生的可确认结果，供后续模型回复失败时直接反馈给用户。
 func toolCompletionReceipt(runs []ToolRun) string {
 	lines := []string{}
 	for _, run := range runs {

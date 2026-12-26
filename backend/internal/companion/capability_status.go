@@ -20,6 +20,7 @@ type CapabilityStatus struct {
 	Scope           string     `json:"scope,omitempty"`
 }
 
+// 使用与调用相关的字段构造指纹，使修改后的配置不会沿用旧模型的验证结论。
 func (s *Server) modelFingerprint(p Profile) string {
 	if p.route != nil {
 		plan := p.route
@@ -50,6 +51,8 @@ func profileFingerprint(p Profile, secret string) string {
 	sum := sha256.Sum256(append(raw, []byte(secret)...))
 	return hex.EncodeToString(sum[:])
 }
+
+// 合并静态配置检查和已有验证结果，区分尚未验证、配置不完整和实际调用失败。
 func (s *Server) capabilityStatuses(ctx context.Context, settings Settings, platform string) (map[string]CapabilityStatus, error) {
 	versions, err := s.Store.purposeVersions(ctx)
 	if err != nil {

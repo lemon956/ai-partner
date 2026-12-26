@@ -40,6 +40,7 @@ func closureStatusRequest(t *testing.T, remote, method, path, body string, expec
 	return string(raw)
 }
 
+// 通过受限的上下文窗口检查裁剪优先级，确保用户最新问题不会被摘要和诊断信息挤出。
 func TestMemoryClosureContextBudget(t *testing.T) {
 	t.Run("STM-02/over_budget_then_short_turn_releases_lock", func(t *testing.T) {
 		s := testStore(t)
@@ -122,6 +123,7 @@ func TestMemoryClosureContextBudget(t *testing.T) {
 	})
 }
 
+// 复用同一来源模拟任务重试，区分真实的新证据和重复执行产生的相同记录。
 func TestMemoryClosureSameSourceRetries(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -479,6 +481,7 @@ func (f closureRAGFixture) embedAll(t *testing.T) {
 	t.Fatal("embedding queue did not drain")
 }
 
+// 检查混合检索的正常路径与部分依赖失效时的表现，避免把向量故障等同于没有记忆。
 func TestMemoryClosureHybridAndFaults(t *testing.T) {
 	t.Run("RAG-02/keyword_vector_english_unrelated_and_dedup", func(t *testing.T) {
 		f := newClosureRAGFixture(t)
@@ -712,6 +715,7 @@ func TestMemoryClosureTemporalVersionsAndForget(t *testing.T) {
 	})
 }
 
+// 语义相近的事实仍受机器人范围限制，向量路径不能绕过可见性判断。
 func TestMemoryP0ScopedVectorRetrieval(t *testing.T) {
 	f := newClosureRAGFixture(t)
 	ctx := context.Background()

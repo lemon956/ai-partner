@@ -20,6 +20,7 @@ type pendingUsagePrice struct {
 	Rates []UsagePrice `json:"pending_rates,omitempty"`
 }
 
+// 异步任务提交时可能还没有输出时长，暂存本次使用的价格依据，完成后再计算金额。
 func (m *usageMeter) deferTaskCost() {
 	r := &m.record
 	r.Status = "submitted"
@@ -114,6 +115,7 @@ func jobOutputUsage(v Profile, update JobUpdate) UsageRecord {
 	return meter.record
 }
 
+// 合并任务最终状态、输出测量和原始输入用量，更新与提交请求对应的计费记录。
 func finishTaskUsage(ctx context.Context, tx *sql.Tx, id, state string, metrics UsageRecord) error {
 	var r UsageRecord
 	var snapshot, raw []byte

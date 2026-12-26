@@ -1,3 +1,4 @@
+/* 默认视觉规范由两个网页入口共用，先定义背景、文字、边界和强调色等语义角色。 */
 /* Daylight roles shared by the client and administration console. */
 :root {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -121,6 +122,7 @@ label { color: var(--text-secondary); font-size: 14px; }
 .notice[role=alert] { color: var(--danger-text); background: var(--danger-bg); }
 .loading-indicator { color: var(--text-secondary); background: var(--bg-surface); box-shadow: var(--shadow-card); border: 1px solid var(--border); }
 
+/* 对话正文限制阅读宽度，次要操作降低视觉权重，发送动作保留清晰的主色提示。 */
 /* Conversation: readable line length, quieter tools, one clear send action. */
 .welcome { max-width: 760px; padding-top: clamp(52px, 12vh, 124px); }
 .welcome-mark { background: var(--accent-soft); color: var(--accent-text); transform: none; border-radius: 22px; width: 76px; height: 76px; margin-bottom: 28px; }
@@ -163,6 +165,7 @@ label { color: var(--text-secondary); font-size: 14px; }
 .speech-button { color: var(--accent); font-size: 12px; }
 .voice-state, .composer-actions .recording { color: var(--danger-text); }
 
+/* 会话上下文和长期记忆分别展示，前者随当前聊天变化，后者可以跨对话使用。 */
 /* Session and long-term memory are visually distinct. */
 .memory-aside { width: 272px; padding: 30px 22px; background: var(--bg-surface); border-left: 1px solid var(--border); }
 .memory-panel-content { display: flex; flex-direction: column; min-height: 100%; }
@@ -226,6 +229,7 @@ label { color: var(--text-secondary); font-size: 14px; }
 .empty-state h2 { color: var(--text-primary); font-size: 19px; }
 .empty-state p { color: var(--text-muted); font-size: 14px; }
 
+/* 后台表单按配置区域约束宽度和标签层次，具体页面的细化样式由后台入口加载。 */
 /* Administration: consistent groups, readable labels, bounded editors. */
 .admin-content { max-width: 1440px; }
 .admin-panel { color: var(--text-secondary); }

@@ -98,6 +98,8 @@ func TestModelJobsSevenCapabilitiesPollAndRecover(t *testing.T) {
 		})
 	}
 }
+
+// 模拟回调早于提交响应、重复送达和晚于终态等情况，保证一个任务只按有效结果完成。
 func TestModelCallbackEarlyDeliveryReplayAndTerminalFence(t *testing.T) {
 	store := testStore(t)
 	p := NewCompatibleProvider()
@@ -204,6 +206,8 @@ func TestModelCallbackCancellationTimeoutAndNoPolling(t *testing.T) {
 		})
 	}
 }
+
+// 远端可能已接受任务但本机没有收到应答，此时不能通过盲目重提来判断状态。
 func TestModelJobSubmissionUncertaintyNeverResubmits(t *testing.T) {
 	store := testStore(t)
 	var count atomic.Int32

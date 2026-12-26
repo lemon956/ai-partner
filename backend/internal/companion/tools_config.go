@@ -52,6 +52,8 @@ type EventSource struct {
 	APIKeyEnv       string `json:"api_key_env"`
 	IntervalSeconds int    `json:"interval_seconds"`
 }
+
+// ToolSettings 把搜索、事件来源、通知与外部服务配置集中管理，密钥通过引用获取。
 type ToolSettings struct {
 	Enabled        bool                 `json:"enabled"`
 	Timezone       string               `json:"timezone"`
@@ -82,6 +84,8 @@ func serviceURL(value string, required bool) error {
 	}
 	return nil
 }
+
+// Validate 对工具名称、地址、依赖及参数范围做统一检查，在执行前发现无效配置。
 func (v *ToolSettings) Validate() error {
 	// Older files and database snapshots omit this optional section.
 	if v.Timezone == "" {
@@ -207,6 +211,8 @@ func (v *ToolSettings) Validate() error {
 	}
 	return nil
 }
+
+// SecretReferences 收集当前工具依赖的密钥名称，供配置检查使用，不返回密钥值。
 func (v ToolSettings) SecretReferences() []string {
 	keys := []string{tiandituKey, v.Search.APIKeyEnv, v.Notifications.WebhookKeyEnv, v.Notifications.PushPrivateKeyEnv}
 	for _, c := range v.MCP {

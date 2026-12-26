@@ -36,9 +36,11 @@ export function change(a:Totals,b:Totals){
   const delta=Number(((to-from)*100).toFixed(1));
   return delta===0?'持平':(delta>0?'+':'')+delta+' 个百分点';
 }
+// 把题库内的逐题结果整理成一致的行结构，供筛选、对照和导出共用。
 export function questionRows(f:ExamFile){
   return f.sections.flatMap(s=>s.cases.flatMap(c=>c.results.map(q=>({suite:s.suite,c,q}))));
 }
+// 根据失败类型生成可操作的检查方向，区分未召回、错误引用和状态更新等问题。
 export function explain(q:ProbeResult){
   if(q.status==='review')return '需根据实际回答判断';
   const reasons:string[]=[];
@@ -63,6 +65,7 @@ export function feeLabel(f:ExamFile){
   if(!f.estimate?.currency||s.unknown)return '费用未知或币种不统一';
   return '估算 '+s.cost.toFixed(5)+' '+f.estimate.currency+(s.estimated?'（含 '+s.estimated+' 次保守估计）':'');
 }
+// 导出的说明与网页报告使用同一份结果，便于离线查看统计和失败记录。
 export function exportText(f:ExamFile,sections:ExamSection[]){
   const m=f.summary,t=m.totals,d=f.comparison;
   const lines=[

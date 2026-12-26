@@ -23,6 +23,7 @@ type SubscriptionInput struct {
 	Channels []string        `json:"channels"`
 }
 
+// CreateSubscription 记录外部事件来源、匹配条件及触发后的动作，供接收和轮询路径共用。
 func (s *Store) CreateSubscription(ctx context.Context, v SubscriptionInput, key string, settings ToolSettings) (any, error) {
 	found := false
 	for _, src := range settings.EventSources {
@@ -91,6 +92,8 @@ func jsonField(value any, field string) (any, bool) {
 	}
 	return value, true
 }
+
+// ProcessEvent 按事件身份和订阅条件处理输入，重复送达的事件需要避免重复触发。
 func (s *Store) ProcessEvent(ctx context.Context, source, eventID string, payload json.RawMessage, snapshot bool, at time.Time) (int, error) {
 	if !validLength(eventID, 1, 200) || len(payload) > 1<<20 || !json.Valid(payload) {
 		return 0, httpError{422, "事件标识或 JSON 数据无效"}
@@ -176,6 +179,8 @@ func (s *Store) ProcessEvent(ctx context.Context, source, eventID string, payloa
 	})
 	return triggered, err
 }
+
+// 定期从已配置来源获取事件，后续交给统一的事件处理入口。
 func (w *ToolWorker) pollSources(ctx context.Context, at time.Time, settings ToolSettings) error {
 	for _, source := range settings.EventSources {
 		if source.Kind != "json" {

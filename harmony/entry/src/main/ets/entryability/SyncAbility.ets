@@ -12,6 +12,7 @@ export default class SyncAbility extends WorkSchedulerExtensionAbility {
     if (work.workId===42001 && !this.api) this.runOnce().catch(()=>{}).finally(()=>this.release())
   }
   onWorkStop(work: workScheduler.WorkInfo): void { this.release() }
+  // 在系统分配的后台执行窗口中进行一次同步，结束或中止时都要释放当前任务占用的连接。
   private async runOnce(): Promise<void> {
     const store=new Store(this.context)
     const api=store.restore()

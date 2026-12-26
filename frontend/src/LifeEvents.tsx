@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {api} from './api';
 import {lifeEventStates,type LifeEvent} from '../../shared/usage.ts';
 import {displayTime} from '../../shared/agenda.ts';
+// 展示持续跟进的生活事件，允许调整进展和下次跟进，不会直接向系统日历写入提醒。
 export default function LifeEvents(){
  const [events,setEvents]=useState<LifeEvent[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);const active=useRef(true),version=useRef(0);
  async function load(){const n=++version.current;try{const v=await api<LifeEvent[]>('/life-events');if(active.current&&n===version.current)setEvents(v);}catch(e){if(active.current&&n===version.current)setError((e as Error).message);}}

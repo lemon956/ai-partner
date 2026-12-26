@@ -21,6 +21,8 @@ type CalendarInput struct {
 	Version             int    `json:"version"`
 	RemindBeforeMinutes *int   `json:"remind_before_minutes,omitempty"`
 }
+
+// CalendarEvent 保存服务端事件及版本信息。目标为系统日历时还需独立跟踪设备同步状态。
 type CalendarEvent struct {
 	ID string `json:"id"`
 	CalendarInput
@@ -90,6 +92,8 @@ func (v *CalendarInput) Validate(settings ToolSettings) error {
 	}
 	return nil
 }
+
+// 从目标字段解析设备和日历标识，核对该设备最近登记的日历列表后再排队。
 func queueCalendarDevice(ctx context.Context, tx *sql.Tx, id string, version int, target, action string, value any) error {
 	if target == "partner" {
 		return nil
@@ -123,6 +127,8 @@ func queueCalendarDevice(ctx context.Context, tx *sql.Tx, id string, version int
 	_, err := tx.ExecContext(ctx, `INSERT INTO device_commands(id,device_id,event_id,event_version,action,arguments) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, commandID, parts[0], id, version, action, string(args))
 	return err
 }
+
+// PutCalendarEvent 将事件版本变更和对应设备命令放在一个事务里，避免一方写入成功另一方丢失。
 func (s *Store) PutCalendarEvent(ctx context.Context, id string, v CalendarInput, settings ToolSettings) (CalendarEvent, error) {
 	if err := v.Validate(settings); err != nil {
 		return CalendarEvent{}, err
@@ -191,6 +197,8 @@ func (s *Store) PutCalendarEvent(ctx context.Context, id string, v CalendarInput
 	}
 	return s.CalendarEvent(ctx, saved)
 }
+
+// CancelCalendarEvent 按调用方所见版本取消，避免旧页面误删其他端刚刚改过的事件。
 func (s *Store) CancelCalendarEvent(ctx context.Context, id string, version int) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		var target string
@@ -280,6 +288,7 @@ type DeviceCommand struct {
 	Attempts     int             `json:"attempts"`
 }
 
+// ClaimDeviceCommand 为当前设备领取一条可执行命令，租约用于处理领取后应用异常退出的情况。
 func (s *Store) ClaimDeviceCommand(ctx context.Context, device string) (*DeviceCommand, error) {
 	var value *DeviceCommand
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
@@ -287,6 +296,7 @@ func (s *Store) ClaimDeviceCommand(ctx context.Context, device string) (*DeviceC
 		if err := tx.QueryRowContext(ctx, `UPDATE devices SET last_seen_at=now() WHERE id=$1 RETURNING id`, device).Scan(&found); err != nil {
 			return err
 		}
+		// 先检查有效租约，设备串行处理日历变更，防止同一事件的多个版本乱序执行。
 		// A device processes one command at a time. Expired leases are reclaimable.
 		var busy bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM device_commands WHERE device_id=$1 AND state='running' AND lease_until>now())`, device).Scan(&busy); err != nil {
@@ -322,6 +332,7 @@ type DeviceAck struct {
 	Error      string `json:"error"`
 }
 
+// AckDeviceCommand 把设备执行结果关联到原命令和事件版本，供聊天回执与日程页共同读取。
 func (s *Store) AckDeviceCommand(ctx context.Context, device, id string, v DeviceAck) error {
 	if !validLength(v.LeaseToken, 1, 100) || !validLength(v.ExternalID, 0, 512) || !validLength(v.Error, 0, 1000) {
 		return httpError{422, "设备回执无效"}

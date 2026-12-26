@@ -10,6 +10,7 @@ import org.robolectric.annotation.Config
 @Config(sdk=[34])
 class DefaultCalendarSelectionTest {
     private fun calendar(id:String,local:Boolean=false,primary:Boolean=false,writable:Boolean=true,reminders:Boolean=true)=obj("id" to id,"name" to "合成日历$id","account_type" to if(local)"LOCAL"else "work.example","is_primary" to primary,"writable" to writable,"supports_reminders" to reminders)
+    // 多个账户都声明默认日历时，优先尊重本机系统日历，避免直接选中列表中的首个云账户。
     @Test fun systemLocalCalendarWinsOverAnotherAccountsPrimaryCalendar(){
         val local=calendar("9",local=true);val work=calendar("1",primary=true)
         assertEquals("9",defaultSystemCalendar(listOf(work,local))?.getString("id"))

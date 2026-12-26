@@ -93,6 +93,8 @@ func (p *CompatibleProvider) createModelJob(ctx context.Context, v Profile, in M
 	}
 	return p.advanceModelTask(ctx, task.ID)
 }
+
+// 恢复任务执行所需的配置，敏感凭据仍由当前服务环境按引用提供。
 func restoreJobProfile(snap modelTaskSnapshot, task ModelTask) (Profile, ProtocolAdapter, error) {
 	v := snap.Profile
 	v.resolvedOperation = &snap.Operation
@@ -118,6 +120,8 @@ func restoreJobProfile(snap modelTaskSnapshot, task ModelTask) (Profile, Protoco
 	v.Adapter = a.LegacyAdapter
 	return v, a, nil
 }
+
+// 取得执行权后根据任务阶段决定是否提交或查询，多个工作线程不能同时推进同一远端任务。
 func (p *CompatibleProvider) advanceModelJob(ctx context.Context, task ModelTask) (ModelTask, error) {
 	s := p.TaskStore
 	if !containsString([]string{"pending", "submitting", "submitted"}, task.State) {
@@ -220,6 +224,8 @@ func (p *CompatibleProvider) advanceModelJob(ctx context.Context, task ModelTask
 	}
 	return s.findModelTask(ctx, "id", task.ID)
 }
+
+// 统一应用任务进展和最终产物，供主动轮询与供应商回调复用。
 func (p *CompatibleProvider) applyJobUpdate(ctx context.Context, id string, v Profile, in ModelJobInput, update JobUpdate) error {
 	if !containsString([]string{"succeeded", "failed", "canceled"}, update.State) {
 		return nil

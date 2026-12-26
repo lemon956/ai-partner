@@ -36,6 +36,7 @@ func adminHash(password, salt []byte) []byte {
 	return argon2.IDKey(password, salt, 3, 64*1024, 1, 32)
 }
 
+// 管理员登录会传输口令，处理前先判断当前请求是否符合允许的传输条件。
 func adminTransportAllowed(r *http.Request) bool {
 	if r.TLS != nil {
 		return true
@@ -74,6 +75,7 @@ func adminSlowDown(w http.ResponseWriter, seconds int) error {
 	return httpError{429, "登录尝试过于频繁，请在 " + strconv.Itoa(seconds) + " 秒后重试。"}
 }
 
+// 登录入口统一处理尝试频率、口令核验与会话签发。失败响应避免暴露账号是否存在。
 func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) error {
 	if s.Store == nil {
 		return httpError{503, sessionStoreUnavailable}

@@ -1,6 +1,7 @@
 package companion
 
 // Field descriptors drive the admin form; typed Go decoding and validation use the same paths.
+// ProtocolField 描述协议配置项的展示与取值约束，供管理端根据协议动态呈现输入控件。
 type ProtocolField struct {
 	Path         string   `json:"path"`
 	Label        string   `json:"label"`

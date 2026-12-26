@@ -8,11 +8,13 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 
 
+# 从健康接口读取对外声明的应用版本，使下载的部署文件和后端发布版本保持一致。
 def app_version():
     source = (root / "backend/internal/companion/server.go").read_text()
     return re.search(r'"version": "(\d+\.\d+\.\d+)"', source).group(1)
 
 
+# 从源码部署模板派生镜像部署版本，替换本机构建步骤并使用目标仓库对应的镜像地址。
 def render(repo):
     if not re.fullmatch(r"[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+", repo):
         raise ValueError("expected OWNER/REPO")

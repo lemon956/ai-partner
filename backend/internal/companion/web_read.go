@@ -44,6 +44,7 @@ func publicWebIP(ip netip.Addr) bool {
 
 var errWebAddress = httpError{422, "仅支持公开 HTTP(S) 网页，无法读取本机、内网、保留地址或非常规端口"}
 
+// 在发出请求前检查网页地址，网络连接阶段还需检查域名解析得到的目标。
 func webURLAllowed(u *url.URL) bool {
 	if u == nil || u.User != nil || u.Opaque != "" || len(u.String()) > 4096 || strings.Contains(u.Host, "%") {
 		return false
@@ -71,6 +72,8 @@ func webDialAllowed(host, port string, ip netip.Addr, allowFake bool) bool {
 	}
 	return strings.Contains(host, ".")
 }
+
+// 对实际连接地址执行访问范围检查，避免域名解析结果改变时绕过入口限制。
 func dialWeb(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil || port != "80" && port != "443" {
@@ -168,6 +171,8 @@ func trimWebPage(p *webPage) {
 	}
 	p.Links = links
 }
+
+// 从网页文档提取可供模型阅读的主要内容，同时保留链接等后续交互所需信息。
 func htmlBody(doc *html.Node, address *url.URL) webPage {
 	page := webPage{URL: address.String(), Source: "http"}
 	var title, body, article, main strings.Builder
@@ -283,6 +288,8 @@ func (s *Server) httpRead(ctx context.Context, raw string) (webPage, error) {
 	}
 	return htmlBody(doc, res.Request.URL), nil
 }
+
+// 按读取需求选择静态请求或浏览器渲染，统一裁剪后交给工具调用方。
 func (s *Server) readWebTool(ctx context.Context, v SearchSettings, name string, args json.RawMessage) (any, error) {
 	if !v.Enabled {
 		return nil, httpError{422, "联网功能已关闭"}

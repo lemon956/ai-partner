@@ -42,6 +42,8 @@ type RuntimeDocument struct {
 	Database DatabaseOptions `json:"database"`
 	Security SecurityOptions `json:"security"`
 }
+
+// FileDocument 对应磁盘文件的完整结构。运行参数、业务设置与密钥引用在加载时分别处理。
 type FileDocument struct {
 	Admin   *adminConfig `json:"admin,omitempty"`
 	Version int          `json:"version"`
@@ -62,6 +64,7 @@ func allowedSecret(name string) bool {
 	return name == "PARTNER_ACCESS_TOKEN" || name == "POSTGRES_PASSWORD" || name == "PGPASSWORD" || keyReferencePattern.MatchString(name) || toolKeyPattern.MatchString(name) || billingKey.MatchString(name)
 }
 
+// Validate 在配置进入运行环境前检查跨字段约束，文件导入和后台保存应遵循同样的规则。
 func (d *FileDocument) Validate() error {
 	if d.Version != 1 {
 		return errors.New("配置文件版本无效，当前只支持 version: 1")
@@ -151,6 +154,7 @@ func (d *FileDocument) Validate() error {
 	return nil
 }
 
+// decodeDocument 统一解析配置文件，避免管理后台与服务启动对同一份配置产生不同解释。
 func decodeDocument(data []byte, initial Settings) (FileDocument, error) {
 	if len(data) > 1<<20 {
 		return FileDocument{}, errors.New("配置文件超过 1 MiB 上限")
@@ -225,6 +229,7 @@ func secretEnvironmentOverride(document FileDocument, name string) string {
 	return ""
 }
 
+// effectiveRuntime 计算环境变量覆盖后的实际值，保留文件内的原始设置以便后续编辑。
 func effectiveRuntime(document FileDocument, path string) Config {
 	config := Config{DatabaseURL: document.Database.URL, DatabasePassword: resolveSecret(document, document.Database.PasswordEnv),
 		Access:      effectiveAccess(document.Server.Access),
@@ -271,6 +276,7 @@ func (ConfigConflictError) Error() string {
 	return "配置已被其他页面或文件修改，请先从文件重载后再保存。"
 }
 
+// ConfigManager 在内存中维护配置文档及其版本。读者获取快照，写者在锁内校验版本并替换文档。
 type ConfigManager struct {
 	mu           sync.RWMutex
 	path         string
@@ -306,6 +312,8 @@ func NewConfigManager(path string, initial Settings, active Config) (*ConfigMana
 	return &ConfigManager{path: absolute, document: document, revision: digest(data), active: active, initialAdmin: document.Admin}, nil
 }
 
+// atomicConfigWrite 在目标目录中先写入受限权限的临时文件，再用重命名替换原文件。
+// 中途写入失败时仍可读取上一份完整配置。
 func atomicConfigWrite(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
@@ -333,6 +341,7 @@ func atomicConfigWrite(path string, data []byte) error {
 	return os.Rename(file.Name(), path)
 }
 
+// cloneDocument 复制嵌套的集合与引用字段，防止尚未通过校验的修改影响正在服务的配置。
 func cloneDocument(document FileDocument) FileDocument {
 	raw, _ := json.Marshal(document)
 	var clone FileDocument
@@ -392,12 +401,14 @@ type AdminUpdate struct {
 	Secrets  map[string]*string `json:"secrets"`
 }
 
+// Update 保存管理端提交的整份修改。版本校验、环境覆盖检查和写盘需要在同一个临界区内完成。
 func (m *ConfigManager) Update(input AdminUpdate) error {
 	if len(input.Settings.Usage.Legacy) > 0 {
 		return errors.New("单价由计费平台提供，不接受手动定价")
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// 两个页面可能同时编辑同一份配置。旧快照提交时返回冲突，由客户端重新加载后再编辑。
 	if input.Revision == "" || input.Revision != m.revision {
 		return ConfigConflictError{}
 	}
@@ -442,6 +453,7 @@ func (m *ConfigManager) Update(input AdminUpdate) error {
 	return m.saveLocked(document, input.Revision)
 }
 
+// Reload 重新读取部署文件，让直接编辑文件的用户也能通过管理接口加载最新设置。
 func (m *ConfigManager) Reload(expected string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -495,6 +507,7 @@ type AdminSnapshot struct {
 	ExternalChanges bool              `json:"external_changes"`
 }
 
+// Snapshot 生成面向管理页面的可编辑视图。密钥只暴露配置状态，数据库连接中的敏感部分需单独处理。
 func (m *ConfigManager) Snapshot() AdminSnapshot {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -614,6 +627,7 @@ func (m *ConfigManager) ExportRedacted() ([]byte, error) {
 	return encodeDocument(document)
 }
 
+// ExportWithModels 把独立维护的模型目录纳入导出结果，供另一套部署恢复用途绑定。
 func (m *ConfigManager) ExportWithModels(settings Settings) ([]byte, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

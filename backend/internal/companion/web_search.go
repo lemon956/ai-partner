@@ -132,6 +132,7 @@ func (s *Server) hasSearchAPI(v SearchSettings) bool {
 
 // Plan only configured sources. Strict modes never switch source or disclose
 // queries to the browser as a side effect of missing credentials.
+// 结合配置和当前可用服务确定尝试顺序，后续回执会记录实际采用的来源。
 func (s *Server) searchOrder(v SearchSettings, connections []MCPConnection) []string {
 	_, _, hasMCP := v.searchMCP(connections)
 	candidates := []string{"api", "mcp", "browser"}
@@ -193,6 +194,8 @@ func (s *Server) primarySearch(t ToolSettings) string {
 func (s *Server) webSearch(ctx context.Context, v SearchSettings, q string) (*webSearchResult, error) {
 	return s.searchWithTools(ctx, v, q, nil)
 }
+
+// 依次尝试可用搜索路径，保留每次尝试的状态，供排查降级及回答来源问题使用。
 func (s *Server) searchWithTools(ctx context.Context, v SearchSettings, q string, connections []MCPConnection) (*webSearchResult, error) {
 	if !v.Enabled {
 		return nil, httpError{422, "联网搜索未启用"}
@@ -300,6 +303,7 @@ func (s *Server) searchWithTools(ctx context.Context, v SearchSettings, q string
 	return finish(nil, httpError{422, strings.Join(failures, " / ")})
 }
 
+// 将外部 MCP 的搜索返回值适配到统一结果结构，便于调用方复用摘要和引用逻辑。
 func (s *Server) mcpSearch(ctx context.Context, v SearchSettings, q string, connections []MCPConnection) (*webSearchResult, error) {
 	c, name, ok := v.searchMCP(connections)
 	invalid := httpError{422, "MCP 搜索工具未授权、不可用或未返回带来源链接的 results"}
@@ -364,6 +368,8 @@ func searchLink(raw string) string {
 	}
 	return raw
 }
+
+// 当搜索走浏览器路径时，从结果页提取链接和标题，保留引擎信息。
 func (s *Server) browserSearch(ctx context.Context, v SearchSettings, q string) (*webSearchResult, error) {
 	p, err := s.openWebPage(ctx, v, browserRequest{URL: engineURL(v.Engine, q), engine: v.Engine})
 	if err != nil {

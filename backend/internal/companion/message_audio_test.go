@@ -13,6 +13,7 @@ import (
 	"testing"
 )
 
+// 一次录音提交应同时保留可播放文件和转写，断线重试不能增加第二条语音消息。
 func TestAudioMessagePersistsPlaybackTranscriptAndIdempotency(t *testing.T) {
 	ctx := context.Background()
 	var sttCalls atomic.Int32

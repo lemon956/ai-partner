@@ -14,6 +14,7 @@ func nativePlanningEnabled(p Profile) bool {
 	return err == nil && op.Parameters.Generation != nil && op.Parameters.Generation.NativeTools
 }
 
+// 使用供应商原生工具调用协议构造规划请求，再转换成项目统一的调用计划。
 func planNativeTools(ctx context.Context, provider ChatProvider, p Profile, input map[string]any, definitions []ToolDefinition) (ToolPlan, func(context.Context, []ToolRun) error, error) {
 	native, ok := provider.(NativeChatProvider)
 	if !ok {

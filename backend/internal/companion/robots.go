@@ -6,6 +6,7 @@ import (
 )
 
 // RobotProfile is a stable chat identity. Biography drafts are a separate library.
+// RobotProfile 将机器人身份与可复用的人物档案关联，允许不同机器人使用不同的称呼和对话设置。
 type RobotProfile struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
@@ -36,6 +37,8 @@ func (s Settings) robotProfiles() []RobotProfile {
 	}
 	return result
 }
+
+// 校验机器人之间的标识唯一性与档案引用，防止切换角色时误用其他机器人的配置。
 func (s *Settings) validateRobots() error {
 	if s.Robots == nil {
 		return nil

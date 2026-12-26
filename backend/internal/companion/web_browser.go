@@ -33,6 +33,8 @@ func localChrome() string {
 	}
 	return ""
 }
+
+// 根据运行配置选择本机浏览器或已有的远程调试端点。
 func browserChoice(v SearchSettings) (browserRuntime, error) {
 	mode := v.Browser
 	if mode == "" {
@@ -60,6 +62,7 @@ func browserChoice(v SearchSettings) (browserRuntime, error) {
 	return browserRuntime{}, httpError{422, "没有找到可用浏览器，请安装 Chrome、启动 browser 容器或配置远程 CDP"}
 }
 
+// 在限时上下文中使用浏览器，结束时释放本次访问持有的资源。
 func withBrowser(ctx context.Context, run browserRuntime, fn func(context.Context) error) error {
 	var alloc context.Context
 	var stop context.CancelFunc
@@ -100,6 +103,8 @@ func withBrowser(ctx context.Context, run browserRuntime, fn func(context.Contex
 // This path does not forward browser cookies, search API keys or arbitrary
 // request headers. Every redirect and subresource is subject to the same dialer.
 func (s *Server) interceptWeb(ctx context.Context) error { return s.routeWebRequests(ctx, false) }
+
+// 页面加载还会发起子资源请求，这些请求同样需要按网页访问规则处理。
 func (s *Server) routeWebRequests(ctx context.Context, search bool) error {
 	t := chromedp.FromContext(ctx).Target
 	events := cdp.Events(ctx, t, fetch.RequestPaused)
@@ -198,6 +203,7 @@ func browserStepScript(step browserStep) (string, error) {
  })(` + string(mustJSON(step)) + ")", nil
 }
 
+// 在页面中执行有限的交互步骤，最终返回可供模型使用的页面快照。
 func (s *Server) openWebPage(ctx context.Context, v SearchSettings, input browserRequest) (webPage, error) {
 	var page webPage
 	if _, e := webRequest(ctx, input.URL); e != nil {

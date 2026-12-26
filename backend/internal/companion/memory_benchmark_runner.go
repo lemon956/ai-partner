@@ -119,6 +119,7 @@ func (s *Server) benchmark(ctx context.Context, cfg Settings, in labRequest, cas
 	return s.runBenchmarkCases(ctx, cfg, in, cases, nil)
 }
 
+// 按题目依次构造场景并运行检查，收集可复核的逐题结果。
 func (s *Server) runBenchmarkCases(ctx context.Context, cfg Settings, in labRequest, cases []benchmarkCase, progress func(int)) benchmarkReport {
 	meter := labReport{Started: time.Now().UTC(), Models: map[string]string{}, Usage: []UsageRecord{}}
 	report := benchmarkReport{Protocol: benchmarkProtocol, Hash: benchmarkHash(), Clock: benchmarkStart, Started: meter.Started, Mode: in.Mode, Retrieval: in.Retrieval, Policy: in.Policy, Groups: map[string]*benchTotals{}}
@@ -157,6 +158,7 @@ func (s *Server) runBenchmarkCases(ctx context.Context, cfg Settings, in labRequ
 	return report
 }
 
+// 每题独立准备会话、证据和时间背景，执行写入及查询步骤后再核对预期状态。
 func (s *Server) benchmarkCase(ctx context.Context, cfg Settings, in labRequest, meter *labReport, c benchmarkCase, out *benchCaseReport) error {
 	clock := &labClock{at: benchmarkStart}
 	db, err := s.Store.newLabStore(ctx, clock)
@@ -346,6 +348,8 @@ func (run *labRunner) benchmarkContext(ctx context.Context, id string, p benchma
 	}
 	return messages, hits, nil
 }
+
+// 将结果映射回题目中的证据来源，避免用每次运行随机生成的数据库标识直接评分。
 func benchmarkSources(ctx context.Context, s *Store, turns map[string]int) (map[string][]int, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT e.memory_id,e.message_id FROM memory_evidence e JOIN messages m ON m.id=e.message_id WHERE m.role='user' ORDER BY m.sequence`)
 	if err != nil {

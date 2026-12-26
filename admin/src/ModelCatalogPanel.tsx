@@ -19,6 +19,7 @@ import ArkModelsDialog from './ArkModelsDialog';
 import {capabilityNames,modelRoleOrder,modelRoleDefinitions,modelConfigPageNames,invocationDefinitions} from '../../shared/model-framework.ts';
 import { catalogPageSecretReferences, endpointDependents, mergeCatalog, projectCatalog, rebaseCatalog, speechConfigurationIssue,synchronizeCatalogEditor } from './catalog-draft';
 
+// 模型可暂停并保留原绑定，提示用户哪些固定用途会暂时不可用。
 function modelSwitchHint(catalog:ModelCatalog,model:ModelProfile){
   const global=catalog.global_routing?.enabled;
   const fixed=modelRoleOrder.filter(role=>{
@@ -34,6 +35,7 @@ const suffix = () => crypto.randomUUID().slice(0, 8);
 const pathNames: Record<string, string> = { models:'模型目录', chat: '文字与图片理解', image: '图片生成', image_edit: '图片编辑', stt: '录音转文字', tts: '文字转语音', embedding: '向量嵌入', rerank: '重排',stt_stream:'实时语音转文字',tts_stream:'实时语音合成' };
 const roleDescriptions=Object.fromEntries(modelRoleOrder.map(role=>[role,modelRoleDefinitions[role].description])) as Record<ModelRole,string>;
 
+// 目录在服务、协议、模型和用途间共享。抽屉内的临时修改和页面已接受的草稿分层保存。
 export default function ModelCatalogPanel({ active=true, navigate, secretField, beforeSave, saved, fileRevision, blocked, page, secretsDirty, discardSecrets, dirtyChanged, keyReferences = [],billingReferences=[],pendingSecrets=[],secretDraft={},restoreSecretDraft }: {
 	 pendingSecrets?:string[]; secretDraft?:Record<string,string|null>; restoreSecretDraft:(value:Record<string,string|null>)=>void;
   active?:boolean;
@@ -64,6 +66,7 @@ export default function ModelCatalogPanel({ active=true, navigate, secretField, 
 	const [showArk,setShowArk]=useState(false);
   const [bindingGroup,setBindingGroup]=useState('chat');
   const [targetRole,setTargetRole]=useState<ModelRole>();
+  // 从概览跳转至功能模型时，先聚焦对应的绑定控件，再滚动到可视区域中间，完成后清除跳转目标。
   useEffect(()=>{
     if(!targetRole||page!=='bindings')return;
     const target=document.getElementById('binding-'+targetRole);
@@ -98,6 +101,7 @@ export default function ModelCatalogPanel({ active=true, navigate, secretField, 
   const updateModel = (id: string, patch: Partial<ModelProfile>) => setDraft({ ...draft, models: draft.models.map(m => m.id === id ? { ...m, ...patch } : m) });
   const activeAPI=draft.endpoints.find(e=>e.id===apiID)??draft.endpoints[0];
   const activeModel=draft.models.find(m=>m.id===modelID)??draft.models[0];
+  // 打开编辑器时同时记录密钥输入快照，取消该次编辑后可以恢复到进入抽屉之前的状态。
   const beginEditor=(kind:'apis'|'models'|'protocols',value:ModelCatalog)=>{setEditingDraft(structuredClone(value));setSecretCheckpoint({...secretDraft});setEditor(kind);setError('');setNotice('');};
   const finishEditor=()=>{setEditor(null);setEditingDraft(null);setSecretCheckpoint(null);setOperationError('');setCompatibilityError('');setConnectionPending(false);};
   const cancelEditor=()=>{if(secretCheckpoint)restoreSecretDraft(secretCheckpoint);finishEditor();setError('');setNotice('');};
@@ -109,6 +113,7 @@ export default function ModelCatalogPanel({ active=true, navigate, secretField, 
   const missingEndpoint=projected?.models.some(m=>!projected.endpoints.some(e=>e.id===m.endpoint_id));
   const saveReason=page==='apis'&&connectionPending?'还有未添加的连接参数，请先添加参数或清空输入':page==='models'&&operationError?operationError:page==='protocols'&&compatibilityError?compatibilityError:busy?'正在保存，请稍候':blocked?'请先处理配置同步提示':missingEndpoint?'新增服务尚未保存，请先到“服务连接与密钥”保存':saveIssue||(!pageDirty?'当前分类没有未保存的修改':'');
   const deletedItem=deleting?.kind==='apis'?endpoint(deleting.id):draft.models.find(m=>m.id===deleting?.id);
+  // 删除前同时检查普通用途引用和全局路由顺序，避免留下指向不存在模型的配置。
   const dependencies=deleting?.kind==='apis'?endpointDependents(draft,deleting.id):null;
   const referencedRoles=deleting?.kind==='apis'?[...new Set([...(dependencies?.roles||[]),...endpointDependents(base!,deleting.id).roles])]:Object.entries(draft.bindings).filter(([,b])=>b.model_id===deleting?.id).map(([role])=>role);
   const removedIDs=new Set(deleting?.kind==='apis'?dependencies?.models.map(m=>m.id):[deleting?.id]);
@@ -120,11 +125,13 @@ export default function ModelCatalogPanel({ active=true, navigate, secretField, 
       const remaining=draft.endpoints.filter(e=>e.id!==deleting.id);
       const oldEndpoint=endpoint(deleting.id);const keys=oldEndpoint?modelCredentialReferences(oldEndpoint):[];
       setDraft({...draft,endpoints:remaining,models:draft.models.filter(m=>!usesConnection(m,deleting.id))});
+      // 只清理已不再被其他端点引用的本地密钥草稿，共用凭据仍须保留。
       discardSecrets(keys.filter(key=>!remaining.some(e=>modelCredentialReferences(e).includes(key))));
     }else setDraft({...draft,models:draft.models.filter(m=>m.id!==deleting.id)});
     setDeleting(null);setEditor(null);setNotice('已从草稿移除，保存后生效。已保存的密钥保留，共用密钥的其他服务不受影响。');
   };
   const selectedPreset = options?.models.find(p => p.id === presetID);
+  // 复制服务预设时重新生成端点和模型标识，并同步修改引用，让同一预设可以多次添加。
   const addPreset = () => {
     if (!selectedPreset) return;
     if (draft.endpoints.length >= 40 || draft.models.length + selectedPreset.models.length > 64) { setError('API 或模型数量达到上限，请先移除不用的配置。'); return; }
@@ -135,6 +142,7 @@ export default function ModelCatalogPanel({ active=true, navigate, secretField, 
     editAPI(id,{ ...draft, endpoints: [...draft.endpoints, added.endpoint], models: [...draft.models, ...added.models] });setShowPresets(false);
     setError(''); setNotice(`正在配置 ${added.name}，尚未添加。保存服务时会一并保存预设的 ${added.models.length} 个模型，再到功能模型选择用途。`);
   };
+  // 保存以本次选定快照为准，重新校验目录及绑定，成功后再更新页面基准。
   const save=async(snapshot=draft)=>{
     const draft=snapshot;
     if(!base||!draft)return;setBusy(true);setError('');setNotice('');

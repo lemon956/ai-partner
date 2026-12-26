@@ -1,5 +1,6 @@
 import ConvertFBX from '../../frontend/src/avatar/fbx.worker?worker';
 
+// 把 FBX 转换交给工作线程，主界面可继续响应用户。取消、失败或完成后都需要释放线程。
 export function fbxToGlb(bytes:ArrayBuffer,signal:AbortSignal):Promise<ArrayBuffer>{
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted();

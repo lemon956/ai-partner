@@ -64,6 +64,7 @@ export struct Records {
     },6000)
   }
   aboutToDisappear(): void { this.revision++; clearInterval(this.timer) }
+  // 页面分类决定读取的资源路径和编辑动作，记忆、事件跟进和日程分别保存。
   private path(): string {
     return this.memory?'/memories':['/calendar/events','/notifications','/life-events'][this.tab]
   }
@@ -78,6 +79,7 @@ export struct Records {
     } catch (e) { if (rev===this.revision) this.error=message(e as Error) }
     finally { if (rev===this.revision) { this.loading=false;this.refreshing=false } }
   }
+  // 从页面进入连接流程时先检查本机系统日历权限，再刷新可用账户。
   private async connect(): Promise<void> {
     this.syncing='正在同步…'
     try {
@@ -135,6 +137,7 @@ export struct Records {
     if (mode==='source') this.source=await this.device.api.list('/memories/'+id(item)+'/recalls')
     this.sheet=true
   }
+  // 根据当前条目类型执行更新，提交完成后重新读取服务端确认的状态。
   private async update(method: string, payload: Obj={}, suffix: string='', path: string=''): Promise<void> {
     if (this.saving) return
     this.saving=true
@@ -156,6 +159,7 @@ export struct Records {
       await this.update('POST',{confirmation:str(impact,'confirmation')},'/purge')
     }
   }
+  // 单独提交记忆使用范围，避免编辑可见性时意外覆盖原有事实内容。
   private saveScope(): void {
     if (this.scopeIndex>0&&!this.owner) {toast('请选择机器人');return}
     this.update('PATCH',{scope:scopes[this.scopeIndex],companion_id:this.scopeIndex?this.owner:''},'/visibility')
@@ -171,6 +175,7 @@ export struct Records {
     const names=e['participants'] as string[]
     return [str(e,'title'),names?names.join('、'):'',str(e,'location'),str(e,'summary'),str(e,'user_expressed_feeling'),str(e,'meaning')].filter((v:string)=>!!v).join('\n')
   }
+  // 按当前记录类型整理编辑字段，日期时间和日历目标仅在相应场景中使用。
   private async save(): Promise<void> {
     if (!this.text.trim()) { toast('请先填写内容'); return }
     const method=id(this.item)?'PUT':'POST'

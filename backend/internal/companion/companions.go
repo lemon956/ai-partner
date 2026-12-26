@@ -38,6 +38,8 @@ func companionOptions(settings Settings) []Companion {
 	}
 	return result
 }
+
+// 按会话所属的机器人解析人设，避免用户切换当前机器人后改变旧会话的身份。
 func resolveCompanion(settings Settings, id string) (companionIdentity, error) {
 	robots := settings.robotProfiles()
 	if id == "" {
@@ -53,6 +55,8 @@ func resolveCompanion(settings Settings, id string) (companionIdentity, error) {
 	}
 	return companionIdentity{}, httpError{422, "机器人未启用或不存在，请在后台的机器人管理中启用"}
 }
+
+// 为侧边栏组装可用机器人及对应的会话信息，客户端据此恢复最近对话。
 func (s *Server) companionList(w http.ResponseWriter, r *http.Request) error {
 	settings, err := s.currentSettings(r.Context())
 	if err != nil {
@@ -140,6 +144,8 @@ func (s *Store) createCompanionConversation(ctx context.Context, kind, id string
 	_, err := s.db.ExecContext(ctx, `INSERT INTO conversations(id,title,created_at,updated_at,kind,call_status,companion_id,companion_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, v.ID, v.Title, v.CreatedAt, v.UpdatedAt, v.Kind, v.CallStatus, id, string(identity))
 	return v, err
 }
+
+// 将当前机器人的称呼和角色设置应用到本次请求，保留全局共享的个人偏好。
 func (s *Server) companionSettings(ctx context.Context, id string, settings Settings) (Settings, error) {
 	if err := s.requireConversation(ctx, id); err != nil {
 		return settings, err

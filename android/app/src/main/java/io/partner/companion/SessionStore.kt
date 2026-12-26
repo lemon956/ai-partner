@@ -11,10 +11,12 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+// 连接快照携带版本信息，异步任务可以判断原服务是否仍然是用户当前选中的服务。
 data class Connection(val base: String, val token: String, val revision: Long)
 
 data class SavedService(val base:String,val label:String,val connected:Boolean)
 
+// 本机保存多个个人服务及客户端偏好，访问凭据的生命周期与对应服务记录绑定。
 class SessionStore(context: Context) {
     val preferences = context.getSharedPreferences("partner-client", Context.MODE_PRIVATE)
     private var revision = 0L
@@ -47,6 +49,7 @@ class SessionStore(context: Context) {
         return Connection(base,token,revision)
     }
     // Keep the original active record readable by background workers and older installs.
+    // 当前连接单独提供给请求层，管理列表可同时显示其他已保存的服务。
     private fun active()=obj("base" to preferences.getString("server",""),"label" to preferences.getString("service.label",""),
         "credential" to preferences.getString("credential",""),"expires" to preferences.getString("expires",""))
     private fun others()=runCatching {org.json.JSONArray(preferences.getString("services","[]")).objects()}.getOrDefault(emptyList())
@@ -81,6 +84,7 @@ class SessionStore(context: Context) {
         check(edit.putString("services",org.json.JSONArray(others().filterNot {it.optString("base")==base}).toString()).commit())
         if(cachedBase==base){cachedEnvelope="";cachedToken=""}
     }
+    // 切换活动服务后更新连接版本，旧请求的返回值不能再写入新服务页面。
     private fun activate(record:org.json.JSONObject) {
         val base=record.getString("base")
         val rest=(listOf(active())+others()).filter {it.optString("base").isNotEmpty()&&it.optString("base")!=base}.distinctBy {it.optString("base")}

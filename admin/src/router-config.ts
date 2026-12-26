@@ -15,6 +15,7 @@ const id = (prefix: string) =>
   prefix +
   '-' +
   Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, '0')).join('');
+// 将后端策略标识映射为界面名称，实际排序逻辑由服务端执行。
 export const strategies: Record<string, string> = {
   priority: '按成员顺序',
   weighted: '按权重分流',
@@ -97,6 +98,7 @@ export const availableRoles = (o: RouterOperation) =>
   modelRoleOrder.filter(
     (role) => modelRoleDefinitions[role].capability === o.capability && !purposeModeIssue(role, o.invocation),
   );
+// 添加成员时同时维护关联操作可用的目标，避免配置里只增加成员却无法选用。
 export function addMember(cfg: RouterConfig, m: ModelProfile, operationID?: string): RouterConfig {
   const member = { ...structuredClone(m), id: id('member'), base_url: '', api_key_env: '' };
   const first = Object.values(member.operations || {})[0];
@@ -123,6 +125,7 @@ export function addMember(cfg: RouterConfig, m: ModelProfile, operationID?: stri
     }),
   };
 }
+// 移除成员时同步处理对应目标与规则引用，避免保留悬空的模型标识。
 export function removeMember(cfg: RouterConfig, member: string): RouterConfig {
   return {
     ...cfg,

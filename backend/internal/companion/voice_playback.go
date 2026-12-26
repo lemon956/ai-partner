@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+// VoicePlayback 记录客户端实际播放到的位置，让下一轮知道上一段回答有多少已经被听到。
 type VoicePlayback struct {
 	MessageID         string `json:"message_id"`
 	SentBytes         int64  `json:"sent_bytes"`
@@ -43,6 +44,8 @@ func (s *Server) voicePlaybackAPI(w http.ResponseWriter, r *http.Request) error 
 	}
 	return err
 }
+
+// 根据播放进度补充上下文，避免助手默认用户听完了被中途打断的整段回答。
 func (s *Store) annotateVoiceContext(ctx context.Context, conversation string, messages []Message) error {
 	records, err := s.voicePlayback(ctx, conversation)
 	if err != nil {

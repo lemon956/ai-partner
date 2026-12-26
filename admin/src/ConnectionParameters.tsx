@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import type {ModelEndpoint} from './api';
+// 将额外连接参数按键值对编辑，区分仍在输入的临时行与已经加入配置的字段。
 export default function ConnectionParameters({headers,query,changed,pendingChanged}:{headers:Record<string,string>;query:Record<string,string>;changed:(patch:Partial<ModelEndpoint>)=>void;pendingChanged?:(pending:boolean)=>void}){
  const [key,setKey]=useState(''),[value,setValue]=useState(''),[target,setTarget]=useState<'headers'|'query'>('headers'),[error,setError]=useState('');
  useEffect(()=>{pendingChanged?.(!!(key||value));},[key,value,pendingChanged]);

@@ -17,6 +17,7 @@ import (
 
 const maxOutputImageBytes = 12 << 20
 
+// ProviderDelta 描述模型一次增量，有可能只包含媒体而没有正文，消费端需分别处理。
 type ProviderDelta struct {
 	avatarActions []avatarAction
 	Audio         *ReplyAudio
@@ -47,6 +48,7 @@ func validateOutputImage(v ImageInput) error {
 }
 
 // Never forward model API credentials to image URLs returned by an upstream service.
+// 把远程地址或内嵌图片转换为可保存的输出，统一检查类型和大小。
 func resolveOutputImage(ctx context.Context, value string) (ImageInput, error) {
 	var data []byte
 	mime := ""
@@ -163,6 +165,8 @@ func decodeImagePrefix(raw string) []byte {
 	v, _ := base64.StdEncoding.DecodeString(raw)
 	return v
 }
+
+// SaveAssistantImages 按助手消息保存当前累计的图片，保证刷新会话后仍能查看已生成的内容。
 func (s *Store) SaveAssistantImages(ctx context.Context, id string, images []ImageInput) error {
 	if len(images) > 4 {
 		return ProviderError("助手每轮最多返回 4 张图片")

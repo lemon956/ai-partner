@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 
+// 原生页面共用的语义色。主题切换在此计算实际颜色，业务页面只选择背景、正文和强调色等用途。
 object Palette {
     var dark=false; private set
     var sky=false; private set
@@ -54,8 +55,10 @@ object Palette {
     val callMuted=Color.rgb(194,201,210)
 }
 
+// 统一定义间距和触摸尺寸，图标可以较小，但外围点击区域仍需方便手指操作。
 object UiSpace { const val xs=4;const val sm=8;const val md=12;const val page=20;const val section=24;const val large=32 }
 
+// 用画布绘制各页面共用的线性图标，按控件尺寸缩放路径以适配不同屏幕密度。
 /** App-owned vector strokes; no icon font, image service, or cross-platform runtime. */
 class Glyph(private val name:String,private val color:Int=Palette.ink,private val stroke:Float=1.7f):Drawable() {
     override fun draw(canvas:Canvas) {
@@ -133,6 +136,7 @@ fun MainActivity.caption(text:String)=label(text,13).apply { setTextColor(Palett
 fun MainActivity.primaryButton(title:String,action:()->Unit)=button(title,action).apply { setTextColor(Palette.onAccent);background=ripple(Palette.accent,16);layoutParams=LinearLayout.LayoutParams(-1,dp(52)).apply { topMargin=dp(12) };typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL) }
 fun MainActivity.sectionTitle(title:String) { body.addView(caption(title).apply { setPadding(dp(4),dp(20),0,dp(10));letterSpacing=.035f }) }
 fun MainActivity.divider(parent:LinearLayout=body) { parent.addView(View(this).apply { setBackgroundColor(Palette.line) },LinearLayout.LayoutParams(-1,dp(1)).apply { leftMargin=dp(4);rightMargin=dp(4) }) }
+// 通用设置行把主标题、说明、尾部状态和点击行为组合在同一行，减少页面间的布局偏差。
 fun MainActivity.listRow(parent:LinearLayout=body,title:String,subtitle:String="",glyph:String="",trailing:String="",action:()->Unit):LinearLayout {
     val row=row().apply { minimumHeight=dp(72);setPadding(dp(6),dp(8),dp(6),dp(8));background=ripple();isClickable=true;isFocusable=true;contentDescription=listOf(title,subtitle).filter { it.isNotBlank() }.joinToString("，");setOnClickListener { try { action() } catch(e:Exception) { alert("操作未完成",friendly(e)) } } }
     if(glyph.isNotEmpty())row.addView(icon(glyph,Palette.accent,22),LinearLayout.LayoutParams(dp(22),dp(22)).apply { rightMargin=dp(14) })

@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {enablePush,disablePush} from './push';
 import type {ClientPreferences} from '../../shared/client-preferences.ts';
 import './client-settings.css';
+// 客户端页面只负责当前浏览器的行为偏好与设备功能，服务端模型和网关在管理后台维护。
 export default function ClientSettings({value,changed,error,connected}:{value:ClientPreferences;changed:(patch:Partial<ClientPreferences>)=>void;error:string;connected:boolean}){
  const [pushBusy,setPushBusy]=useState(false),[pushMessage,setPushMessage]=useState('');
  async function push(enable:boolean){setPushBusy(true);try{await (enable?enablePush():disablePush());setPushMessage(enable?'此浏览器已订阅关心与费用通知':'此浏览器已停用推送');}catch(e){setPushMessage((e as Error).message);}finally{setPushBusy(false);}}

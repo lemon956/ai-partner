@@ -1,3 +1,4 @@
+/* 链路视图的阶段标签和时间轴按行对齐，横向位置与宽度由请求起始时间和耗时计算。 */
 .tr-page{--tr-line:var(--border);--tr-dim:var(--text-muted);--tr-accent:var(--accent-text);--tr-soft:var(--accent-soft);--tr-card:#fff;--tr-ink:var(--text-primary);color:var(--tr-ink);min-width:0;font-size:14px;font-variant-numeric:tabular-nums;container-type:inline-size}
 .tr-page button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 12px;min-height:32px;line-height:1.45;border-radius:10px;background:transparent;color:inherit;border:1px solid var(--tr-line);font-size:13px;box-shadow:none;font-weight:500}
 .tr-page :is(button,summary):focus-visible{outline:2px solid var(--tr-accent);outline-offset:-2px}

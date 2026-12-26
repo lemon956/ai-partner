@@ -13,6 +13,7 @@ func restrictedMemory(m Memory) bool {
 
 // Only the current utterance can authorize a restricted fact, never a topic
 // from a summary, an embedding match, or a pin.
+// 判断用户是否直接询问这条记忆，作为允许明说受限事实的重要条件。
 func directMemoryQuestion(query string, m Memory) bool {
 	q := strings.ToLower(strings.TrimSpace(query))
 	for _, veto := range []string{"别提", "不想聊", "不要提", "别主动", "不要主动", "不想谈", "别再说", "不许说", "忘掉", "忘记", "不要再", "don't mention", "do not mention", "forget "} {
@@ -60,6 +61,7 @@ func directMemoryQuestion(query string, m Memory) bool {
 	return false
 }
 
+// 结合使用策略、用户当前意图、最近提及情况和到期事件决定如何在对话中使用记忆。
 func memoryDecision(m Memory, query string, recent, due bool) string {
 	direct := directMemoryQuestion(query, m)
 	if restrictedMemory(m) && !direct {
@@ -101,6 +103,7 @@ func (s *Store) recentUses(ctx context.Context, bot string) (map[string]bool, er
 	return seen, rows.Err()
 }
 
+// 记录实际使用情况供后续控制重复提及频率，这类记录不会增加事实证据。
 func (s *Store) recordUses(ctx context.Context, message string, items []Memory) error {
 	if len(items) == 0 {
 		return nil

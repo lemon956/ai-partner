@@ -22,6 +22,8 @@ func generationProtocolDefinitions() []ProtocolDefinition {
 		{ID: "ollama.chat", Name: "文字对话与图片理解 · Ollama", Version: 1, Capabilities: caps, Invocations: modes, Transport: "http", Framing: "json / ndjson", ModelField: "model_id", Paths: map[string]string{"chat": "/api/chat"}},
 	}
 }
+
+// 组装不同文本生成协议的请求，完整响应和流式响应共用增量回调接口。
 func runGenerationProtocol(ctx context.Context, p *CompatibleProvider, profile Profile, messages []ModelMessage, emit func(ProviderDelta) error) (resultErr error) {
 	meter := p.meter(ctx, profile)
 	defer func() { meter.err = resultErr; meter.finish() }()
@@ -278,6 +280,8 @@ func runGenerationProtocol(ctx context.Context, p *CompatibleProvider, profile P
 	}
 	return nil
 }
+
+// 处理各平台响应结构的差异，提取模型文字及结束信号，避免将协议控制信息送进聊天正文。
 func decodeGenerationEvent(protocol string, data []byte, stream bool) (string, bool, error) {
 	var value map[string]json.RawMessage
 	if json.Unmarshal(data, &value) != nil {

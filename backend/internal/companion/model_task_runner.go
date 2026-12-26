@@ -17,6 +17,8 @@ type ModelTaskProgress struct {
 	State string `json:"state"`
 	Text  string `json:"text,omitempty"`
 }
+
+// PollingProtocol 提交一次任务，后续用远端标识查询进度。调度、超时与取消交给上层统一控制。
 type PollingProtocol interface {
 	Submit(context.Context, *CompatibleProvider, Profile, string, string) (string, error)
 	Query(context.Context, *CompatibleProvider, Profile, string) (string, bool, error)
@@ -119,6 +121,7 @@ func standardASRRequest(ctx context.Context, p *CompatibleProvider, profile Prof
 }
 
 // The runner owns waiting and cancellation. The protocol only implements wire semantics.
+// 按模型执行模式启动轮询任务，把异步供应商接口衔接到需要等待最终结果的业务流程。
 func runPollingTask(ctx context.Context, p *CompatibleProvider, profile Profile, protocol PollingProtocol, id, audioURL string) (string, error) {
 	if _, err := protocol.Submit(ctx, p, profile, id, audioURL); err != nil {
 		return "", err

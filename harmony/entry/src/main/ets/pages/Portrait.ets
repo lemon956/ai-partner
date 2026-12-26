@@ -38,6 +38,7 @@ export struct PortraitSurface {
     this.deadline=setTimeout(()=>this.fail(),15000)
   }
   aboutToDisappear(): void { this.dispose() }
+  // 页面销毁后解除与渲染器的关联，防止定时器继续向已释放的页面发送姿态。
   private dispose(): void {
     this.closed=true
     clearInterval(this.timer)
@@ -50,6 +51,7 @@ export struct PortraitSurface {
     this.dispose()
     this.result(reason)
   }
+  // 定期把通话阶段、音量和动作进度送给形象渲染器，减少逐音频分片触发的界面更新。
   private tick(): void {
     if(this.closed)return
     const age=Date.now()-this.demo
@@ -84,6 +86,7 @@ export struct PortraitSurface {
     else if(typeof value==='string' && value.startsWith('error:'))this.fail(value)
     else if(value==='failed')this.fail()
   }
+  // 将本机可用模型关联到渲染页，在页面和模型都准备就绪后再更新使用状态。
   private attach(): void {
     if(this.closed || this.port)return
     try {
@@ -164,6 +167,7 @@ export struct PortraitEditor {
     this.demo=0
     this.version++
   }
+  // 保存用户调整的展示参数，和后台管理的原始模型资源分开维护。
   private async save(): Promise<void> {
     if(this.busy || this.state==='failed' || this.state==='loading')return
     this.busy=true

@@ -8,10 +8,12 @@ export default function GatewayPanel({value,changed,revision,dirty,blocked,appli
  const [state,setState]=useState<GatewayState|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState(''),[preview,setPreview]=useState<{caddyfile:string;public_url:string}|null>(null);
  const g={...defaultGateway,...value};
  const set=(patch:Partial<GatewayOptions>)=>{setMessage('');setPreview(null);changed({...g,...patch});};
+ // 读取服务端当前入口、网关执行状态和回执，页面草稿和已应用配置需要分开显示。
  async function load(){try{setState(await api<GatewayState>('/admin/gateway'));}catch(e){setError((e as Error).message);}}
  useEffect(()=>{void load();},[]);
  const mismatch=!!state&&(g.http_port!==state.http_port||g.https_port!==state.https_port);
  const same=!!state?.applied&&JSON.stringify(state.applied.options)===JSON.stringify(g);
+ // 分派预览、应用与下载操作，反馈中区分配置已生成和网关已实际生效。
  async function action(kind:'preview'|'apply'|'bundle'){
   setBusy(kind);setError('');setMessage('');
   try{

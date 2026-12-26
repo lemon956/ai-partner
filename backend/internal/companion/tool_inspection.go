@@ -12,6 +12,7 @@ import (
 
 // Facts are an allow-listed projection, not a replay of tool results. In
 // particular, do not propagate arguments, page text, URLs, errors or MCP data.
+// 只保留可以核实的执行事实，区分对外的工具名、实际使用的搜索服务和页面来源。
 type toolFact struct {
 	TurnsAgo int      `json:"turns_ago"`
 	At       string   `json:"at,omitempty"`
@@ -125,6 +126,7 @@ func attemptLabel(step searchAttempt) string {
 	return searchLabel(step.Source) + "（" + outcome + "）"
 }
 
+// 按各类工具的结果格式提取运行信息，避免把配置中的首选服务误认为实际命中的服务。
 func toolFactFor(run ToolRun) toolFact {
 	f := toolFact{Tool: run.Name, State: run.State, At: run.CreatedAt}
 	if !publicToolName.MatchString(f.Tool) {
@@ -179,6 +181,7 @@ func toolFactFor(run ToolRun) toolFact {
 // Only visible turns within this bot's chat or this particular call. A call
 // opener is the one search that has no user message. Never join arbitrary
 // orphaned tool runs (including those whose source message was deleted).
+// 读取当前对话较早轮次的工具调用，用于回答用户对先前操作来源的追问。
 func (s *Store) recentToolFacts(ctx context.Context, conversation string, before int64) []toolFact {
 	if conversation == "" || before <= 0 {
 		return nil
@@ -264,6 +267,7 @@ func (s *Server) inspectDefinitions(defs []ToolDefinition, settings ToolSettings
 
 // Prefer current results over optional history and capabilities. Keep provenance
 // even when long web pages have to be omitted from the final answer context.
+// 按剩余上下文预算组合本轮结果和近期事实，控制外部工具返回内容的长度。
 func (view toolInspection) answerData(runs []ToolRun, notice, request string, budget int) []byte {
 	data := map[string]any{"runs": runs, "notice": notice, "current_request": request, "confirmed_actions": toolCompletionReceipt(runs), "calendar_delivery": "system_calendar_only"}
 	if len(runs) > 0 {

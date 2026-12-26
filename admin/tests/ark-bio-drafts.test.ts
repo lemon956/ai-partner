@@ -5,6 +5,7 @@ import {rebaseCatalog} from '../src/catalog-draft.ts';
 import {draftOf,rebaseCommitted} from '../src/config-draft.ts';
 import {blankBiography,type CompanionBiography} from '../../shared/biography.ts';
 import {biographyDraftID,hasBiographyEdits} from '../src/biography-draft.ts';
+// 模型批量导入只更新已选项目，同时保留其他服务和模型尚未提交的编辑内容。
 test('bulk discovered model imports keep local model and endpoint drafts without changing bindings',()=>{
  const base={revision:1,endpoints:[{id:'ark',name:'Ark'}],models:[{id:'existing',name:'Original'}],bindings:{chat:{model_id:'existing'},memory:{model_id:'existing'}}} as unknown as ModelCatalog;
  const local=structuredClone(base);local.models[0].name='Unsaved model name';local.endpoints[0].name='Unsaved connection name';

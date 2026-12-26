@@ -16,6 +16,7 @@ const reasons:Record<string,string>={boundary:'权限或有效期限制',thresho
 const stages:Record<string,string>={ok:'正常',unavailable:'不可用，已降级',too_few:'无需重排',not_configured:'未启用',no_index:'索引未就绪'};
 const pairs=(d:Record<string,number>,labels:Record<string,string>)=>Object.entries(d).map(([k,n])=>(labels[k]??k)+' '+n).join('　');
 
+// 将一次查询的各路候选、排序结果和进入提示词的情况串联展示，辅助解释最终命中。
 export default function Trace({trace:t}:{trace?:RetrievalTrace}){
   if(!t?.strategy)return null;
   return <details className="retrieval-trace">

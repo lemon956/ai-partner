@@ -21,6 +21,7 @@ type adminConfig struct {
 	PasswordHash string `json:"password_hash,omitempty"`
 }
 
+// 解析部署提供的管理账号与密码来源，避免把账号初始化变成面向公网的首次访问操作。
 func configuredAdmin(file *adminConfig) adminConfig {
 	env := adminConfig{
 		Username:     os.Getenv("PARTNER_ADMIN_USERNAME"),
@@ -45,6 +46,7 @@ func validateAdminPassword(password []byte) error {
 // Fixed parameters, matching adminHash. Never derive memory or CPU limits from input.
 const adminHashPrefix = "$argon2id$v=19$m=65536,t=3,p=1$"
 
+// HashAdminPassword 用于离线生成可保存的密码摘要，校验时从中读取对应的算法参数。
 func HashAdminPassword(password []byte) (string, error) {
 	if err := validateAdminPassword(password); err != nil {
 		return "", err
@@ -101,6 +103,7 @@ func (a adminConfig) validate(clientToken string) error {
 
 // SyncAdminAccount runs before the HTTP listener starts. An unchanged deployment
 // must keep its sessions, failed-attempt counter, and cooldown across restarts.
+// SyncAdminAccount 在启动时将部署中的管理员配置与数据库状态对齐，处理已有账号的凭据变更。
 func (m *ConfigManager) SyncAdminAccount(ctx context.Context, store *Store) error {
 	m.mu.RLock()
 	account := configuredAdmin(m.document.Admin)

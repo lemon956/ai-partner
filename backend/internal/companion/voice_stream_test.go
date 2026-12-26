@@ -257,6 +257,8 @@ func readVoice(t *testing.T, ctx context.Context, c *websocket.Conn, kind string
 		}
 	}
 }
+
+// 组合重复最终识别结果、插话与记忆调用，检查同一句发言只形成一个有效轮次。
 func TestRealtimeVoiceFinalDedupBargeInAndSharedChatMemory(t *testing.T) {
 	var calls atomic.Int32
 	chat := providerFunc(func(ctx context.Context, _ Profile, _ []ModelMessage, emit func(string) error) error {
@@ -333,6 +335,7 @@ func TestRealtimeVoiceFinalDedupBargeInAndSharedChatMemory(t *testing.T) {
 	_ = wsWrite(ctx, conn, map[string]string{"type": "session.stop"})
 }
 
+// 验证一次性票据、来源限制与原登录会话撤销，防止签发后的票据绕过后续身份检查。
 func TestVoiceTicketOneUseOriginAndRevokedSession(t *testing.T) {
 	app, remote := voiceTestApp(t, providerFunc(func(context.Context, Profile, []ModelMessage, func(string) error) error { return nil }))
 	conversation := voiceJSON(t, remote, "/api/conversations", "owner-fixture", map[string]string{"kind": "call"})["id"].(string)
@@ -373,6 +376,7 @@ func TestVoiceTicketOneUseOriginAndRevokedSession(t *testing.T) {
 	}
 }
 
+// 模拟慢速播放器，未收到音频消费确认前发送窗口应保持受限。
 func TestPCMWindowRequiresConsumptionAcknowledgements(t *testing.T) {
 	window := newPCMWindow()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
@@ -390,6 +394,7 @@ func TestPCMWindowRequiresConsumptionAcknowledgements(t *testing.T) {
 	}
 }
 
+// 手动打断或关闭自动打断时，晚到的最终识别结果也不能中止当前播报。
 func TestRealtimeManualOrDisabledInterruptionIgnoresFinalWithoutSpeechOnset(t *testing.T) {
 	for _, mode := range []string{"manual", "disabled"} {
 		t.Run(mode, func(t *testing.T) {
@@ -451,6 +456,7 @@ func TestRealtimeManualOrDisabledInterruptionIgnoresFinalWithoutSpeechOnset(t *t
 	}
 }
 
+// 覆盖鸿蒙原生连接省略端口的兼容情况，同时保留对原生票据的要求。
 func TestHarmonyVoicePortlessOriginAndNativeTicket(t *testing.T) {
 	_, remote := voiceTestApp(t, providerFunc(func(context.Context, Profile, []ModelMessage, func(string) error) error { return nil }))
 	conversation := voiceJSON(t, remote, "/api/conversations", "owner-fixture", map[string]string{"kind": "call"})["id"].(string)

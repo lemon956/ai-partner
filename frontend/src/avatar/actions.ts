@@ -7,6 +7,7 @@ export const actionNames = {
 export type AvatarAction = {name:keyof typeof actionNames; start_ms:number; duration_ms:number};
 export type ActionSample = {name:AvatarAction['name']; progress:number; weight:number; duration:number};
 
+// 在渲染前校验动作名称、开始时间和持续时长，忽略无法执行的控制数据。
 export function readActions(value:unknown): AvatarAction[] {
   if(typeof value==='string'){
     if(value.length>512)return [];
@@ -27,6 +28,7 @@ export function readActions(value:unknown): AvatarAction[] {
   return result;
 }
 
+// 以当前播放时间采样动作强度，进入和离开动作时平滑过渡，减少突然跳姿。
 export function sampleAction(plan:readonly AvatarAction[],playedMS:number):ActionSample|undefined {
   if(!Number.isFinite(playedMS) || playedMS<0)return;
   for(const cue of plan) {

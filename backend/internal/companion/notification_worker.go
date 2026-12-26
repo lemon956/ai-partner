@@ -20,6 +20,7 @@ import (
 	webpush "github.com/SherClockHolmes/webpush-go"
 )
 
+// ToolWorker 负责对话请求结束后仍要执行的工作，包括操作回执、长期跟进、预算检查和通知投递。
 type ToolWorker struct {
 	Store   *Store
 	Manager *ConfigManager
@@ -52,6 +53,8 @@ func (w *ToolWorker) Run(ctx context.Context) {
 		}
 	}
 }
+
+// RunOnce 使用同一个时间基准执行本轮检查，便于在测试中稳定重现跨日和延迟场景。
 func (w *ToolWorker) RunOnce(ctx context.Context, at time.Time) error {
 	if err := w.Store.settleOperations(ctx); err != nil && ctx.Err() == nil {
 		slog.Warn("operation receipt check deferred")
@@ -81,6 +84,7 @@ func (w *ToolWorker) RunOnce(ctx context.Context, at time.Time) error {
 			break
 		}
 	}
+	// 进程在外部写入过程中退出时无法判断副作用是否发生，保留业务记录并标注结果待核对。
 	// Never blindly repeat an external write after a process crash. Durable business rows
 	// remain available for inspection; stale tool cards report an uncertain outcome.
 	if _, err := w.Store.db.ExecContext(ctx, `UPDATE tool_runs SET state='failed',error='服务在执行期间中断，结果需要核对，请查看提醒、日程或外部服务后再操作',updated_at=now() WHERE state='running' AND updated_at<now()-interval '5 minutes'`); err != nil {
@@ -99,6 +103,7 @@ type delivery struct {
 	Due                                                                       time.Time
 }
 
+// 根据本地作息计算静默结束时刻，需考虑跨越午夜的时间段。
 func quietUntil(at time.Time, settings ToolSettings) time.Time {
 	q := settings.Notifications
 	if q.QuietStart == "" || q.QuietEnd == "" || q.QuietStart == q.QuietEnd {
@@ -130,6 +135,8 @@ func quietUntil(at time.Time, settings ToolSettings) time.Time {
 func outboundClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
+
+// 领取投递任务后复核当前状态，避免继续发送已取消或修改的通知。
 func (w *ToolWorker) deliverOne(ctx context.Context, at time.Time, settings ToolSettings) (bool, error) {
 	var d delivery
 	d.Token = identifier()
@@ -166,6 +173,7 @@ func (w *ToolWorker) deliverOne(ctx context.Context, at time.Time, settings Tool
 	}
 	work, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
+	// 最后一次检查和真正送达之间仍有时间差，稳定的投递标识供接收方识别重复请求。
 	// A cancellation/version change after this check can race an external send;
 	// providers receive a stable delivery ID to deduplicate ambiguous retries.
 	var valid bool

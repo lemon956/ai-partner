@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 )
 
+// 将协议描述转换为运行时可用的描述信息，避免每次调用模型时重新解析源文件。
 func main() {
 	input := flag.String("input", "", "protoc --include_imports --descriptor_set_out 产生的文件")
 	output := flag.String("output", "", "写入 JSON 文件；不填则写到标准输出")

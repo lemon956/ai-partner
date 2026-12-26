@@ -8,6 +8,7 @@ import java.io.ByteArrayInputStream
 import java.io.InputStreamReader
 
 class ProtocolTest {
+    // 对照真实 WAV 文件结构检查录音编码和长度，避免文件后缀正确但数据无法解码。
     @Test fun compatibilityRecordingHasActualPcmWavFormatAndLength() {
         val pcm=byteArrayOf(1,0,-1,-1)
         val value=SegmentedVoice.wav(pcm)
@@ -16,6 +17,7 @@ class ProtocolTest {
         assertEquals(16000,header.getInt(24));assertEquals(32000,header.getInt(28));assertEquals(4,header.getInt(40))
         assertArrayEquals(pcm,value.copyOfRange(44,value.size))
     }
+    // 规范化连接地址时保留反向代理前缀，拒绝把登录凭据写在 URL 里。
     @Test fun addressesKeepProxyRootAndRejectEmbeddedCredentialsOrRelativePaths() {
         assertEquals("http://192.168.0.100:8000",ServerAddress.fromHost("192.168.0.100","8000"))
         assertEquals("https://example.org:8443/partner",ServerAddress.normalize(" https://example.org:8443/partner/api/ "))

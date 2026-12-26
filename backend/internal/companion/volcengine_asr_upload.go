@@ -20,6 +20,7 @@ import (
 
 // This driver accepts a complete local recording and sends binary audio packets.
 // It is a separate operation from URL-based file tasks and JSON-event live ASR.
+// 将录音文件通过流式识别协议提交，按音频实际格式切片，并等待最后的转写结果。
 func (p *CompatibleProvider) saucTranscribe(ctx context.Context, v Profile, audio []byte, name string) (text string, resultErr error) {
 	meter := p.meter(ctx, v)
 	meter.measurePCM(audio)
@@ -197,6 +198,7 @@ func (p *CompatibleProvider) saucDial(ctx context.Context, v Profile) (*websocke
 	return conn, req, wire, nil
 }
 
+// 编码识别请求帧，协议头中的类型和标志决定后续负载如何解释。
 func saucPacket(kind byte, sequence int32, payload []byte, final bool) []byte {
 	var packed bytes.Buffer
 	compress := gzip.NewWriter(&packed)
@@ -232,6 +234,7 @@ func readSAUC(ctx context.Context, conn *websocket.Conn) (saucFrame, error) {
 	return parseSAUC(data)
 }
 
+// 按响应类型检查长度、序号和压缩格式，解析异常时不继续读取无效的负载。
 func parseSAUC(data []byte) (saucFrame, error) {
 	bad := func() (saucFrame, error) {
 		return saucFrame{}, ProviderError("识别服务返回了无效二进制数据包。")
@@ -326,6 +329,8 @@ func (m *usageMeter) measurePCM(data []byte) {
 		m.record.Units["audio_seconds"] = float64(size*8) / float64(rate*channels*bits)
 	}
 }
+
+// 逐块定位 WAV 格式与数据区，兼容带附加元数据的文件，不能假设音频总从固定偏移开始。
 func readPCMInfo(data []byte, payloadSize *int64) (rate, channels, bits int, err error) {
 	bad := ProviderError("WAV 录音头无效或不受支持，请使用 PCM WAV 录音。")
 	if len(data) < 12 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WAVE" || uint64(binary.LittleEndian.Uint32(data[4:8]))+8 > uint64(len(data)) {

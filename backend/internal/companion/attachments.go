@@ -17,6 +17,7 @@ import (
 
 const maxAttachmentBytes = 32 << 20
 
+// MessageAttachment 在消息中只保存附件的描述和引用，大文件内容通过独立接口读取。
 type MessageAttachment struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -76,6 +77,8 @@ func attachmentKind(data []byte, name, claimed string) (string, string, error) {
 	}
 	return "file", "application/octet-stream", nil
 }
+
+// 上传后先保存为可引用资源，等用户真正发送消息时再绑定到具体轮次。
 func (s *Store) saveAttachment(ctx context.Context, name, claimed string, data []byte, messageID string) (MessageAttachment, error) {
 	kind, contentType, e := attachmentKind(data, name, claimed)
 	if e != nil {
@@ -155,6 +158,8 @@ func (s *Server) getAttachment(w http.ResponseWriter, r *http.Request) error {
 	http.ServeContent(w, r, a.Name, time.Time{}, bytes.NewReader(a.Data))
 	return nil
 }
+
+// 发送前核对附件归属和媒体类型，将可供模型消费的内容整理到本次输入。
 func (s *Server) prepareAttachments(ctx context.Context, settings Settings, ids []string) ([]MessageAttachment, error) {
 	if len(ids) > 4 {
 		return nil, httpError{422, "每轮最多4个文件"}
@@ -220,6 +225,8 @@ func (s *Server) prepareAttachments(ctx context.Context, settings Settings, ids 
 	}
 	return out, nil
 }
+
+// 按上下文需要恢复历史附件，支持用户在后续消息中继续询问先前发过的文件。
 func (s *Store) hydrateAttachmentContext(ctx context.Context, messages []ModelMessage, assistantVideo bool) error {
 	videoBudget, imageBudget := 1, 4
 	for i := len(messages) - 1; i >= 0; i-- {
@@ -264,6 +271,8 @@ func (s *Store) hydrateAttachmentContext(ctx context.Context, messages []ModelMe
 	}
 	return nil
 }
+
+// 在创建消息的事务内认领附件，防止同一临时资源被并发请求重复绑定。
 func claimAttachments(ctx context.Context, tx *sql.Tx, messageID string, files []MessageAttachment) error {
 	for _, a := range files {
 		result, e := tx.ExecContext(ctx, "UPDATE message_attachments SET message_id=$1 WHERE id=$2 AND message_id IS NULL", messageID, a.ID)

@@ -43,6 +43,7 @@ func (in labRequest) fixedWrites() bool { return in.Mode == "vector" || in.Mode 
 
 // Sample probes, not independent histories. Keep original question numbers,
 // all prior writes and any distractor setup triggered by an earlier probe.
+// 按各题集在总量中的占比抽样，用累计配额分摊取整误差，避免小题集全部落在最后。
 func sampleExam(plans []examPlan, size int) []examPlan {
 	total := 0
 	for _, p := range plans {
@@ -101,6 +102,7 @@ func sampleExam(plans []examPlan, size int) []examPlan {
 	return result
 }
 
+// 执行前检查评测模式实际依赖的模型和配置，区分固定样例与真实模型调用。
 func (s *Server) prepareExam(ctx context.Context, input examInput, preview bool) (*examRun, error) {
 	if input.Suite == "" {
 		input.Suite = "all"
@@ -369,6 +371,7 @@ type examTransport struct {
 	meter *examMeter
 }
 
+// 在 HTTP 传输层记录实际发生的请求，内部重试也会经过这里，便于控制实验开销。
 func (t examTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	m := t.meter
 	c, _ := req.Context().Value(examCallKey{}).(*examCall)

@@ -5,6 +5,7 @@ import argparse,hashlib,os,platform,subprocess,sys,tarfile,urllib.request
 root=Path(__file__).resolve().parent.parent
 assets=[('sherpa-onnx-v2.0.4-linux-x64-jni.tar.bz2','v2.0.4','d255f68767dcf16e39fda1b7608b2848f420502e494130ce76f99793b74657de'),('fangjun-sr-1.wav','speaker-recongition-models','33c24061180224d2350143ee19e3af031446995c676bd25996325d34bb20a4d5'),('fangjun-test-sr-1.wav','speaker-recongition-models','9175e523081bf6a630ce72a55b05f92148eaafaf58cbbbe743686cd81c50848e'),('leijun-test-sr-1.wav','speaker-recongition-models','36cda04ee4d10e38095de73b77c99e8e7c54347232967a9cde4cf54f7d496bab')]
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+# 用固定录音样本验证声纹模型和运行库能否配套工作，既检查同一说话人也检查不同说话人。
 def main():
  parser=argparse.ArgumentParser();parser.add_argument('--offline',action='store_true');args=parser.parse_args()
  if platform.system()!='Linux' or platform.machine() not in ('x86_64','amd64'):raise SystemExit('This opt-in smoke runner requires Linux x86_64; Android device checks are separate.')

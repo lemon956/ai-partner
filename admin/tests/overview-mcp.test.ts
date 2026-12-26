@@ -4,6 +4,7 @@ import {overviewIssues,overviewGroupLabel,overviewTarget} from '../src/overview.
 import {createMCPConnection,connectionSaved} from '../src/mcp-presets.ts';
 import type {CapabilityStatus} from '../../shared/usage.ts';
 const status=(state:string,model_id=''):CapabilityStatus=>({state,model_id,reason:'',action:'',configured:state==='available'||state==='unverified'});
+// 未使用的可选能力不应被列为当前必须修复的故障，概览优先显示需要用户行动的问题。
 test('overview focuses on actionable failures without treating unused capabilities as required',()=>{
  const issues=overviewIssues({chat:status('unconfigured'),memory:status('disabled'),stt:status('unconfigured'),image:status('unconfigured'),tools:status('disabled'),tts:status('failed','voice'),realtime:status('failed'),model_planner:status('failed','old')});
  assert.deepEqual(issues.map(i=>i.role),['chat','tts']);

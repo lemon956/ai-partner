@@ -38,6 +38,7 @@ function hint(s:TraceSpan){
 function Badge({state}:{state:string}){
  return <span className={'tr-state tr-'+state}><i/>{statusNames[state]||state}</span>
 }
+// 用共同时间轴绘制请求及其子阶段，重叠区间表示并行执行，不能把全部阶段耗时直接相加。
 function Waterfall({trace,spans}:Detail){
  const [short,setShort]=useState(false),[copied,setCopied]=useState(''),[issues,setIssues]=useState(false)
  const {rows,extent}=useMemo(()=>timeline(trace,spans,short),[trace,spans,short])
@@ -82,6 +83,7 @@ function Waterfall({trace,spans}:Detail){
  </div>
 }
 
+// 列表与当前选中的链路详情分别请求，页面筛选变化后保持选择与可见范围一致。
 export default function TracePanel(){
  const [status,setStatus]=useState(''),[prefix,setPrefix]=useState(''),[page,setPage]=useState(0)
  const [list,setList]=useState<List>(),[selected,setSelected]=useState(''),[data,setData]=useState<Detail>()

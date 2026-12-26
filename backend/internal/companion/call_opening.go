@@ -27,6 +27,8 @@ func (s *Server) callStateAPI(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) callOpeningAPI(w http.ResponseWriter, r *http.Request) error {
 	return s.chatTurn(w, r, chatTurnInput{opening: true}, nil)
 }
+
+// 在数据库中争取开场执行权，避免客户端定时器和服务端同时触发两次问候。
 func (s *Store) claimCallOpening(ctx context.Context, id string) error {
 	result, err := s.db.ExecContext(ctx, `UPDATE conversations SET opening_started=true WHERE id=$1 AND kind='call' AND call_status='connected' AND NOT opening_started AND NOT EXISTS(SELECT 1 FROM messages WHERE conversation_id=$1 AND role='user')`, id)
 	if err != nil {
@@ -46,6 +48,8 @@ const callOpeningGuidance = `现在是电话接通后用户尚未说话的自然
 func (s *Server) callOpeningContext(ctx context.Context, settings Settings, id string) (string, error) {
 	return s.callOpeningWithMemory(ctx, settings, id, nil)
 }
+
+// 优先使用与当前用户有关的日程、记忆和跟进线索组织话题，信息不足时再尝试其他来源。
 func (s *Server) callOpeningWithMemory(ctx context.Context, settings Settings, id string, used *[]Memory) (string, error) {
 	at := s.Store.clockNow()
 	var facts, prefs, tracking []Memory

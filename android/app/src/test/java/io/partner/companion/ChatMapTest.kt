@@ -103,6 +103,7 @@ class ChatMapTest {
         host.toolEvents.add(obj("name" to name,"id" to id,"state" to "succeeded","result" to a))
         return a
     }
+    // 审批操作过期后不应停留在聊天底部，重建消息视图时也不能重复生成审批入口。
     @Test fun approvalExpiresAndIsNeitherPinnedNorDuplicated()=activity {host,fixture->
         turn(host,"u","我现在在哪儿？","可以用手机定位一次。")
         val a=action(host).put("expires_at",Instant.now().plusSeconds(3).toString())

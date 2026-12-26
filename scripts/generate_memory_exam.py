@@ -4,6 +4,7 @@ Run from the repository root. v1 papers and the 84-probe compatibility set
 are referenced by ID in Go, never copied here. Bump the exam protocol before
 changing any published probes, history or evidence labels.
 """
+# 生成可重放的补充题库，不使用真实聊天或外部模型。改变已发布的题目与证据标记时需要区分评测版本。
 import json
 from pathlib import Path
 
@@ -11,6 +12,7 @@ bank = []
 out = Path(__file__).resolve().parents[1] / 'backend/internal/companion/memory_exam_v2.json'
 
 
+# 在同一题型内按固定顺序分配题号，供报告和回归对照定位同一场景。
 def add(prefix, group, title, steps, probes):
     i = 1 + sum(row['id'].startswith(prefix) for row in bank)
     bank.append(dict(id=f'{prefix}{i:02}', group=group, title=title, steps=steps, probes=probes))

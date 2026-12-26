@@ -9,6 +9,7 @@ export class Point {
     this.lon=lon
   }
   label(): string { return this.lat.toFixed(6)+','+this.lon.toFixed(6) }
+  // 将经纬度投影到地图平面，瓦片定位、拖动和地点标记需采用相同的坐标约定。
   x(): number { return (this.lon+180)/360 }
   y(): number {
     const rad=Math.max(-85.05112878,Math.min(85.05112878,this.lat))*Math.PI/180
@@ -46,6 +47,7 @@ export class Tile {
   top: number
   constructor(url: string,left: number,top: number) { this.path=url; this.left=left; this.top=top }
 }
+// 按当前中心和视口选择需要加载的瓦片，缩放层级决定每张图对应的地理范围。
 export function tiles(source:number, maps:Obj,z:number,x:number,y:number,w:number,h:number): Tile[] {
   const root=mapBase(source,maps)
   if (!root) return []

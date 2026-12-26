@@ -55,6 +55,8 @@ func remoteAudioURL(value string) error {
 
 	return nil
 }
+
+// 为需要远程读取音频的模型暂存录音，使用期限与任务处理周期关联。
 func (s *Store) stageModelAudio(ctx context.Context, op ModelOperation, data []byte, name string) (string, error) {
 	base := strings.TrimRight(op.Media.PublicBaseURL, "/")
 	if base == "" {
@@ -87,6 +89,8 @@ func (s *Store) stageModelAudio(ctx context.Context, op ModelOperation, data []b
 	_, _ = s.db.ExecContext(ctx, "DELETE FROM model_media WHERE expires_at<now()")
 	return base + "/api/model-media/" + id, nil
 }
+
+// 建立可恢复的任务记录，内容和配置指纹用于识别重复提交，快照不保存实际密钥。
 func (p *CompatibleProvider) createModelTask(ctx context.Context, profile Profile, audioURL string, data []byte, name string) (ModelTask, error) {
 	if p.TaskStore == nil {
 		return ModelTask{}, ProviderError("异步任务存储尚未配置")
@@ -185,6 +189,8 @@ func (s *Store) findModelTask(ctx context.Context, column, value string) (ModelT
 	}
 	return task, err
 }
+
+// 在租约保护下推进单个任务，区分首次提交、后续查询和已结束状态。
 func (p *CompatibleProvider) advanceModelTask(ctx context.Context, id string) (out ModelTask, retErr error) {
 	s := p.TaskStore
 	if s == nil {
@@ -238,6 +244,7 @@ func (p *CompatibleProvider) advanceModelTask(ctx context.Context, id string) (o
 		return task, err
 	}
 	defer func() {
+		// 即使原始请求已被取消也要尽量释放租约，避免其他工作线程必须等到超时才能接管。
 		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
 		_, _ = s.db.ExecContext(release, "UPDATE model_tasks SET lease_until='-infinity' WHERE id=$1", id)
@@ -355,6 +362,8 @@ func (p *CompatibleProvider) advanceModelTask(ctx context.Context, id string) (o
 	_, _ = s.db.ExecContext(ctx, "UPDATE model_tasks SET next_poll_at=now()+($2*interval '1 millisecond'),poll_attempts=poll_attempts+1 WHERE id=$1", id, interval)
 	return s.findModelTask(ctx, "id", id)
 }
+
+// 调用方只等待持久化任务的状态变化，请求结束与远程任务完成可能发生在不同时间。
 func (p *CompatibleProvider) waitModelTask(ctx context.Context, id string) (string, error) {
 	for {
 		task, err := p.advanceModelTask(ctx, id)
@@ -498,6 +507,7 @@ func (s *Server) modelMedia(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+// 后台继续处理已保存的任务，不依赖页面持续在线，同时清理过期音频和旧诊断记录。
 // RunModelTasks recovers persisted work without requiring an open browser tab.
 // Expired audio is removed at least once a minute; completed diagnostic tasks live seven days.
 func (p *CompatibleProvider) RunModelTasks(ctx context.Context) {

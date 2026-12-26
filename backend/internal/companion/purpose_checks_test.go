@@ -103,6 +103,7 @@ func purposeStatuses(t *testing.T, client testClient) map[string]CapabilityStatu
 	return out.Statuses
 }
 
+// 验证使用真实用途绑定，但只向模型发出预设业务样例，不应写入日常聊天或个人记忆。
 func TestPurposeSamplesUseActualBindingsWithoutPersonalWrites(t *testing.T) {
 	var calls atomic.Int32
 	app, client, _ := purposeFixtureApp(t, providerFunc(func(ctx context.Context, p Profile, m []ModelMessage, emit func(string) error) error {

@@ -9,6 +9,7 @@ import {examModes,strategyNames,type ExamParams,change,dateOf,explain,exportText
 
 const path='/admin/memory-lab/exams';
 type Props={active:boolean;advanced:()=>void};
+// 支持导出可阅读的报告和保留完整字段的原始数据，便于后续复核。
 function save(file:ExamFile,sections:ExamSection[],raw=false){
   const data=raw?JSON.stringify(file,null,2):exportText(file,sections);
   const blob=new Blob([data],{type:raw?'application/json':'text/markdown;charset=utf-8'});
@@ -18,6 +19,7 @@ function save(file:ExamFile,sections:ExamSection[],raw=false){
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 
+// 按题集与结果筛选逐题记录，优先定位失败项，再查看对照运行中发生变化的题目。
 function Questions({file,sections,suite}:{file:ExamFile;sections:ExamSection[];suite:string}){
   const diff=file.comparison;
   const rows=questionRows(file).filter(r=>!suite||r.suite===suite);
@@ -58,6 +60,7 @@ function Questions({file,sections,suite}:{file:ExamFile;sections:ExamSection[];s
   </section>;
 }
 
+// 展示单次评测的整体表现、不同题库结果与对照变化，逐题明细保留证据供排查。
 function ExamReport({file,sections,back}:{file:ExamFile;sections:ExamSection[];back:()=>void}){
   const m=file.summary,t=m.totals,d=file.comparison,score=contextScore(t);
   const [suite,setSuite]=useState('');
@@ -159,6 +162,7 @@ export default function MemoryExams({active,advanced}:Props){
     if(!active||!current)return;
     const c=new AbortController();
     let timer:number;
+    // 页面轮询已创建的任务，刷新进度无需重新提交整套评测。
     async function poll(){
       try{
         const v=await api<ExamTask|null>(path+'?progress=1','GET',undefined,c.signal);
@@ -192,6 +196,7 @@ export default function MemoryExams({active,advanced}:Props){
     try{await run()}catch(e){setError((e as Error).message)}
     finally{setBusy(false)}
   }
+  // 按选定的题集和评测方式启动一次任务，打开已有记录只读取报告。
   function start(suite:string,options?:ExamParams){
     void action(async()=>{
       const v=await api<ExamTask>(path,'POST',{suite,...options});

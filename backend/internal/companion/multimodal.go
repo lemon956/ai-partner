@@ -26,6 +26,7 @@ type ImageInput struct {
 	Data        string `json:"data"`
 }
 
+// 对输入图片统一检查媒体类型、数量和编码后的数据，防止无效输入进入模型调用。
 func validateImages(images []ImageInput) error {
 	if len(images) > 4 {
 		return httpError{422, "每轮最多添加 4 张图片。"}
@@ -79,6 +80,7 @@ func (p *CompatibleProvider) modelSecret(profile Profile) string {
 	return key
 }
 
+// 按当前端点要求附加认证信息，调用方只负责构造业务请求。
 func (p *CompatibleProvider) authorize(request *http.Request, profile Profile) {
 	profile.applyConnectionHeaders(request)
 	if profile.auth != nil {
@@ -118,6 +120,7 @@ func (p *CompatibleProvider) authorize(request *http.Request, profile Profile) {
 
 type protocolHTTPTimeoutKey struct{}
 
+// 统一处理模型 HTTP 请求的超时、取消与网络响应，具体协议再负责解码业务字段。
 func (p *CompatibleProvider) do(request *http.Request) (*http.Response, error) {
 	client := *p.Client
 	if timeout, ok := request.Context().Value(protocolHTTPTimeoutKey{}).(time.Duration); ok {
@@ -293,6 +296,7 @@ func (p *CompatibleProvider) legacyEmbed(ctx context.Context, profile Profile, t
 
 // Reject unusable vectors at the adapter boundary, before diagnostics or RAG
 // can mistake a protocol response for a valid embedding.
+// 核对向量数量和维度，防止向量与提交文本的顺序关系在批处理时被破坏。
 func validateEmbeddingBatch(batch EmbeddingBatch, count, requestedDimensions int) (EmbeddingBatch, error) {
 	if count == 0 || len(batch.Vectors) != count || batch.Dimensions <= 0 || batch.Dimensions > 65536 || (requestedDimensions > 0 && requestedDimensions != batch.Dimensions) {
 		return EmbeddingBatch{}, ProviderError("向量数量或维度与模型配置不一致。")

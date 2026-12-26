@@ -11,6 +11,8 @@ import (
 // Diagnostics are opt-in for isolated experiments. Do not persist query text,
 // generated aliases, or even IDs of blocked candidates in traces.
 type traceKey struct{}
+
+// 记录候选从各路检索到最终提示词的变化，便于实验室区分检索遗漏、排序下降和预算裁剪。
 type retrievalTrace struct {
 	Rewrite    string             `json:"rewrite,omitempty"`
 	Strategy   string             `json:"strategy"`
@@ -59,6 +61,8 @@ func (t *retrievalTrace) finish(items map[string]*recallCandidate, start time.Ti
 		return a.Score > b.Score
 	})
 }
+
+// 最终提示词可能比召回结果更短，需在裁剪之后才能确认哪些记忆真正送入了模型。
 func (t *retrievalTrace) afterPrompt(hits []Memory) {
 	for _, m := range hits {
 		if m.Decision != "ask" {
@@ -99,6 +103,7 @@ type addCandidate func(Memory, float64, int, string)
 
 // Scoped SQL eligibility is applied before limits. Window ranks keep a flood
 // of lexical aliases from starving the preference and event lanes.
+// 从已保存的检索线索中补充候选，与正文匹配共用同一套候选归并逻辑。
 func (s *Store) hintCandidates(ctx context.Context, query, bot, strategy string, at time.Time, add addCandidate) error {
 	names, scenes := queryCues(query, strategy != "expanded")
 	const sqlText = `WITH matches AS (
@@ -153,6 +158,7 @@ func (s *Store) hintCandidates(ctx context.Context, query, bot, strategy string,
 
 // Weights adapt to the current utterance, not to inferred personality or
 // private behavior. Keep absolute relevance separate from rank agreement.
+// 根据查询和当前策略分配不同检索来源的权重，便于对照实验单独观察每条路径的贡献。
 func routeWeights(q, strategy string) map[string]float64 {
 	w := map[string]float64{"support_vector": 1.15, "event_vector": 1, "constraint_vector": 1.1, "clause": 1, "rewrite": .85, "rewrite_vector": .95, "keyword": 1, "vector": 1.2, "context_vector": 1, "alias": 1, "scene": 1.3, "event": .8, "anchor": 1}
 	if strategy != "adaptive" {
@@ -180,6 +186,7 @@ func (v *recallCandidate) factor(classic bool) float64 {
 	return .80 + .20*math.Min(1, v.Fusion*61/3)
 }
 
+// 重排前筛选候选，保留各路径的有效命中，控制传给后续步骤的规模。
 func shortlist(list []*recallCandidate, classic bool) []*recallCandidate {
 	sort.Slice(list, func(i, j int) bool {
 		a, b := list[i], list[j]

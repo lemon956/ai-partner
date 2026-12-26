@@ -7,6 +7,7 @@ import (
 
 // Store typed search terms in the existing private hint index. Only phrases
 // grounded in the canonical memory can contribute to an auxiliary vector.
+// 整理索引词供不同检索视角使用，避免重复词项占用有限的候选空间。
 func (h MemoryHints) indexTerms(text string) []string {
 	var result []string
 	for _, field := range []struct {
@@ -34,6 +35,7 @@ const facetKind = `CASE WHEN m.kind IN ('event','episode') THEN 'event_vector'
 
 // At most one specialized vector per eligible memory, separate from the
 // primary and scene vectors. All share the same deletion and revision guards.
+// 将派生内容的生成放入队列，和事实正文写入解耦。
 func (s *Store) queueFacets(ctx context.Context, p Profile) error {
 	_, err := s.db.ExecContext(ctx, `WITH eligible AS (
  SELECT m.id,m.version,m.updated_at,`+facetKind+` AS facet

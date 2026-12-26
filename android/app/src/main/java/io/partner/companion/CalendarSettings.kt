@@ -9,6 +9,7 @@ fun MainActivity.localCalendarAccounts():List<JSONObject> {
     if(store.preferences.getString("calendar.backend","")!=store.current().base)return emptyList()
     return runCatching {JSONArray(store.preferences.getString("calendar.allowed","[]")).objects()}.getOrDefault(emptyList())
 }
+// 只有一个已授权日历时直接使用它。存在多个账户时读取明确的默认项，避免写错日历。
 fun MainActivity.localCalendarTarget():String {
     if(!privacy.allowed("calendar"))return ""
     val id=store.preferences.getString("calendar.device","").orEmpty();val calendars=localCalendarAccounts()
@@ -24,6 +25,7 @@ fun MainActivity.localCalendarSummary():String = when {
 }
 fun MainActivity.openSystemCalendar(){runCatching {PartnerCalendarNative.execute(this,obj("action" to "open_calendar"))}.onFailure {alert("无法打开系统日历",it.message?:"当前环境未提供日历入口")}}
 fun MainActivity.refreshCalendarSurface(){if(page=="agenda")showAgenda(agendaTab)else if(page=="calendar_settings"){body.removeAllViews();showCalendarSettings()}}
+// 首次连接优先处理本机授权和个人服务连接，日历账户的详细选择留在设置中。
 fun MainActivity.connectSystemCalendar(replace:Boolean=false){
     if(!privacy.allowed("calendar")){navigate("privacy");return}
     if(store.current().token.isBlank()){navigate("connection");return}
@@ -53,6 +55,7 @@ fun MainActivity.showCalendarSettings(){
     if(accounts.isNotEmpty())listRow(body,"暂停日历同步","已写入的日程继续由系统日历提醒。","close"){confirm("暂停日历同步？","暂停新建、改期和取消的同步，直到你再次连接；已有系统日程会保留。"){calendar.disconnect();refreshCalendarSurface()}}
     body.addView(caption("通过卓易通运行时，请在鸿蒙系统日历核对是否实际写入。"))
 }
+// 供需要分开管理工作与个人日历的用户手动调整允许同步的范围。
 private fun MainActivity.manageLocalCalendars(){
     if(!privacy.allowed("calendar")){navigate("privacy");return}
     if(store.current().token.isBlank()){navigate("connection");return}

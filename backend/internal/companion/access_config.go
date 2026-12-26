@@ -10,6 +10,7 @@ import (
 )
 
 // Public onboarding data is separate from credentials and model configuration.
+// AccessOptions 定义用户能访问的外部入口及证书来源，和后端进程实际绑定的监听地址分开配置。
 type AccessOptions struct {
 	Mode           string `json:"mode"`
 	HTTPSURL       string `json:"https_url"`

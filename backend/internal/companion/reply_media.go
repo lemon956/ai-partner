@@ -17,6 +17,8 @@ type ReplyAudio struct {
 	Name           string
 	TranscriptOnly bool
 }
+
+// 本轮回复可能只展示语音条。保留生成文本用于转写和上下文，展示形式由媒体计划决定。
 type replyMediaPlan struct {
 	Modalities []string
 	AudioMode  string
@@ -48,6 +50,8 @@ func validateReplyAudio(data []byte, contentType string) error {
 	}
 	return nil
 }
+
+// 将助手音频与已创建的消息关联，客户端收到事件后可按同一消息标识播放或查看转写。
 func (s *Store) saveAssistantAudio(ctx context.Context, id string, a ReplyAudio) (AudioInfo, error) {
 	if e := validateReplyAudio(a.Data, a.ContentType); e != nil {
 		return AudioInfo{}, e

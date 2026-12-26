@@ -1,3 +1,4 @@
+# 使用离线准备脚本生成的独立上下文，运行时文件都从本地复制，无需拉取构建基础镜像。
 # Standalone context created by scripts/prepare_offline.py. No registry frontend.
 FROM scratch
 LABEL org.opencontainers.image.licenses="MIT"

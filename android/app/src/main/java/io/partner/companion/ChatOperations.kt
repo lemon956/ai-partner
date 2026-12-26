@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import org.json.JSONArray
 import org.json.JSONObject
 
+// 执行和最终判定由服务端负责，此处只观察当前聊天中的操作结果，页面重建不能重新触发工具。
 /** The server owns execution. This view only observes receipts for the active chat. */
 class ChatOperations(private val host: MainActivity) {
     private var generation = 0L
@@ -18,6 +19,7 @@ class ChatOperations(private val host: MainActivity) {
     private val denied = mutableSetOf<String>()
     private val tick = Runnable { check() }
 
+    // 离开会话时移除定时任务并增加代次，已在网络途中的旧结果随后会被忽略。
     fun stop() {
         host.main.removeCallbacks(tick)
         generation++
@@ -27,6 +29,7 @@ class ChatOperations(private val host: MainActivity) {
         denied.clear()
     }
 
+    // 把本机拒绝的权限关联回具体请求，防止同名权限的其他请求被一起标成拒绝。
     fun denied(permission: String) {
         host.toolEvents.firstOrNull {
             val p = it.optJSONObject("result")
@@ -36,6 +39,7 @@ class ChatOperations(private val host: MainActivity) {
         schedule()
     }
 
+    // 仅对未完成操作排队，网络失败时逐步延长间隔，同一时间只保留一次检查。
     fun schedule() {
         if (checking || host.main.hasCallbacks(tick) || host.page != "chat" || host.selected.isBlank()) return
         if (host.messages.any { it.optJSONObject("operation") != null }) {
@@ -43,6 +47,7 @@ class ChatOperations(private val host: MainActivity) {
         }
     }
 
+    // 批量提交待核对的消息标识和本机权限快照，正在接收流式更新的气泡暂不由轮询接管。
     private fun check() {
         if (checking || !host.foreground || host.page != "chat" || host.isDestroyed) return
         val ids = host.messages.filter { it.optJSONObject("operation") != null && (!host.sending || it.optString("status") != "streaming") }
@@ -103,6 +108,7 @@ class ChatOperations(private val host: MainActivity) {
         if (changed) host.renderMessages()
     }
 
+    // 为进行中的消息绘制就地状态，结果到达后由原消息内容替换。
     fun indicator(op: JSONObject): LinearLayout = with(host) {
         val approval = op.optString("phase") == "approval"
         val title = op.optString("title","确认操作")
@@ -130,6 +136,7 @@ class ChatOperations(private val host: MainActivity) {
 
     // Keep a way back to an older operation without forcing the user to
     // leave a newer turn or interrupting the draft in the composer.
+    // 用户向上查看历史时仍可通过悬浮入口关注未完成操作，入口要与回到底部控件协调位置。
     fun dock(): Unit = with(host) {
         val anchor = latestButton ?: return@with
         val old = composerDock.findViewWithTag<View>("operation-jump")
@@ -166,6 +173,7 @@ class ChatOperations(private val host: MainActivity) {
 }
 
 // A static centre and an orbiting arc remain legible even at the first frame.
+// 通过绘制进度与透明度变化表达等待状态，无需不断重建整条消息。
 @android.annotation.SuppressLint("ViewConstructor") // Inflating from XML would omit the current palette and motion preference.
 private class ReceiptBeacon(host: MainActivity, color: Int, private val animate: Boolean) : View(host) {
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; strokeCap = Paint.Cap.ROUND }

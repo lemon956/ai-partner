@@ -10,6 +10,7 @@ import (
 )
 
 // Snapshots are explicit, bounded windows. A failed or truncated read never deletes events.
+// CalendarSnapshot 表示一次从设备读取的日历视图，事件身份必须结合来源设备和日历判断。
 type CalendarSnapshot struct {
 	CalendarID string                  `json:"calendar_id"`
 	From       string                  `json:"from"`
@@ -29,6 +30,7 @@ type CalendarSnapshotEvent struct {
 	Location    string `json:"location"`
 }
 
+// ImportCalendarSnapshot 对齐设备主动读取的事件和服务端记录，处理本机增删改时需保留已有映射。
 func (s *Store) ImportCalendarSnapshot(ctx context.Context, device string, v CalendarSnapshot, settings ToolSettings) error {
 	from, e := time.Parse(time.RFC3339, v.From)
 	if e != nil {
@@ -80,6 +82,7 @@ func (s *Store) ImportCalendarSnapshot(ctx context.Context, device string, v Cal
 			var oldStart, oldEnd, updated time.Time
 			query := `SELECT id,sync_state,status,starts_at,ends_at,updated_at FROM calendar_events WHERE target=$1 AND external_id=$2 FOR UPDATE`
 			args := []any{target, item.ExternalID}
+			// 栖伴创建的日程可以按附带标记找回原记录，其他日程按目标日历和外部事件标识匹配。
 			if strings.HasPrefix(item.Marker, "partner:") {
 				query = `SELECT id,sync_state,status,starts_at,ends_at,updated_at FROM calendar_events WHERE target=$1 AND id=$2 FOR UPDATE`
 				args = []any{target, strings.TrimPrefix(item.Marker, "partner:")}
@@ -89,6 +92,7 @@ func (s *Store) ImportCalendarSnapshot(ctx context.Context, device string, v Cal
 				id = identifier()
 				err = tx.QueryRowContext(ctx, `INSERT INTO calendar_events(id,title,description,starts_at,ends_at,timezone,location,target,external_id,sync_state,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'synced',$10) ON CONFLICT(idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key RETURNING id`, id, input.Title, input.Description, start, end, input.Timezone, input.Location, target, item.ExternalID, input.IdempotencyKey).Scan(&id)
 			} else if err == nil && state == "synced" && status == "active" && !updated.After(captured) {
+				// 快照只允许更新已经同步且采集后未被修改的事件，避免较早采集的设备数据覆盖用户的新操作。
 				_, err = tx.ExecContext(ctx, `UPDATE calendar_events SET title=$2,description=$3,starts_at=$4,ends_at=$5,timezone=$6,location=$7,external_id=$8,version=version+1,updated_at=now() WHERE id=$1 AND (title,description,starts_at,ends_at,timezone,location) IS DISTINCT FROM ($2,$3,$4,$5,$6,$7)`, id, input.Title, input.Description, start, end, input.Timezone, input.Location, item.ExternalID)
 				if err == nil && !oldStart.Equal(start) {
 					_, err = tx.ExecContext(ctx, `UPDATE reminders SET status='cancelled',next_run_at=NULL,version=version+1,updated_at=now() WHERE event_id=$1 AND status<>'cancelled'`, id)

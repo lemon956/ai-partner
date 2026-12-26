@@ -10,6 +10,7 @@ import android.net.Uri
 import org.json.JSONArray
 import java.time.Instant
 
+// 清理旧版提醒方案遗留的本地任务，避免升级后与系统日历提醒重复触发。
 /** Upgrade cleanup only: this code never schedules an alarm. */
 object LegacyReminderCleanup {
     fun run(context:Context,preferences:SharedPreferences) {

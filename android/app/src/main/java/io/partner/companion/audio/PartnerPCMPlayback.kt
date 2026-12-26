@@ -14,6 +14,7 @@ object PartnerPCMPlayback {
     private var generation=0
     private var track:AudioTrack?=null
     private var written=0L
+    // 只保留与播放头位置对应的粗略能量，用于同步口型，无需为动画额外缓存整段声音。
     // Coarse energy envelope keyed to the output head, without retaining audio.
     private val levels=ArrayDeque<Pair<Long,Float>>()
     @Volatile var portraitPositionMS=-1L
@@ -24,6 +25,7 @@ object PartnerPCMPlayback {
     private val writer=Executors.newSingleThreadExecutor()
     private val clock=Executors.newSingleThreadScheduledExecutor()
     private var tick:ScheduledFuture<*>?=null
+    // 根据音频设备实际播放的帧数推进形象时钟，避免网络提前到达的分片让口型快于声音。
     private fun startClock() {
         if(tick!=null)return
         tick=clock.scheduleWithFixedDelay({
@@ -40,6 +42,7 @@ object PartnerPCMPlayback {
             callbacks.forEach { it("") }
         },20,20,TimeUnit.MILLISECONDS)
     }
+    // 清空队列时使原代次的待播放任务失效，用于插话、取消和通话结束。
     fun clear() {
         val callbacks:List<(String)->Unit>
         val old:AudioTrack?
@@ -50,6 +53,7 @@ object PartnerPCMPlayback {
         runCatching { old?.pause();old?.flush();old?.release() }
         callbacks.forEach { it("") }
     }
+    // 依次写入音频片段，播放回执用于服务端流量控制，不能在刚收到数据时就确认播放。
     fun write(base64:String,rate:Int,played:(String)->Unit) {
         val current=synchronized(lock) { generation }
         val once=AtomicBoolean(false)

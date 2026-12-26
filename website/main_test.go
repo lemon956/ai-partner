@@ -9,6 +9,7 @@ import (
 	"testing"
 )
 
+// 同时覆盖中文重复标题的锚点、仓库资源链接和不可信脚本，避免生成的静态页面出现错误导航或原样嵌入脚本。
 func TestGenerate(t *testing.T) {
 	body, items := document(pages[0], "owner/project", []byte("# A\n\n## 快速开始\n[配置](admin-configuration.md#模型) [文件](../deploy/compose.ghcr.yaml) [GitHub](../README.md)\n\n## 快速开始\n\n<script>alert(1)</script>"))
 	for _, want := range []string{`id="快速开始"`, `id="快速开始-1"`, `href="admin-configuration.html#`, `href="compose.yaml"`, `href="https://github.com/owner/project/blob/main/README.md"`} {

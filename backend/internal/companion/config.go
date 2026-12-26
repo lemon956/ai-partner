@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 )
 
+// Config 承载启动时确定的部署参数。业务运行时可修改的选项由配置管理器单独提供。
 type Config struct {
 	DatabaseURL      string
 	DatabasePassword string

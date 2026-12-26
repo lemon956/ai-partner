@@ -11,10 +11,12 @@ dev:
 test:
 	go test ./backend/...
 
+# 集成测试会写入数据，运行前必须显式指定独立测试数据库。
 integration-test:
 	@test -n "$$PARTNER_TEST_DATABASE_URL" || (echo 'Set PARTNER_TEST_DATABASE_URL to an isolated PostgreSQL database'; exit 1)
 	go test -race ./backend/... -count=1 -timeout=90s
 
+# 题库评测与检索对照分别生成报告，固定输入便于跟踪不同版本的表现。
 memory-exam:
 	@test -n "$$PARTNER_TEST_DATABASE_URL" || (echo 'Set PARTNER_TEST_DATABASE_URL to an isolated PostgreSQL database with pgvector'; exit 1)
 	mkdir -p .build

@@ -24,6 +24,7 @@ type openAITranscriptionStream struct {
 	voiced         bool
 }
 
+// 配置实时转写连接和输入格式，识别结果通过同一会话异步返回。
 func (p *CompatibleProvider) openAITranscription(ctx context.Context, v Profile, options VoiceSettings) (ASRStream, error) {
 	conn, err := p.streamDial(ctx, v, v.apiPath("stt_stream"))
 	if err != nil {
@@ -123,6 +124,7 @@ func (s *openAITranscriptionStream) Send(ctx context.Context, pcm []byte) error 
 	return nil
 }
 
+// 将供应商的语音活动和转写事件映射到统一结构，保留原语句标识用于去重。
 func (s *openAITranscriptionStream) Read(ctx context.Context) (event ASREvent, resultErr error) {
 	defer func() {
 		if resultErr != nil {

@@ -10,6 +10,7 @@ const aligned = (n:number) => Math.ceil(n/4)*4;
 
 // Resolve relative references in memory only. Never extract files, call fetch,
 // or use the location of the page to resolve paths from an imported asset.
+// 资源路径必须在本次导入范围内解析，避免引用本机其他目录或任意远程文件。
 function relativePath(path:string) {
   if (/^[\\/]|[:\\?#\0]/.test(path)) throw Error('模型只能引用压缩包内的相对路径。');
   const parts:string[]=[];
@@ -23,6 +24,7 @@ function relativePath(path:string) {
   return parts.join('/');
 }
 
+// 清点压缩包内的模型和贴图，后续按相对路径解析引用。
 function archive(input:Uint8Array) {
   let total=0, count=0;
   const names=new Set<string>();
@@ -45,6 +47,7 @@ function archive(input:Uint8Array) {
 
 // Join data URIs or bundled glTF resources into one GLB. It goes through
 // exactly the same texture, node and accessor checks as binary imports.
+// 将分离的描述、缓冲区与贴图整理为可独立保存和同步的二进制模型。
 function pack(text:string, files:Map<string,Uint8Array>, path:string) {
   const def=JSON.parse(text);
   if (def?.asset?.version!=='2.0' || !Array.isArray(def.buffers) || !def.buffers.length ||
@@ -131,6 +134,7 @@ function parseObj(text:string) {
   return {scene,scenes:[scene],parser:undefined};
 }
 
+// 按实际文件类型选择解析器，最终统一交给同一个预览和能力检查流程。
 export function prepareModel(data:ArrayBuffer) {
   if (!data.byteLength || data.byteLength>maxModelBytes) throw Error(modelHint);
   let bytes=new Uint8Array(data), path='';

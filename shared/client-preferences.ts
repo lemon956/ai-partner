@@ -5,6 +5,7 @@ export type ClientPreferences={
 export const CLIENT_PREFERENCES_KEY='partner-client-preferences-v1';
 export const defaultClientPreferences:ClientPreferences={
  theme:'charcoal',scenery:true,fontSize:16,autoScroll:true,notificationBanners:true,liveCaptions:true,bargeIn:true,sendShortcut:'enter'};
+// 为旧版或不完整的浏览器偏好补齐默认值，保证新加的设置项首次读取时有明确行为。
 export function normalizeClientPreferences(input:unknown):ClientPreferences {
  const value=input&&typeof input==='object'?input as Record<string,unknown>:{};
  const result={...defaultClientPreferences};

@@ -16,6 +16,7 @@ import java.util.UUID
 data class PrivacyRowBinding(val control:Switch,val status:android.widget.TextView)
 
 data class PrivacyAccess(val id:String,val title:String,val purpose:String,val permissions:Array<String> = emptyArray())
+// 应用内允许使用和系统实际授权是两层状态。真正调用设备能力前需要同时满足。
 class DevicePrivacy(private val context:Context) {
     private val prefs=context.getSharedPreferences("partner-client",Context.MODE_PRIVATE)
     val deviceID:String get()=synchronized(identityLock){prefs.getString("privacy.device",null)?:UUID.randomUUID().toString().also {prefs.edit().putString("privacy.device",it).apply()}}
@@ -35,6 +36,7 @@ class DevicePrivacy(private val context:Context) {
     fun set(id:String,value:Boolean){access(id);prefs.edit().putBoolean("privacy.allow.$id",value).apply();if(id=="notifications")prefs.edit().putBoolean("notifications",value).apply()}
     fun state(id:String)=if(!enabled(id))"disabled" else if(!systemGranted(id))"denied" else "granted"
     fun summary(id:String):String=when {allowed(id)->if(access(id).permissions.isEmpty())"已允许单次调用" else "已允许";!enabled(id)->"应用内已关闭";else->"系统尚未授权"}
+    // 把当前设备的可用能力与权限状态整理为快照，随聊天或通话请求提供给后端。
     fun snapshot():JSONObject {
         val nativeReady=prefs.getString("actions.backend","")==prefs.getString("server",null)
         val permissions=JSONObject();accesses.filter {it.id!="voiceprint"&&(it.id!="location"||prefs.getInt("actions.version",0)>=2)&&(nativeReady||it.id in legacyIDs)}.forEach {permissions.put(it.id,obj("state" to state(it.id),"kind" to if(it.permissions.isEmpty())"selection" else "runtime"))}
@@ -91,6 +93,7 @@ fun MainActivity.refreshPrivacyScreen(){
         try {privacyRows.forEach {(id,row)->row.status.text=privacy.summary(id);if(row.control.isChecked!=privacy.allowed(id))row.control.isChecked=privacy.allowed(id)}}finally{refreshingPrivacyRows=false}
     }else if(page=="chat"){updateChrome();renderMessages()}
 }
+// 用户关闭能力时立即停止应用内使用，系统级权限由操作系统设置页管理。
 fun MainActivity.disablePrivacyAccess(id:String) {
     store.preferences.edit().putBoolean("privacy.closed.$id",true).apply()
     privacy.set(id,false)
@@ -125,6 +128,7 @@ fun MainActivity.finishPrivacyGrant() {
     else {chatOperations.denied(id);toast("授权尚未完成，可在隐私设置中重试或打开系统授权管理")}
     refreshPrivacyScreen()
 }
+// 从系统设置返回时重新读取授权结果，不能假设打开设置页就已经获得权限。
 fun MainActivity.refreshPrivacyOnResume(){
     if(permissionID!=null&&!privacySystemPromptPending)finishPrivacyGrant()
     if(!privacy.allowed("microphone")){media.cancelRecording();stopCall();voiceInputMode=false}
@@ -133,6 +137,7 @@ fun MainActivity.refreshPrivacyOnResume(){
     val action=pendingPrivacyAction;pendingPrivacyAction=null;action?.invoke()
     if(page=="privacy")refreshPrivacyScreen()
 }
+// 需要权限的功能共用此入口，授权成功后再继续原操作，拒绝时通知调用方。
 fun MainActivity.requirePrivacyAccess(id:String,reason:String,action:()->Unit) {
     if(privacy.allowed(id)){action();return}
     if(page=="chat"){
@@ -166,6 +171,7 @@ fun MainActivity.renderPermissionRequests(parent:LinearLayout){
         parent.addView(group,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(12);bottomMargin=dp(12)})
     }
 }
+// 将工具发起的授权请求关联到聊天轮次，避免用户已经处理后又重复弹窗。
 fun MainActivity.acceptPermissionTool(data:JSONObject){
     if(data.optString("name")!="device.request_permission"||data.optString("state")!="succeeded")return
     val result=data.optJSONObject("result")?:return

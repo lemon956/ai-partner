@@ -12,11 +12,13 @@ import android.view.Window
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 
+// 管理抽屉自身的滑动和遮罩，列表滚动与侧向收起需要分别识别。
 /** Full-window scrim, edge-anchored panel, slide animation and horizontal dismissal. */
 class LeftDrawer(private val host:MainActivity):Dialog(host) {
     val overlay=object:FrameLayout(host) {
         private var downX=0f;private var downY=0f;private var dragging=false;private var offset=0f
         private var velocity:VelocityTracker?=null
+        // 等横向手势成立后再拦截触摸，保留抽屉内纵向列表和按钮的正常交互。
         override fun onInterceptTouchEvent(event:MotionEvent):Boolean {
             if(event.actionMasked==MotionEvent.ACTION_DOWN) { downX=event.x;downY=event.y;offset=panel.translationX;dragging=false;velocity?.recycle();velocity=VelocityTracker.obtain();velocity?.addMovement(event) }
             if(event.actionMasked==MotionEvent.ACTION_MOVE && downX<drawerWidth && event.x-downX < -host.dp(12) && kotlin.math.abs(event.x-downX)>kotlin.math.abs(event.y-downY)*1.3f){if(!dragging){panel.animate().cancel();scrim.animate().cancel();offset=panel.translationX};dragging=true}
@@ -50,6 +52,7 @@ class LeftDrawer(private val host:MainActivity):Dialog(host) {
         overlay.setOnApplyWindowInsetsListener { _,insets -> val bars=insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.ime());panel.setPadding(host.dp(20)+bars.left,host.dp(18)+bars.top,host.dp(20),host.dp(18)+bars.bottom);insets }
         setContentView(overlay);window?.apply { setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);setGravity(Gravity.START or Gravity.CENTER_VERTICAL);setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN) }
     }
+    // 显示时从屏幕左侧进入，退出动画结束后再释放窗口，避免在滑动中途突然消失。
     override fun show() {
         super.show();window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT)
         closing=false;panel.animate().withEndAction(null).cancel();scrim.animate().cancel()

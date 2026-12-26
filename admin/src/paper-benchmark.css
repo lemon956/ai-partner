@@ -1,3 +1,4 @@
+/* 限定在记忆实验室内部的题库和评测报告样式，防止图表、表格规则影响其他管理页面。 */
 .memory-lab .paper-start {
   padding:26px 30px; gap:22px;
 }

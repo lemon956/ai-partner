@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// ToolDefinition 描述可调用的工具及参数结构，是否对本轮开放还取决于配置、客户端和权限。
 type ToolDefinition struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -76,6 +77,8 @@ func (t authorizedTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 	}
 	return t.base.RoundTrip(copy)
 }
+
+// 建立 MCP 会话时按服务配置选择传输方式，调用完成后由使用方释放会话资源。
 func (s *Server) mcpSession(ctx context.Context, c MCPConnection) (*mcpSessionHandle, error) {
 	if err := validateMCP(c, true); err != nil {
 		return nil, err
@@ -103,6 +106,8 @@ func allowedMCP(c MCPConnection, name string) bool {
 	}
 	return false
 }
+
+// ToolDefinitions 将内置工具和已启用的外部工具整理成规划器可以消费的定义。
 func (s *Server) ToolDefinitions(ctx context.Context, settings ToolSettings) []ToolDefinition {
 	result := builtinTools(settings)
 	result = append(result, permissionToolDefinitions(ctx)...)
@@ -243,6 +248,8 @@ func (s *Server) searchResults(v SearchSettings, query string, hits []webHit) *w
 	}
 	return &webSearchResult{Query: query, Retrieved: now(), Results: values, Upstream: upstream}
 }
+
+// 内置工具统一从这里分发，每个分支根据自己的参数约束和执行语义返回结果。
 func (s *Server) executeBuiltin(ctx context.Context, name string, args json.RawMessage, key string, settings ToolSettings) (any, error) {
 	switch name {
 	case "device.request_permission":
@@ -431,6 +438,7 @@ func (s *Server) ExecuteTool(ctx context.Context, name string, args json.RawMess
 	return s.executeTool(ctx, name, args, key, conversation, message, settings, nil)
 }
 
+// 工具执行的公共入口。记录幂等键、所属消息与执行状态，为重复请求、回执跟踪和链路查询提供依据。
 func (s *Server) executeTool(ctx context.Context, name string, args json.RawMessage, key, conversation, message string, settings ToolSettings, media *agentMediaTurn) (resultRun ToolRun, returnErr error) {
 	ctx, operation := beginAgentSpan(ctx, "tool")
 	defer func() {
@@ -441,6 +449,7 @@ func (s *Server) executeTool(ctx context.Context, name string, args json.RawMess
 		if resultRun.State == "failed" {
 			state = "failed"
 		}
+		// 追踪事件只选取必要的执行摘要，避免把完整参数和供应商响应作为调试字段保存。
 		f := toolFactFor(resultRun)
 		attrs := spanFields{"tool": f.Tool, "run_id": resultRun.ID}
 		if f.Source != "" {
@@ -548,6 +557,7 @@ func (s *Server) runChatTools(ctx context.Context, settings Settings, profile Pr
 	return s.runAgentTools(ctx, settings, profile, conversation, user, history, emit, nil, &toolInspection{})
 }
 
+// 在本轮可用的工具集合内规划和执行。只读查询可为下一步补齐参数，外部写入需要防止重复。
 func (s *Server) runAgentTools(ctx context.Context, settings Settings, profile Profile, conversation string, user Message, history []ModelMessage, emit func(string, any) error, media *agentMediaTurn, view *toolInspection) ([]ToolRun, string) {
 	if ctx.Err() != nil || settings.Bindings["tools"].Mode == "off" || (!settings.Tools.Enabled && clientPermissions(ctx) == nil && media == nil) || strings.TrimSpace(user.Content) == "" {
 		return nil, ""
@@ -565,6 +575,7 @@ func (s *Server) runAgentTools(ctx context.Context, settings Settings, profile P
 	if len(history) > 8 {
 		history = history[len(history)-8:]
 	}
+	// 规划请求只带做出工具选择所需的信息，避免重复传输原图和长期记忆。
 	// Do not send image originals or long-term memories to a separate planning call.
 	recent := []map[string]string{}
 	for _, m := range history {
@@ -605,6 +616,7 @@ func (s *Server) runAgentTools(ctx context.Context, settings Settings, profile P
 		planning.purpose = "reply_planning"
 	}
 	planning.MaxOutputTokens = min(planning.MaxOutputTokens, 4096)
+	// 前置查询可以影响下一次调用参数，例如先获取当地时间再创建日程，因此要等待读取结果。
 	// Query results can be prerequisites: clock.now -> calendar.create must
 	// finish inside this turn, rather than leaving the chat model to invent a result.
 	runs := []ToolRun{}
@@ -663,6 +675,7 @@ func (s *Server) runAgentTools(ctx context.Context, settings Settings, profile P
 		if strings.TrimSpace(plan.Question) != "" {
 			return runs, "后续操作没有执行。需要向用户确认：" + plan.Question
 		}
+		// 申请权限占用本轮的操作机会，其他提议先明确标记受阻，避免在授权完成之前调用系统。
 		// A permission request is the only actionable result in its round. Native
 		// providers receive explicit blocked results for any extra proposed calls.
 		for i, call := range plan.Calls {
@@ -682,6 +695,7 @@ func (s *Server) runAgentTools(ctx context.Context, settings Settings, profile P
 				break
 			}
 		}
+		// 先验证整批调用，再执行有副作用的操作，减少参数有误时出现部分成功的情况。
 		// Validate the entire batch before any effects. A missing capability
 		// can still be diagnosed even when its generation function is absent.
 		if media != nil {
@@ -775,6 +789,7 @@ func (s *Server) runAgentTools(ctx context.Context, settings Settings, profile P
 			return finishNative()
 		}
 		lastFinalize, lastRound = finalize, roundRuns
+		// 只有成功的只读前置步骤可以触发下一轮规划，写操作和失败请求都不能在这里自动重复。
 		// Never automatically repeat writes or retry failed actions. Only successful
 		// read-only prerequisites can cause another planning step within the same budget.
 		if wrote || failed {

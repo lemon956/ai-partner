@@ -9,6 +9,7 @@ let result='loading', sampleAt=0, level=0, phase='ready',angle=0,zoom=1,still=fa
 let port: MessagePort | undefined;
 let shot:CameraChoice|undefined,scope:Scope='head';
 let script='', playedMS=-1, actions=readPlan([]);
+// 接收原生端选择的景别，过滤无效选项与重复设置，随后切换到通话画面样式。
 function frame(value:string|null){
   if(!isCameraChoice(value))return;
   if(shot===value)return;
@@ -30,6 +31,7 @@ function pose(next:string,sound:number,rotation:number,scale:number,reduce:boole
   playedMS=next==='speaking'?at:-1;
   phase=next;level=sound;sampleAt=performance.now();angle=rotation;zoom=scale;still=reduce;
 }
+// 根据原生端提供的资源加载形象，再将可用范围、加载结果和设备建议回传给宿主。
 async function show(data:ArrayBuffer,mode:string) {
   const builtin=mode==='builtin';
   try {

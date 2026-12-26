@@ -36,6 +36,7 @@ internal enum class MapSource(val title:String, val host:String, val maxZoom:Int
     XYZ("自建地图","",18,"")
 }
 
+// 汇总地图来源的可用性、最大缩放层级和署名信息，缩略图与详情共用。
 internal data class MapOptions(
     val tianditu:Boolean=false,val tdtCredit:String="",val xyzBase:String="",
     val xyzCredit:String="", val xyzZoom:Int=18
@@ -110,6 +111,7 @@ internal data class MapPlace(val title:String, val point:MapPoint?, val detail:S
 
 // Names go only to the device's geocoder after an explicit map action. A phone fix
 // already has coordinates and never needs to be submitted for reverse geocoding.
+// 通过本机地理编码服务获取位置说明，地名解析失败时坐标仍可用于地图定位。
 internal class PlaceLookup(private val context:Context, private val main:Handler) {
     private val resolved=LruCache<String,MapPlace>(48)
     private val pending=mutableMapOf<String,MutableList<(MapPlace?)->Unit>>()
@@ -176,6 +178,7 @@ internal interface TileStore {
 
 // Share only the HTTP cache. In-memory pixels and pending requests belong to
 // a specific backend session and provider configuration.
+// 在缓存和网络之间复用瓦片请求，异步返回后通知对应的绘制区域重新显示。
 internal class MapTileStore(private val http:OkHttpClient,private val options:MapOptions=MapOptions(),
                             private val connection:Connection?=null):TileStore {
     private val memory=LruCache<MapTile,Bitmap>(80)
@@ -215,6 +218,7 @@ internal class MapTileStore(private val http:OkHttpClient,private val options:Ma
     }
 }
 
+// 针对已安装的地图应用构造可打开的地点链接，并保留系统通用的地理位置入口。
 internal object MapApps {
     const val AMAP="com.autonavi.minimap"
     const val BAIDU="com.baidu.BaiduMap"

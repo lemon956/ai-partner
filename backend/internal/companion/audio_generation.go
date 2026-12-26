@@ -28,6 +28,7 @@ func audioGenerationAdapter() ProtocolAdapter {
 	}
 }
 
+// GenerateAudio 根据声音描述生成独立音频，输入内容用于指导声音生成，无需逐字朗读。
 func (p *CompatibleProvider) GenerateAudio(ctx context.Context, v Profile, prompt string) (ReplyAudio, error) {
 	prompt = strings.TrimSpace(prompt)
 	if !validLength(prompt, 1, 4000) {
@@ -62,6 +63,7 @@ func generateAudioHTTP(ctx context.Context, p *CompatibleProvider, v Profile, pr
 	return decodeGeneratedAudio(data)
 }
 
+// 统一解析供应商返回的音频数据，校验可用性后再作为聊天媒体保存。
 func decodeGeneratedAudio(data []byte) (ReplyAudio, error) {
 	var contentType string
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
@@ -140,6 +142,7 @@ func seedAudioAdapter() ProtocolAdapter {
 	return a
 }
 
+// 将音效请求适配到具体的生成协议，与普通文字转语音接口分别调用。
 func generateSeedAudio(ctx context.Context, p *CompatibleProvider, v Profile, prompt string) (ReplyAudio, error) {
 	body := mustJSON(map[string]any{
 		"model":         v.Model,

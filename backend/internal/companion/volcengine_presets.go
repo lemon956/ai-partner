@@ -12,6 +12,7 @@ const VolcengineStrongPreset = "volcengine-companion-strong-v1"
 const VolcengineTaskPreset = "volcengine-companion-tasks-v3"
 const VolcengineStreamPreset = "volcengine-companion-streaming-v4"
 
+// 构建火山服务的可选接入预设，模型标识、协议和用途绑定需配套维护。
 func volcenginePresets(key, speechKey string) []ServicePreset {
 	model := func(id, name, remote string, capabilities ...string) Profile {
 		p := DefaultSettings().Profiles[0]
@@ -236,6 +237,7 @@ func VolcengineStrongCatalog(current ModelCatalog) (ModelCatalog, error) {
 
 // Explicitly requested deployment preset, applied exactly once. The old catalog
 // is backed up in the same transaction; later restarts preserve manual edits.
+// ApplyInitialModelPreset 处理首次使用时的目录初始化，已有模型配置应按正常编辑流程维护。
 func (s *Store) ApplyInitialModelPreset(ctx context.Context, id string) (bool, error) {
 	merge := VolcengineStrongCatalog
 	switch id {

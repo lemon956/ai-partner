@@ -1,3 +1,4 @@
+/* 后台通用内容和表单布局，目录、验证、路由等复杂区域在各自的样式文件继续细化。 */
 .admin-content { max-width: 1120px; }
 .admin-intro { display: flex; justify-content: space-between; gap: 24px; align-items: center; margin-bottom: 28px; }
 .admin-intro h1 { font-size: 1.75rem; font-weight: 550; color: var(--text-primary); }
@@ -72,6 +73,7 @@
 .catalog-table th { color:var(--text-muted); font-weight:500; }
 .catalog-table small { display:block; color:var(--text-muted); margin-top:5px; overflow-wrap:anywhere; }
 .catalog-bindings { display:flex; flex-direction:column; gap:20px; }
+/* 配置导航与编辑区共同占用工作区，窄屏下分开安排，避免长标签挤压输入框。 */
 /* Settings navigation and scoped editors. */
 .admin-panel [hidden] { display:none !important; }
 .admin-workspace { display:grid; grid-template-columns:184px minmax(0,1fr); gap:32px; margin-top:24px; align-items:start; }

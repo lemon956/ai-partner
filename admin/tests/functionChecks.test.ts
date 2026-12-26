@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {runFunctionChecks,type FunctionCheck,type FunctionCheckRow} from '../src/functionChecks.ts';
 const item=(role:string,extra:Partial<FunctionCheck>={}):FunctionCheck=>({role,name:role,state:'pending',detail:'test',...extra});
+// 一键检查按功能概览的用途列表运行，单项失败后仍要继续处理其他项目。
 test('batch verifies overview purposes only and continues after a failed purpose',async()=>{
  const calls:string[]=[],rows:FunctionCheckRow[]=[];
  const request=async<T>(path:string)=>{calls.push(path);if(path.includes('chat'))throw new Error('HTTP 400');return {ok:true,detail:'passed'} as T;};

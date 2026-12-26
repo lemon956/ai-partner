@@ -30,6 +30,7 @@ type portraitMeta struct {
 
 // The editor packs JSON glTF and archives into a self-contained binary before
 // upload. Never unpack archives or resolve resource URLs on the server.
+// 先检查模型容器和格式信息，再交给客户端渲染器解析骨骼、表情及动作支持情况。
 func portraitFormat(b []byte) bool {
 	if len(b) > portraitLimit || len(b) == 0 {
 		return false
@@ -110,6 +111,7 @@ func portraitFormat(b []byte) bool {
 	return vertices >= 3 && triangles > 0 && triangles <= 2000000
 }
 
+// 自定义形象由后台保存，移动端通过绑定标识按需获取，避免把所有模型打进安装包。
 func (s *Server) uploadPortrait(w http.ResponseWriter, r *http.Request) error {
 	if r.Header.Get("Content-Type") != "application/octet-stream" {
 		return httpError{415, "请提交模型文件"}
@@ -227,6 +229,8 @@ func (s *Server) checkPortraits(ctx context.Context, bots []RobotProfile) error 
 	}
 	return nil
 }
+
+// 删除操作需要核对形象引用，防止机器人配置继续指向不存在的资源。
 func (s *Server) deletePortrait(w http.ResponseWriter, r *http.Request) error {
 	s.portraitMu.Lock()
 	defer s.portraitMu.Unlock()
@@ -259,6 +263,7 @@ type portraitDevice struct {
 	MaxTexture int    `json:"max_texture"`
 }
 
+// 记录设备信息供后台评估模型在不同手机上的展示开销。
 func (s *Server) savePortraitDevice(w http.ResponseWriter, r *http.Request) error {
 	var d portraitDevice
 	if err := readInput(w, r, &d); err != nil {

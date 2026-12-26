@@ -7,6 +7,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.WindowManager
 
+// 底部弹层统一处理入场、背景遮罩、拖动与退出，让各功能菜单共享一致的手势反馈。
 /** Bottom anchored surface: synchronized scrim, finger tracking and reversible entrance. */
 class MotionSheet(private val host:MainActivity):Dialog(host) {
     var surface:View?=null
@@ -31,6 +32,7 @@ class MotionSheet(private val host:MainActivity):Dialog(host) {
     }
     private fun dim(value:Float){window?.let {w->w.attributes=w.attributes.apply {dimAmount=value}}}
     private fun dimTo(value:Float,duration:Long){scrim?.cancel();scrim=ValueAnimator.ofFloat(window?.attributes?.dimAmount?:0f,value).apply {this.duration=duration;interpolator=if(value==0f)AppMotion.exit else AppMotion.enter;addUpdateListener {dim(it.animatedValue as Float)};start()}}
+    // 通过顶部拖动区控制位移，松手后根据当前拖动情况决定复位或关闭。
     fun bindGrip(grip:View){
         grip.contentDescription="向下滑动关闭面板";grip.setOnTouchListener {v,event->
             val panel=surface

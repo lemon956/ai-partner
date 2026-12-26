@@ -5,6 +5,7 @@ import {searchMCPOptions,searchRoute,selectSearchService} from '../src/search-se
 import {draftOf,projectDraft,rebaseCommitted,scopeChanged,scopePaths} from '../src/config-draft.ts';
 
 const value:ToolSettings['search']={enabled:true,provider:'searxng',base_url:'',api_key_env:'',max_results:5,engine:'so360'};
+// 浏览器方案可独立工作，显式指定单一搜索路径后不应静默改用其他来源。
 test('browser requires no API and strict strategies do not silently switch',()=>{
  assert.deepEqual(searchRoute(value,[],false),['360 搜索 · 浏览器']);
  const api=selectSearchService(value,'tavily');

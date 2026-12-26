@@ -9,6 +9,7 @@ import (
 
 // Separate durable observations from the process-local concurrency counter.
 // Keep wall-clock deadlines so time spent offline counts towards the cooldown.
+// 把路由运行指标转换为可持久化的快照，供服务重启后恢复近期候选表现。
 type routeSnapshot struct {
 	Failures                  int
 	Cooldown                  time.Time
@@ -18,6 +19,7 @@ type routeSnapshot struct {
 	Requests                  int
 }
 
+// 恢复冷却和延迟等观测值，正在执行的并发数属于旧进程，不能作为当前进程仍在占用的名额。
 func (r *routeRuntime) restore(store *Store) {
 	if store == nil || store.db == nil {
 		return
@@ -56,6 +58,7 @@ func (r *routeRuntime) restore(store *Store) {
 // Save only the group and members touched by a real call. No database work under
 // the selection mutex. Capture after acquiring the writer lock so older requests
 // cannot overwrite newer observations.
+// 在检查点保存当前运行数据，避免重启后所有候选都从缺少观测的状态开始。
 func (r *routeRuntime) checkpoint(store *Store, keys []string) {
 	if store == nil || store.db == nil {
 		return

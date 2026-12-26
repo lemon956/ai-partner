@@ -52,6 +52,7 @@ func scanTraceSummary(row scanner) (traceSummary, error) {
 	return t, err
 }
 
+// 列表只提供定位问题所需的摘要，展开某次调用时再读取阶段明细。
 func (s *Server) agentTraceList(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	filter := q.Get("status")
@@ -90,6 +91,7 @@ func (s *Server) agentTraceList(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// 按跟踪标识读取各阶段，客户端利用父节点标识和时间还原执行顺序。
 func (s *Server) agentTraceDetail(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
 	if len(id) != 32 || !traceIDPrefix.MatchString(id) {

@@ -17,6 +17,7 @@ export async function copyPortraitPrompt(device: Device): Promise<void> {
   copy(decode(prompt.buffer.slice(prompt.byteOffset,prompt.byteOffset+prompt.byteLength)))
 }
 
+// 文件命名限定在本机私有范围，避免把服务地址、令牌或机器人名称写进路径。
 // File names never contain paths, URLs, tokens or companion names.
 export class PortraitFiles {
   private device: Device
@@ -66,6 +67,7 @@ export class PortraitFiles {
   }
   frame(): string { return this.device.store.get(this.key+'.frame','custom') }
   label(): string { return this.device.store.get(this.key+'.name','小芽') }
+  // 先获取机器人绑定的形象元数据，再决定沿用缓存、下载新模型或恢复内置形象。
   async sync(): Promise<boolean> {
     if(!/^[a-zA-Z0-9_-]{1,72}$/.test(this.bot))throw new Error('无效的机器人')
     const api=this.device.api
@@ -110,6 +112,7 @@ export class PortraitFiles {
     if(this.mode()!=='off')this.select('custom')
     return true
   }
+  // 保存新文件前先完成内容准备，避免渲染器读取下载中的不完整模型。
   private async saveModel(draft:ArrayBuffer): Promise<void> {
     const temp=this.path+'.'+uuid()
     try {

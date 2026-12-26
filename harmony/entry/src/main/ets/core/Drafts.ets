@@ -4,6 +4,7 @@ import { decode, encode, uuid } from './Api'
 
 // Unsent material stays inside the application's cache, scoped to a device login.
 // Never include the bearer token or a local URI in the draft.
+// 草稿按本机服务和对话隔离，重新进入页面时从对应文件恢复。
 export class DraftCache {
   private folder: string
   private scope: string
@@ -36,6 +37,7 @@ export class DraftCache {
     fs.renameSync(temp,path)
   }
 }
+// 清理不再需要的草稿缓存，避免切换或移除服务后继续长期占用空间。
 export async function cleanup(folder: string,scopes: string[]): Promise<void> {
   for (const name of await fs.listFile(folder)) {
     if (!/^(partner-[\w-]+\.[a-zA-Z0-9]+|draft-[\w-]+\.json(\.[\w-]+)?)$/.test(name)) continue

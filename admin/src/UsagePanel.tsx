@@ -21,6 +21,7 @@ export default function UsagePanel({settings,value,changed}:{settings:Settings;v
  const [report,setReport]=useState<UsageReport|null>(null),[chats,setChats]=useState<Conversation[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(false);
  const [catalog,setCatalog]=useState<ModelCatalog|null>(null);
  const sequence=useRef(0),limits=value.limits||[];
+ // 每次筛选变化后重新读取用量数据，分组、时间、模型、供应商与会话条件共同生效。
  async function load(){const n=++sequence.current;setLoading(true);setError('');try{const query=new URLSearchParams({group,from:new Date(Date.now()-days*86400000).toISOString(),model_id:model,provider,conversation_id:conversation});const result=await api<UsageReport>('/usage?'+query);if(n===sequence.current)setReport(result);}catch(e){if(n===sequence.current){setReport(null);setError((e as Error).message);}}finally{if(n===sequence.current)setLoading(false);}}
  useEffect(()=>{setReport(null);void load();return()=>{sequence.current++;};},[group,days,model,provider,conversation]);
  useEffect(()=>{let live=true;void api<Conversation[]>('/conversations').then(v=>{if(live)setChats(v);}).catch(()=>{});return()=>{live=false;};},[]);

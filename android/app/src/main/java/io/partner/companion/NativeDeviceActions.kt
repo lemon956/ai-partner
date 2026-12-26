@@ -15,6 +15,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.time.Instant
 
+// 按设备动作生成受控的系统 Intent，先确认本机有应用能接收对应请求。
 object NativeActionIntents {
     val permissions=mapOf("device.get_location" to "location","device.create_alarm" to "clock","device.start_timer" to "clock","device.open_map" to "maps","device.pick_contact" to "contacts","device.open_dialer" to "dialer","device.open_settings" to "system_settings")
     val settings=linkedMapOf("home" to ("系统设置" to Settings.ACTION_SETTINGS),"internet" to ("网络连接" to Settings.Panel.ACTION_INTERNET_CONNECTIVITY),"wifi" to ("Wi-Fi" to Settings.ACTION_WIFI_SETTINGS),"bluetooth" to ("蓝牙" to Settings.ACTION_BLUETOOTH_SETTINGS),"sound" to ("声音与音量" to Settings.Panel.ACTION_VOLUME),"display" to ("显示" to Settings.ACTION_DISPLAY_SETTINGS),"notifications" to ("通知管理" to Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS),"app_notifications" to ("栖伴通知" to Settings.ACTION_APP_NOTIFICATION_SETTINGS),"app_permissions" to ("栖伴权限" to Settings.ACTION_APPLICATION_DETAILS_SETTINGS),"apps" to ("应用管理" to Settings.ACTION_APPLICATION_SETTINGS),"default_apps" to ("默认应用" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),"battery" to ("电池与省电" to Settings.ACTION_BATTERY_SAVER_SETTINGS),"location" to ("定位" to Settings.ACTION_LOCATION_SOURCE_SETTINGS),"date_time" to ("日期与时间" to Settings.ACTION_DATE_SETTINGS),"language" to ("语言" to Settings.ACTION_LOCALE_SETTINGS),"keyboard" to ("输入法" to Settings.ACTION_INPUT_METHOD_SETTINGS),"storage" to ("存储" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS),"accessibility" to ("无障碍" to Settings.ACTION_ACCESSIBILITY_SETTINGS),"nfc" to ("NFC" to Settings.ACTION_NFC_SETTINGS),"security" to ("安全" to Settings.ACTION_SECURITY_SETTINGS),"privacy" to ("隐私" to Settings.ACTION_PRIVACY_SETTINGS),"accounts" to ("账户与同步" to Settings.ACTION_SYNC_SETTINGS),"device_info" to ("关于手机" to Settings.ACTION_DEVICE_INFO_SETTINGS))
@@ -70,6 +71,7 @@ class NativeDeviceActions(private val host:MainActivity,private val launcher:(In
     @Synchronized private fun persist(record:JSONObject){val values=records().filter {it.optString("action_id")!=record.optString("action_id")}.takeLast(19)+record;prefs.edit().putString("actions.receipts",JSONArray(values).toString()).apply()}
     @Synchronized private fun remove(id:String){prefs.edit().putString("actions.receipts",JSONArray(records().filter {it.optString("action_id")!=id}).toString()).apply()}
     // Index by the originating user turn, never by the position of the last message.
+    // 按会话和消息归集设备动作，将用户需要处理的入口绑定到发起该动作的对话轮次。
     internal fun byTurn(runs:List<JSONObject>):Map<String,List<JSONObject>> =
         runs.asSequence().filter {it.optString("state")=="succeeded"}
             .mapNotNull { run->
@@ -144,6 +146,7 @@ class NativeDeviceActions(private val host:MainActivity,private val launcher:(In
     private fun update(action:JSONObject){latest[action.optString("action_id")]=action;listeners.toList().forEach {it(action)};host.toolEvents.firstOrNull {it.optString("id")==action.optString("action_id")}?.put("result",action);if(host.foreground&&host.page=="chat")host.renderMessages()}
     private fun endpoint(a:JSONObject,suffix:String)="/conversations/${a.getString("conversation_id")}/device-actions/${a.getString("action_id")}/$suffix"
     private fun valid(c:Connection,action:JSONObject,scene:Dialog?)=host.foreground&&!host.isDestroyed&&host.store.current().revision==c.revision&&host.store.current().base==c.base&&if(scene==null)host.page=="chat"&&host.selected==action.optString("conversation_id")else host.callDialog===scene
+    // 先取得当前操作的执行权，再调用系统能力。异步定位或联系人选择需要等系统结果返回。
     fun execute(action:JSONObject,scene:Dialog?=null){
         val id=action.optString("action_id");val name=action.optString("action");if(id in busy||action.optString("device_id")!=host.privacy.deviceID)return
         if(runCatching {Instant.parse(action.getString("expires_at")).isBefore(Instant.now())}.getOrDefault(true)){host.toast("这项操作已过期，请重新提出请求");return}
@@ -184,6 +187,7 @@ class NativeDeviceActions(private val host:MainActivity,private val launcher:(In
             }
         }catch(e:Exception){host.main.post {busy.remove(id);host.toast(host.friendly(e));if(host.foreground&&host.page=="chat"&&host.selected==action.optString("conversation_id"))host.loadMessages()}}}
     }
+    // 按系统实际返回内容上报回执，打开应用、得到位置和选中联系人分别使用不同的状态。
     private fun sendReceipt(c:Connection,record:JSONObject){
         val a=record.getJSONObject("action");if(host.io.isShutdown){persist(record);return};host.io.execute {try {
             val reply=host.api.objectValue(c,endpoint(a,"receipt"),"POST",obj("client_context" to host.privacy.snapshot(),"claim_token" to record.optString("claim_token"),"status" to record.optString("status"),"fallback" to record.optBoolean("fallback"),"location" to record.optJSONObject("location")))
@@ -199,6 +203,7 @@ class NativeDeviceActions(private val host:MainActivity,private val launcher:(In
         }
     }
     fun cancelLocation(){locationCancellation?.cancel();locationFinish?.invoke(null)}
+    // 获取定位期间要处理授权变更、取消和超时，完成后释放本轮位置监听。
     private fun locate(c:Connection,a:JSONObject,record:JSONObject,scene:Dialog?){
         if(locationFinish!=null){record.put("status","failed");sendReceipt(c,record);return}
         val manager=host.getSystemService(android.location.LocationManager::class.java)

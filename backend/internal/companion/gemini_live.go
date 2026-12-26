@@ -36,6 +36,8 @@ type LiveEvent struct {
 	IDs          []string         `json:"ids,omitempty"`
 	ResumeHandle string           `json:"resume_handle,omitempty"`
 }
+
+// LiveSession 允许上层分别发送音频、文字和控制信号，并持续读取多模态事件。
 type LiveSession interface {
 	Send(context.Context, LiveInput) error
 	Read(context.Context) (LiveEvent, error)
@@ -119,6 +121,7 @@ type geminiLiveSession struct {
 	closed      bool
 }
 
+// 配置实时模型和媒体格式，建立会话后在同一连接上交换输入与生成结果。
 func openGeminiLive(ctx context.Context, p *CompatibleProvider, v Profile, o LiveOptions) (LiveSession, error) {
 	if len(o.Tools) > 64 || len(o.ResumeHandle) > 4096 {
 		return nil, ProviderError("实时会话工具或恢复句柄过大")
@@ -301,6 +304,8 @@ func (s *geminiLiveSession) Read(ctx context.Context) (LiveEvent, error) {
 		}
 	}
 }
+
+// 一个远程响应可能同时含文字、音频、工具或结束信息，需要拆成上层能够依次消费的事件。
 func (s *geminiLiveSession) consume(raw map[string]json.RawMessage) error {
 	if raw["usageMetadata"] != nil {
 		payload, _ := json.Marshal(map[string]json.RawMessage{"usageMetadata": raw["usageMetadata"]})
@@ -561,6 +566,7 @@ func generateGeminiLive(ctx context.Context, p *CompatibleProvider, v Profile, i
 	}
 }
 
+// 把完整实时会话适配为仅提供识别的流，以便继续使用其他聊天和合成模型。
 type geminiLiveASR struct {
 	session LiveSession
 	id      string

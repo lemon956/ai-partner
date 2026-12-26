@@ -13,6 +13,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.util.concurrent.Executors
 
+// 通过 Android 系统日历提供方访问设备上的账户、事件与提醒，避免依赖某一厂商的日历界面。
 /** Standard Calendar Provider, including an exposed compatibility bridge; never a vendor-private URI. */
 object PartnerCalendarNative {
     private val worker=Executors.newSingleThreadExecutor()
@@ -23,6 +24,7 @@ object PartnerCalendarNative {
             Handler(Looper.getMainLooper()).post {done(reply.toString())}
         }
     }
+    // 从系统日历列表读取账户与可写性信息，后续操作使用系统分配的日历标识。
     private fun calendars(c:Context):JSONArray {
         val out=JSONArray()
         val columns=arrayOf(CC.Calendars._ID,CC.Calendars.CALENDAR_DISPLAY_NAME,CC.Calendars.CALENDAR_ACCESS_LEVEL,CC.Calendars.ACCOUNT_NAME,CC.Calendars.ACCOUNT_TYPE,CC.Calendars.MAX_REMINDERS,CC.Calendars.ALLOWED_REMINDERS,CC.Calendars.IS_PRIMARY)
@@ -48,6 +50,7 @@ object PartnerCalendarNative {
         }
         return out
     }
+    // 按动作类型执行日历操作。写入后的外部标识用于同步映射，后续修改和删除需要继续引用。
     fun execute(c:Context,p:JSONObject):Any {
         val action=p.getString("action")
         if(action=="open_calendar") {
@@ -120,6 +123,7 @@ object PartnerCalendarNative {
         require(alarm){"日程已写入，但系统提醒未验证成功；请在目标日历核对提醒设置"}
         return JSONObject().put("external_id",id.toString()).put("verified",true).put("reminder_minutes",minutes).put("access","calendar_provider")
     }
+    // 读取指定日历和时间范围内的事件供快照同步，系统显示名称不作为唯一标识。
     private fun list(c:Context,p:JSONObject,calendar:Long):JSONArray {
         val from=Instant.parse(p.getString("from")).toEpochMilli();val to=Instant.parse(p.getString("to")).toEpochMilli()
         val uri=CC.Instances.CONTENT_URI.buildUpon();ContentUris.appendId(uri,from);ContentUris.appendId(uri,to)

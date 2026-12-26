@@ -4,6 +4,7 @@ import type {Shot} from './shot';
 export type Scope='head'|'bust'|'whole';
 export type CameraChoice='auto'|'manual'|Shot;
 export const shotLabels={close:'特写',near:'近景',bust:'半身',whole:'全身'} as const;
+// 根据模型范围限制用户可选镜头，避免选择不存在的身体区域。
 export function availableShots(scope:Scope):Shot[]{
   return scope==='head'?['close']:scope==='whole'?['close','near','bust','whole']:['close','near','bust'];
 }
@@ -14,6 +15,7 @@ type ShotCue={shot:Shot;start:number;end:number};
 export type Plan={actions:AvatarAction[];camera?:ShotCue};
 export type PerformanceSample={action?:ActionSample;camera?:ShotCue;buffering?:boolean};
 
+// 把模型返回的动作与镜头指令整理成同一时间线，供每帧按播放时间采样。
 export function readPlan(value:unknown):Plan{
   const empty={actions:[]};
   if(typeof value==='string'){
@@ -45,6 +47,7 @@ export function samplePlan(plan:Plan,position:number):PerformanceSample{
 
 // Keep camera timing independent of network latency. Only a live, supported
 // cue can move the camera. A user override invalidates the current cue.
+// 结合手动选择、当前景别与动作需要决定取景，镜头变化独立于角色骨骼动画。
 export function director(){
   let seen:ShotCue|undefined,active:ShotCue|undefined,last=-Infinity;
   return (scope:Scope,choice:CameraChoice,sample:PerformanceSample,now:number,speaking:boolean,still:boolean):Shot=>{

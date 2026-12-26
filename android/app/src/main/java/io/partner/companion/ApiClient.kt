@@ -13,6 +13,7 @@ fun obj(vararg values: Pair<String, Any?>) = JSONObject().apply { values.forEach
 fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 class ApiException(val status: Int, message: String) : IOException(message)
 
+// 以发起请求时的连接快照构建 HTTP 请求，避免切换服务时混用地址和访问凭据。
 class ApiClient {
     // No redirect may forward an owner/device credential to an unselected destination.
     val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
@@ -24,6 +25,7 @@ class ApiClient {
         builder.method(method, if (method == "GET" || method == "HEAD") null else body ?: (value?.toString() ?: "{}").toRequestBody("application/json".toMediaType()))
         return http.newCall(builder.build())
     }
+    // 验证响应状态并提取服务端可展示的错误，成功的响应体由调用方负责消费和关闭。
     fun checked(response: Response): Response {
         if (!response.isSuccessful) {
             val text = response.body?.string().orEmpty()

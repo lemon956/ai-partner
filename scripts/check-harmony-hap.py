@@ -13,6 +13,7 @@ with zipfile.ZipFile(source) as hap:
         raise SystemExit('HAP CRC mismatch')
     meta = json.loads(hap.read("module.json"))
     app, module = meta["app"], meta["module"]
+    # 直接打开生成的 HAP 核对模块信息及资源，避免源码配置正确但最终包内缺少必要文件。
     def check(condition, description):
         if not condition:
             raise SystemExit("HAP 验证失败 " + description)

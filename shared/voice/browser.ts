@@ -4,6 +4,7 @@ import type {PCMPlayer,RealtimeSocket} from './realtime.ts';
 import {currentBrowserRecordingBlockReason} from './recording-policy.ts';
 let context:AudioContext|null=null;
 // Check before creating a voice session, so an unsupported page never opens ASR.
+// 进入通话前检查当前浏览器上下文是否支持实时录音，系统授权仍需在打开麦克风时获取。
 export function assertBrowserVoiceSupport():void{
  const restriction=currentBrowserRecordingBlockReason();
  if(restriction)throw new Error(restriction);
@@ -35,6 +36,7 @@ function playbackOutput(audio:AudioContext,meter?:PlaybackMeter):AudioNode {
  };
  return analyser;
 }
+// 将音频分片按时间顺序提交给浏览器播放，已排队的音频在打断时需要一并清除。
 export function browserPCMPlayer(meter?:PlaybackMeter):PCMPlayer{
  assertBrowserVoiceSupport();
  const own=new AudioContext(),resumed=own.resume(),output=playbackOutput(own,meter);let next=0,epoch=0,closed=false;
@@ -77,6 +79,7 @@ export async function recordingWAV(blob:Blob):Promise<Blob>{
   return new Blob([encodeWAV(pcm.subarray(0,at))],{type:'audio/wav'});
  }finally{await decoder.close().catch(()=>{});}
 }
+// 通过音频处理线程采集并转换麦克风分片，关闭会话时需释放音轨和音频上下文。
 export function captureWeb(onPCM:(frame:Int16Array)=>void,onError:(error:Error)=>void,workletURL='/voice/pcm-worklet.js'){
  assertBrowserVoiceSupport();
  let closed=false,stream:MediaStream|null=null,node:AudioWorkletNode|null=null,source:MediaStreamAudioSourceNode|null=null,gain:GainNode|null=null;

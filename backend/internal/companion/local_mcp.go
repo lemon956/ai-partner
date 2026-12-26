@@ -73,6 +73,7 @@ type datesOutput struct {
 	Days int `json:"days"`
 }
 
+// 注册可以在本进程提供的计算、时区和日期等工具，免去单独部署对应 MCP 服务。
 func localMCPServer(address string) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "partner-" + strings.TrimPrefix(address, "builtin://"), Version: "1.0"}, nil)
 	switch address {
@@ -108,6 +109,7 @@ func localMCPServer(address string) *mcp.Server {
 	return server
 }
 
+// 只处理允许的数学表达式和运算符，输入不会交给系统命令解释器执行。
 func calculateExpression(expression string) (float64, error) {
 	bad := errors.New("请使用有限十进制数字、括号和加减乘除，除数不能为零")
 	if len(expression) == 0 || len(expression) > 512 || strings.Trim(expression, " .0123456789+-*/()") != "" || strings.Contains(expression, "/*") || strings.Contains(expression, "//") {
@@ -186,6 +188,7 @@ func (s *mcpSessionHandle) Close() error {
 	return s.ClientSession.Close()
 }
 
+// 创建本地会话并把清理资源交给会话句柄，调用方按普通 MCP 连接方式使用。
 func openLocalMCP(ctx context.Context, sdk *mcp.Client, c MCPConnection) (*mcpSessionHandle, error) {
 	if c.URL != playwrightMCP {
 		a, b := mcp.NewInMemoryTransports()
@@ -233,6 +236,7 @@ func openLocalMCP(ctx context.Context, sdk *mcp.Client, c MCPConnection) (*mcpSe
 	return &mcpSessionHandle{session, cleanup}, nil
 }
 
+// 浏览器工具接收模型提供的目标地址，打开前需核对允许访问的范围。
 func validateBrowserTarget(ctx context.Context, args []byte) error {
 	var input struct {
 		URL string `json:"url"`

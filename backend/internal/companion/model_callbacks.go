@@ -55,6 +55,8 @@ func (p *CompatibleProvider) callbackSecret(spec *ModelCallbackSpec) string {
 	}
 	return p.resolveCredential(spec.SecretRef)
 }
+
+// 在解析回调中的业务结果前校验来源和请求数据，避免未验证内容直接推动任务完成。
 func verifyModelCallback(spec ModelCallbackSpec, key string, h http.Header, body []byte, now time.Time) error {
 	timestamp := h.Get(spec.TimestampHeader)
 	seconds, e := strconv.ParseInt(timestamp, 10, 64)
@@ -112,6 +114,8 @@ func ioReadJob(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	}
 	return raw, nil
 }
+
+// 回调可能与提交请求的响应交错到达，需要先保存可关联的信息，后续再核对任务状态。
 func (s *Server) modelCallback(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
 	if len(id) != 32 {
@@ -195,6 +199,8 @@ func (s *Server) modelCallback(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 202, map[string]string{"status": "accepted"})
 	return nil
 }
+
+// 处理暂存的回调结果，使异步通知和主动查询可汇合到同一任务。
 func (p *CompatibleProvider) applyCallbackInbox(ctx context.Context, id string, v Profile, in ModelJobInput) error {
 	tx, e := p.TaskStore.db.BeginTx(ctx, nil)
 	if e != nil {

@@ -11,6 +11,7 @@ export function sameBillingRefs(a:BillingSource|undefined,b:BillingSource){
 
 // Pick one label per pair, preferring the service that originally created it.
 // Never copy quota preferences, inference credentials or credential values.
+// 汇集可以复用的凭据选项，按引用去重，界面无需读取实际密钥值。
 export function billingOptions(endpoints:ModelEndpoint[],provider:string,configured:(ref:string)=>boolean){
  const options=new Map<string,ModelEndpoint>();
  for(const service of endpoints){

@@ -15,6 +15,7 @@ export type UsageLine=ReturnType<typeof empty>;
 
 // The API returns a row per currency, plus one for calls without a price.
 // Merge counts by group, but never add different currencies or historical estimates.
+// 按字段累计有效样本数。输入、输出、缓存和费用可能各自只有部分请求提供数据。
 function accumulate(line:UsageLine,g:UsageGroup) {
   line.requests+=g.requests;
   line.failed+=g.failed;
@@ -32,6 +33,7 @@ function accumulate(line:UsageLine,g:UsageGroup) {
   }
 }
 
+// 总计使用完整聚合结果，列表按分组键合并不同币种，避免用截断后的明细反推总量。
 export function usageOverview(totals:UsageGroup[],groups:UsageGroup[],byDay=false) {
   const total=empty('');
   for(const g of totals)accumulate(total,g);

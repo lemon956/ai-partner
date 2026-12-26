@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
+// 模型相关页面共用抽屉容器，将标题、关闭行为和编辑区与背景页面的表单隔离。
 export default function CatalogDialog({ title, description, busy, close, children, footer, headerAction, compact = false, dirty = false }: {
   title: string; description: string; busy: boolean; close: () => void;
   children: ReactNode; footer: ReactNode; headerAction?:ReactNode; compact?: boolean; dirty?: boolean;

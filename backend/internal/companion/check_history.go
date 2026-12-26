@@ -29,6 +29,7 @@ func (s *Store) saveCheckpoint(ctx context.Context, slot, revision string, at ti
 	return err
 }
 
+// 批量验证开始时保存本批次的项目，使页面刷新后仍能找到已执行和未完成的检查。
 func (s *Server) startCheckBatch(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Audio bool              `json:"audio"`
@@ -83,6 +84,7 @@ func (s *Server) checkBatchItem(ctx context.Context, id, role, key string) error
 
 // The runtime's freshness policy is independent of the administrator's last
 // recorded outcome. Never reuse an old binding as evidence for a new one.
+// 汇总检查记录供概览展示，每个用途保持自己的验证时间、结果和配置指纹。
 func (s *Server) adminCheckReport(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	settings, e := s.currentSettings(ctx)

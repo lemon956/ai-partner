@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// 将通用图像生成参数转换为服务端要求的字段，并复用统一的图片结果处理。
 func (p *CompatibleProvider) siliconImages(ctx context.Context, profile Profile, prompt string, inputs []ImageInput) ([]ImageInput, error) {
 	if len(inputs) > 3 {
 		return nil, ProviderError("硅基流动图片接口每次最多接收 3 张参考图片，请按所选模型的支持范围上传。")

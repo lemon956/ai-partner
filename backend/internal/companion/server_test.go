@@ -23,6 +23,7 @@ func (f providerFunc) Stream(ctx context.Context, profile Profile, messages []Mo
 	return f(ctx, profile, messages, emit)
 }
 
+// 使用固定模型响应区分意图判断、记忆提取和聊天请求，让测试专注于服务端流程且无需真实模型凭据。
 func fixtureProvider() ChatProvider {
 	return providerFunc(func(ctx context.Context, p Profile, messages []ModelMessage, emit func(string) error) error {
 		if messages[0].Content == memoryIntentPrompt {
@@ -51,6 +52,7 @@ func fixtureProvider() ChatProvider {
 	})
 }
 
+// 数据库用例共用此初始化入口。应使用专门的测试数据库，避免测试清理或迁移影响日常会话。
 func testStore(t *testing.T) *Store {
 	t.Helper()
 	connection := os.Getenv("PARTNER_TEST_DATABASE_URL")
@@ -206,6 +208,7 @@ func parseEvents(t *testing.T, data []byte) []streamEvent {
 	return result
 }
 
+// 从事件流一直检查到自动识别记忆意图及落库，防止只验证模型有输出却遗漏了队列处理。
 func TestConversationStreamAutomaticExplicitMemory(t *testing.T) {
 	server, client := testServer(t, fixtureProvider(), "")
 	if data := client.request("GET", "/api/conversations", nil, 200); strings.TrimSpace(string(data)) != "[]" {
@@ -352,6 +355,7 @@ func TestPrivateTurnSkipsMemoryAndFailedStreamStillClassifiesIntent(t *testing.T
 	}
 }
 
+// 模拟供应商长时间不返回，验证取消能够解除阻塞，同一会话不能同时执行两个互相覆盖的轮次。
 func TestCancelStalledStreamAndRejectConcurrentTurn(t *testing.T) {
 	started := make(chan struct{})
 	provider := providerFunc(func(ctx context.Context, p Profile, messages []ModelMessage, emit func(string) error) error {
@@ -394,6 +398,7 @@ func TestCancelStalledStreamAndRejectConcurrentTurn(t *testing.T) {
 	}
 }
 
+// 用户关闭连接时仍应留下已生成的内容，后续发送也不能被残留的会话占用状态拦住。
 func TestClientDisconnectPersistsAndReleasesTurn(t *testing.T) {
 	started := make(chan struct{})
 	provider := providerFunc(func(ctx context.Context, p Profile, messages []ModelMessage, emit func(string) error) error {
@@ -468,6 +473,7 @@ func TestAuthOriginsValidationAndSecretIsolation(t *testing.T) {
 	}
 }
 
+// 模拟用户在提取模型尚未返回时选择忘记，较早开始的任务不能把已忘记的信息再次写入。
 func TestForgetWhileExtractorIsWaitingCannotResurrect(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
@@ -518,6 +524,7 @@ func TestForgetWhileExtractorIsWaitingCannotResurrect(t *testing.T) {
 	}
 }
 
+// 验证服务恢复与多工作线程同时领取同一任务时的排他性。
 func TestDatabaseRecoveryAndExclusiveJobClaim(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()

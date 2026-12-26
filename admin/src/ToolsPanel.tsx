@@ -4,6 +4,7 @@ import type {ToolSection} from './config-draft';
 import WebSettings from './WebSettings';
 import MCPSettings from './MCPSettings';
 
+// 工具配置按功能区域拆分，修改与保存范围跟随当前区域，避免其他工具未填写的输入影响本次操作。
 export default function ToolsPanel({value,changed,secretField,revision,blocked,generated,section,sectionChanged,savedTools,searchKeyReady,pendingSecrets}:{savedTools:ToolSettings;searchKeyReady:boolean;pendingSecrets:string[];section:ToolSection;sectionChanged:(v:ToolSection)=>void;value:ToolSettings;changed:(value:ToolSettings)=>void;secretField:(name:string,label:string)=>ReactNode;revision:string;blocked:boolean;generated:(value:AdminConfig)=>void}) {
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  const set=(patch:Partial<ToolSettings>)=>changed({...value,...patch});

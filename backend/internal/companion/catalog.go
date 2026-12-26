@@ -11,6 +11,7 @@ import (
 	"strings"
 )
 
+// ModelEndpoint 维护同一服务的公共连接参数，模型通过端点标识复用这些信息。
 type ModelEndpoint struct {
 	Billing   *BillingSource    `json:"billing,omitempty"`
 	Auth      *EndpointAuth     `json:"auth,omitempty"`
@@ -37,6 +38,7 @@ func (e *ModelEndpoint) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// 把端点参数展开到实际调用配置，减少同一服务下每个模型重复保存地址和认证信息。
 func (s *Settings) resolveEndpoints() error {
 	adapters, err := resolveCompatibilities(s.ProtocolCompatibilities)
 	if err != nil {
@@ -112,6 +114,7 @@ func (s *Settings) resolveEndpoints() error {
 	return nil
 }
 
+// ModelBinding 描述功能用途和模型间的选择关系，切换用途绑定无需重新创建模型。
 type ModelBinding struct {
 	Mode            string   `json:"mode,omitempty"`
 	Strategy        string   `json:"strategy,omitempty"`
@@ -150,6 +153,7 @@ func roleCapability(role string) string {
 	return role
 }
 
+// 把旧设置里的模型信息整理成独立目录，为首次初始化提供数据。
 func catalogFromSettings(s Settings) ModelCatalog {
 	c := ModelCatalog{GlobalRouting: s.GlobalRouting, Routers: s.Routers, ProtocolCompatibilities: s.ProtocolCompatibilities, Endpoints: append([]ModelEndpoint{}, s.Endpoints...), Models: append([]Profile{}, s.Profiles...), Bindings: map[string]ModelBinding{}}
 	for i := range c.Models {
@@ -216,6 +220,7 @@ func (c ModelCatalog) apply(s Settings) Settings {
 	return s
 }
 
+// 同时检查目录内部的标识、引用和能力约束，防止保存后留下无法解析的用途。
 func (c *ModelCatalog) validate() error {
 	if err := c.prepareRouterVersions(); err != nil {
 		return err
@@ -300,6 +305,7 @@ func (c *ModelCatalog) validate() error {
 	return nil
 }
 
+// BootstrapCatalog 在目录尚未建立时初始化模型数据，后续读取以已保存的版本为准。
 func (s *Store) BootstrapCatalog(ctx context.Context, settings Settings) error {
 	var exists bool
 	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM model_catalog_meta)").Scan(&exists); err != nil {
@@ -399,6 +405,7 @@ func (s *Store) Catalog(ctx context.Context) (*ModelCatalog, error) {
 	return c, nil
 }
 
+// 通过同一个事务读取目录各部分，避免并发编辑时拼出不同版本的端点和绑定。
 func readCatalogTx(ctx context.Context, tx *sql.Tx) (*ModelCatalog, error) {
 	c := &ModelCatalog{Routers: []ModelRouter{}, Endpoints: []ModelEndpoint{}, Models: []Profile{}, Bindings: map[string]ModelBinding{}}
 	var policy []byte
@@ -468,6 +475,7 @@ func readCatalogTx(ctx context.Context, tx *sql.Tx) (*ModelCatalog, error) {
 	return c, nil
 }
 
+// SaveCatalog 负责版本冲突处理和目录的事务写入，调用方应携带读取时拿到的版本。
 func (s *Store) SaveCatalog(ctx context.Context, c ModelCatalog) error {
 	if err := c.validate(); err != nil {
 		return err

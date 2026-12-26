@@ -23,6 +23,7 @@ function exportReport(report:BenchReport,reviews:Reviews){
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
 
+// 逐题复核模型结果和证据，保留人工判断，便于检查自动评分没有覆盖的情况。
 export function ReviewPanel({report,reviews,grade,reveal}:{report:BenchReport;reviews:Reviews;grade:(id:string,arm:Arm,value:Grade)=>void;reveal:()=>void}){
   const stats=reviewStats(reviews);
   return <div className="lab-inspect">
@@ -78,6 +79,7 @@ export function Preview({suite,selected}:{suite:Suite;selected:CaseInfo[]}){
   </section>;
 }
 
+// 图表从同一份结果按分组绘制，不同评测指标可能对应不同的有效样本数。
 function Charts({report,groups,group,choose}:{report:BenchReport;groups:ScoreGroup[];group:string;choose:(name:string)=>void}){
   const t=report.totals,score=contextScore(t);
   const storageErrors=t.state_count-t.state_passed;
@@ -114,6 +116,7 @@ function Charts({report,groups,group,choose}:{report:BenchReport;groups:ScoreGro
   </section>;
 }
 
+// 展示总分与分类指标，保留样本数量，避免把小样本的高通过率误作整体效果。
 function ScoreBoard({report,reviews}:{report:BenchReport;reviews:Reviews}){
   const [group,setGroup]=useState('');
   const t=report.totals, stats=reviewStats(reviews);
@@ -195,6 +198,7 @@ function ScoreBoard({report,reviews}:{report:BenchReport;reviews:Reviews}){
 }
 
 type Props={back:()=>void;visible:boolean;policy:Policy;model:string;retrieval:string;onCustom:()=>void};
+// 将题库选择、执行结果与复核记录关联起来，同一批题目可用于比较不同记忆配置。
 export default function MemoryBenchmark({back,visible,policy,model,retrieval,onCustom}:Props){
   const [strategy,setStrategy]=useState<Strategy>('adaptive'),[extra,setExtra]=useState(false);
   const [bank,setBank]=useState<Catalog>(),[report,setReport]=useState<BenchReport>();

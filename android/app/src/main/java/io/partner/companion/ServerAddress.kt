@@ -3,6 +3,7 @@ package io.partner.companion
 import java.net.URI
 
 object ServerAddress {
+    // 将主机端口和完整地址整理为统一的服务入口，保留用户选择的 HTTP 或 HTTPS 访问方式。
     fun normalize(input: String): String {
         val text = input.trim().trimEnd('/').removeSuffix("/api")
         val uri = runCatching { URI(text) }.getOrElse { error("服务地址格式无效") }

@@ -4,6 +4,7 @@ import {blankOperation,compatibleProtocols,makeOperation,selectOperationProtocol
 import {projectCatalog} from '../src/catalog-draft.ts';
 import type {ModelCatalog,ProtocolDefinition} from '../../shared/contracts.ts';
 const driver={id:'generic.http_json',name:'JSON',driver:'generic.http_json',version:1,capabilities:['chat','stt'],invocations:['request_response'],transport:'http',framing:'json',model_field:'',paths:{chat:'/'},description:'',fields:[]} satisfies ProtocolDefinition;
+// 新增模型操作时让用户明确选择协议，避免默认填入一个与实际服务不匹配的适配器。
 test('new operations require an explicit protocol choice and never insert a provider resource',()=>{
  const op=blankOperation('stt','connection');assert.equal(op.protocol_adapter,'');assert.deepEqual(op.parameters,{});
  const custom={...driver,id:'custom.asr',defaults:{parameters:{resource_id:'chosen-by-config'},media:{sample_rate:44100,channels:2}}};const made=makeOperation('stt',custom,'connection');assert.equal(made.parameters.resource_id,'chosen-by-config');assert.equal(made.media?.sample_rate,44100);

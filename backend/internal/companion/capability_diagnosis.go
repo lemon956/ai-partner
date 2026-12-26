@@ -9,6 +9,7 @@ import (
 )
 
 // Reports contain field paths and booleans, never secret values or provider URLs.
+// CapabilityDiagnosis 表达一个用途当前的可用性、阻塞原因和可操作的配置建议。
 type CapabilityDiagnosis struct {
 	Capability  string   `json:"capability"`
 	Name        string   `json:"name"`
@@ -24,6 +25,7 @@ type CapabilityDiagnosis struct {
 var diagnosisNames = map[string]string{"video_understanding": "视频理解", "video": "视频生成", "chat": "文字对话", "vision": "图片理解", "image": "图片生成", "stt": "录音转文字", "tts": "文字转语音", "audio_generation": "音频生成", "realtime": "实时通话", "memory": "长期记忆", "embedding": "记忆向量检索", "rerank": "召回重排", "summary": "会话摘要", "search": "网络搜索", "calendar": "日历与设备同步", "notification": "页面外推送", "mcp": "外部工具扩展", "clock": "当前时间", "external": "其他外部能力"}
 var diagnosisOrder = []string{"video_understanding", "video", "chat", "vision", "image", "stt", "tts", "audio_generation", "realtime", "memory", "embedding", "rerank", "summary", "search", "calendar", "notification", "mcp", "clock", "external"}
 
+// 对照用途开关、模型绑定和外部依赖逐项诊断，供对话提示和状态接口共用。
 func (s *Server) diagnoseCapabilities(ctx context.Context, settings Settings, names []string, platform string) ([]CapabilityDiagnosis, error) {
 	statuses, err := s.capabilityStatuses(ctx, settings, platform)
 	if err != nil {
@@ -233,12 +235,14 @@ const capabilitySelfCheckGuidance = `能力边界规则：capability_configurati
 当本轮你准备表达自己不能/暂时无法完成某个功能、权限不足或配置不全时，按语义判断而不是依赖用户关键词：在回复末尾输出 <capability-check>["能力标识"]</capability-check>，标识只能来自提供的目录，可多选。该控制标记不会展示给用户，程序会立即重新读取最新配置并补充核查结果与配置方案。没有对应内置功能用 external。安全拒绝、缺少用户提供的事实、普通知识不知道、无法预言未来，不属于功能配置问题，不输出标记。不要声称已经自动修改配置或执行未成功的操作。`
 
 // Filtering across delta boundaries prevents internal markers from appearing or being spoken.
+// 流式文本可能在一句话中间断开，需要跨增量保留尚不能判断的部分。
 type capabilityStreamFilter struct {
 	pending string
 	names   []string
 	inside  bool
 }
 
+// 每次返回已经可以展示的文本，最后一次调用还要处理没有结束标点的尾句。
 func (f *capabilityStreamFilter) write(text string, final bool) string {
 	f.pending += text
 	out := ""

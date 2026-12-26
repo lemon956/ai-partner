@@ -35,6 +35,7 @@ type dashscopeASR struct {
 	durationMicros atomic.Int64
 }
 
+// 建立识别任务并完成协议初始化，得到可持续发送音频的会话。
 func (p *CompatibleProvider) openDashscopeASR(ctx context.Context, v Profile) (*dashscopeASR, error) {
 	capability := v.resolvedOperation.Capability
 	conn, err := p.streamDial(ctx, v, v.apiPath(capability))
@@ -135,6 +136,8 @@ func (s *dashscopeASR) Send(ctx context.Context, data []byte) error {
 	}
 	return nil
 }
+
+// 输入结束仅通知服务端不再发送新音频，最后的识别结果仍要通过读取路径接收。
 func (s *dashscopeASR) Finish(ctx context.Context) error {
 	s.finishOnce.Do(func() {
 		s.writeMu.Lock()
@@ -197,6 +200,7 @@ func (s *dashscopeASR) Close() {
 	})
 }
 
+// 使用同一套识别协议转写完整文件，按分片和发送间隔模拟连续的音频输入。
 func runDashscopeFileASR(ctx context.Context, p *CompatibleProvider, v Profile, audio []byte, name string) (string, error) {
 	if len(audio) == 0 || len(audio) > maxAudioBytes {
 		return "", ProviderError("录音为空或超过 20 MiB")

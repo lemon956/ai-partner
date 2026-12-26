@@ -10,6 +10,7 @@ import (
 	"testing"
 )
 
+// 暂停后保留用途绑定便于恢复，同时从真实调用入口验证被停用的模型无法继续执行。
 func TestCatalogPausePreservesBindingsAndBlocksCalls(t *testing.T) {
 	var requests atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

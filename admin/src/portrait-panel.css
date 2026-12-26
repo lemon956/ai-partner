@@ -1,3 +1,4 @@
+/* 形象管理区域分别承载模型预览、动作能力检查和移动设备建议。 */
 .portrait-admin{padding:20px 0;display:grid;gap:16px;border-block:1px solid #dde6df;min-width:0;container-type:inline-size}
 .pa-bar,.pa-actions,.pa-scene div,.pa-scene button{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .pa-bar h4,.pa-fields p{margin:0}.portrait-admin small,.pa-bar span,.pa-report summary span{color:#62766d;font-size:13px;font-weight:400;line-height:1.6}

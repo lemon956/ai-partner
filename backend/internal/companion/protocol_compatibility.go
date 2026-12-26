@@ -11,6 +11,7 @@ import (
 )
 
 // Compatibility is data. A driver implements wire mechanics; a profile declares a provider's dialect.
+// ProtocolCompatibility 在已有执行驱动上描述供应商的字段、路径和错误差异。
 type ProtocolCompatibility struct {
 	ID                    string               `json:"id"`
 	Name                  string               `json:"name"`
@@ -88,6 +89,8 @@ func builtinDefinitions() map[string]ProtocolDefinition {
 	}
 	return out
 }
+
+// 将自定义协议与内置定义合并，解析后统一交给协议注册与操作校验逻辑。
 func resolveCompatibilities(profiles []ProtocolCompatibility) (map[string]ProtocolAdapter, error) {
 	out := make(map[string]ProtocolAdapter, len(protocolRegistry)+len(profiles))
 	for id, a := range protocolRegistry {
@@ -205,6 +208,8 @@ func cloneStringMap(m map[string]string) map[string]string {
 	}
 	return out
 }
+
+// 合并嵌套字段时保留未被覆盖的默认内容，避免一项自定义参数替换整组请求设置。
 func mergeJSONObject(base, overlay map[string]any) map[string]any {
 	raw, _ := json.Marshal(base)
 	out := map[string]any{}
@@ -272,6 +277,8 @@ func defaultOperation(op ModelOperation, d ProtocolDefinition) ModelOperation {
 	_ = json.Unmarshal(raw, &result)
 	return result
 }
+
+// 按声明检查允许配置的字段，保证管理端显示能力和运行时接受能力一致。
 func validateDeclaredFields(op ModelOperation, d ProtocolDefinition) error {
 	raw, _ := json.Marshal(op)
 	var doc any

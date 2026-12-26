@@ -23,6 +23,7 @@ fun MainActivity.showCallSettings(){
  body.addView(button("删除本机声纹"){VoiceprintStore.delete(this);showCallSettings();toast("已删除声纹，恢复普通插话策略")})}
  body.addView(caption("原始录音不保存、不上传；仅将声纹特征加密保存在本机。关闭访问开关可停用，删除后需要重新录入。声纹不用于身份登录或安全认证。"))
 }
+// 声纹校准在设备侧采集短语音，完成或取消时都需停止占用麦克风。
 fun MainActivity.startVoiceprintEnrollment(){
  if(call!=null||callConnecting||media.isRecording()){toast("请先结束通话或录音");return}
  var alive=true;var capturing=true;val audio=ByteArrayOutputStream();val started=SystemClock.elapsedRealtime()

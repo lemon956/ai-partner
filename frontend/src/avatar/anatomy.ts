@@ -17,6 +17,7 @@ const limbs:Record<string,string>={
 };
 const digits:Record<string,string>={親指:'thumb',人指:'index',人差指:'index',中指:'middle',薬指:'ring',小指:'little',pinky:'little'};
 const rigifySpine=['hips','spine','chest','upperChest','neck','neck','head'];
+// 归一化不同建模工具的关节名称，将可识别的常用命名映射到统一人体部位。
 function semantic(name:string){
   const raw=name.normalize('NFKC').toLowerCase();
   // Three removes dots from glTF and FBX node names when creating animation tracks.
@@ -36,6 +37,7 @@ function semantic(name:string){
     }
   }
 }
+// 从角色层级中建立骨骼引用。缺少某个关节时只影响依赖它的动作。
 export function joints(root:THREE.Object3D,vrm?:Binding) {
   const result:Joints=new Map(),claimed=new Set<THREE.Object3D>();
   function add(key:string,node:THREE.Object3D,standard:boolean){
@@ -68,6 +70,7 @@ export function joints(root:THREE.Object3D,vrm?:Binding) {
 }
 
 export type Feature={name:string,evidence:string,active:boolean,kind:'standard'|'named'|'none'};
+// 汇总模型可驱动的面部和身体能力，供预览检测及移动端决定哪些动作能够执行。
 export function features(bones:Joints,pose:{lipSync:boolean;blink:boolean;driven:Set<string>;faceSources?:string[]},vrm?:Binding) {
   const rows:Feature[]=[];
   const bindings=Array.from(vrm?.bindings.values()??[]).flat();
@@ -115,6 +118,7 @@ export function upperBody(box:THREE.Box3,bones:Joints,builtin:boolean,frame=''){
 
 // Use the actual loaded model, not its filename. A cropped VRM may still
 // contain leg bones, so a skeleton alone cannot establish visible legs.
+// 根据实际模型覆盖范围判断适用景别，半身资源无法提供完整的全身构图。
 export function portraitScope(box:THREE.Box3,bones:Joints,builtin:boolean,frame=''):'head'|'bust'|'whole' {
   if(builtin)return 'bust';
   const size=box.getSize(new THREE.Vector3());

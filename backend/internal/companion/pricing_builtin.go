@@ -21,6 +21,7 @@ var officialLinks = map[string]string{
 
 // Versioned public, standard synchronous list rates. Only exact product IDs
 // are recognized. Plans, private quotations and subscriptions are not inferred.
+// 内置费率按服务来源和模型版本匹配，变更时应同步核对来源、单位与阶梯范围。
 func builtinRates(source, id, thinking string) []UsagePrice {
 	var out []UsagePrice
 	currency := "CNY"
@@ -148,6 +149,7 @@ func builtinRates(source, id, thinking string) []UsagePrice {
 	return out
 }
 
+// 识别报价适用的时段，避免使用不同时间窗口下的价格进行结算。
 func deepseekWindow(at time.Time) string {
 	t := at.In(time.FixedZone("CST", 8*3600))
 	h := t.Hour()

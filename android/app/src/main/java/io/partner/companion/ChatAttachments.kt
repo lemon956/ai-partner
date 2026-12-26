@@ -31,6 +31,7 @@ fun MainActivity.showVideoCreation() {
         };addView(send)
     };dialog.show()
 }
+// 根据附件类型构建聊天预览，无法直接展示的文件仍可通过通用操作打开或分享。
 fun MainActivity.attachmentView(file:JSONObject):android.view.View {
     val kind=file.optString("kind");val id=file.optString("id")
     val title=when(kind){"audio"->"▷  语音文件";"video"->"▷  视频 · ${file.optString("name")}";"video_job"->"视频生成中…";else->file.optString("name","文件")}
@@ -39,6 +40,7 @@ fun MainActivity.attachmentView(file:JSONObject):android.view.View {
         contentDescription="$title，点击打开，长按更多选项"
     }
 }
+// 长按附件时按内容类型提供可用动作，避免将不适用的媒体按钮展示给普通文件。
 fun MainActivity.showAttachmentActions(file:JSONObject) {
     val kind=file.optString("kind");val id=file.optString("id")
     sheet(if(kind=="audio")"语音文件" else if(kind=="video")"视频选项" else "附件选项") {dialog->

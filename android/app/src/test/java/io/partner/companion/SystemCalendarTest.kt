@@ -73,6 +73,7 @@ class SystemCalendarTest {
         provider.calendars.add(mutableMapOf("_id" to 1L,"calendar_displayName" to "本地日历","calendar_access_level" to CC.Calendars.CAL_ACCESS_OWNER,"maxReminders" to 5,"allowedReminders" to "0,1","account_name" to "本地","account_type" to "LOCAL","deleted" to 0))
     }
     private fun request(action:String="upsert",minutes:Int=0)=obj("action" to action,"calendar_id" to "1","marker" to "partner:test-event","event" to obj("title" to "去睡觉","description" to "合成日程","starts_at" to "2030-12-12T15:00:00Z","ends_at" to "2030-12-12T15:01:00Z","timezone" to "Asia/Shanghai","remind_before_minutes" to minutes))
+    // 部分厂商的日历提供方缺少可选字段，查询失败后仍应能发现可用的本机账户。
     @Test fun missingVendorPrimaryColumnRetainsLocalAccountAndAlarmMetadata(){
         provider.primaryColumn=false
         val calendars=PartnerCalendarNative.execute(context,obj("action" to "authorize")) as org.json.JSONArray

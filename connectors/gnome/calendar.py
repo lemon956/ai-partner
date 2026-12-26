@@ -22,6 +22,7 @@ def parse(value):
 def escape(value):
     return str(value).replace('\\', '\\\\').replace('\r\n', '\n').replace('\r', '\n').replace('\n', '\\n').replace(';', '\\;').replace(',', '\\,')
 
+# 展开日历文本中的折叠行，避免跨行的事件说明和自定义标记被拆成多个字段。
 def unfold(value):
     # iCalendar allows folding only on UTF-8 boundaries.
     lines = []
@@ -33,6 +34,7 @@ def unfold(value):
     lines.append(value)
     return '\r\n'.join(lines)
 
+# 组装系统日历事件时转义用户文本，保持时间与事件标识能够被后续读取。
 def component(event, uid, marker):
     start, end = parse(event['starts_at']), parse(event['ends_at'])
     lines = ['BEGIN:VEVENT', 'UID:' + escape(uid), 'DTSTAMP:' + dt.datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ'),
@@ -45,6 +47,7 @@ def component(event, uid, marker):
     lines += ['END:VEVENT']
     return ICalGLib.Component.new_from_string('\r\n'.join(unfold(v) for v in lines) + '\r\n')
 
+# 将后端连接器的命令映射为 GNOME 本机日历操作，按账户选择目标并返回可核对的外部标识。
 def execute(p):
     registry = EDataServer.SourceRegistry.new_sync(None)
     sources = registry.list_enabled(EDataServer.SOURCE_EXTENSION_CALENDAR)
@@ -121,6 +124,7 @@ def execute(p):
             raise ValueError('系统没有确认日程写入')
     return {'external_id': uid}
 
+# 从标准输入读取一次命令，标准输出保留给连接器解析结构化结果。
 def main():
     try:
         raw = sys.stdin.read(2 * 1024 * 1024 + 1)

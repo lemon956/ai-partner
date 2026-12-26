@@ -17,6 +17,7 @@ const hosts:Record<string,string>={
  'dashscope.aliyuncs.com':'bailian','api.openai.com':'openai','api.anthropic.com':'claude','tokenhub.tencentmaas.com':'tokenhub',
  'generativelanguage.googleapis.com':'gemini'
 };
+// 仅对可以确认的官方地址推断计费来源，代理端点不能靠模型名直接套用官方价。
 function identify(base:string){
  try{
   const url=new URL(base);
@@ -34,6 +35,7 @@ const amount=(v:number)=>v.toLocaleString('zh-CN',{maximumFractionDigits:12});
 type Pool={label:string;unit:string;remaining:number;total?:number;used?:number;grant?:number;paid?:number;reclaimed?:number;synced?:string};
 type Quote={community?:boolean;model_id:string;operation?:string;endpoint:string;model:string;source:string;listing:string;link?:string;rates?:UsagePrice[];hint?:string;pool_group?:number;balance?:{cost?:{from:string;to:string;currency:string;amount:number};updated_at:string;problem?:string;pools?:Pool[]}};
 type Report={quotes:Quote[]};
+// 获取服务端最后一次同步的报价及额度快照，手动刷新和初次读取使用同一份报表结构。
 function usePricing(){
  const [data,set]=useState<Quote[]>([]),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  useEffect(()=>{
@@ -53,6 +55,7 @@ function usePricing(){
  return {data,busy,sync,message};
 }
 
+// 端点层配置计费来源及账号引用，同一账号可以供多个模型或连接复用。
 export function BillingConnection({endpoint:e,endpoints,configured,secretField,change}:{endpoint:ModelEndpoint;endpoints:ModelEndpoint[];configured:(ref:string)=>boolean;secretField:(key:string,label:string)=>ReactNode;change:(b:BillingSource|undefined)=>void}){
  const id=identify(e.base_url),b=e.billing||{provider:'auto'};
  const mismatch=b.provider!=='off'&&b.provider!=='auto'&&b.provider!==id;
@@ -130,6 +133,7 @@ function Rates({rates}:{rates?:UsagePrice[]}){
   <small>{rates[0].version} · {when(rates[0].updated_at)}</small>
  </div>
 }
+// 模型层指定实际计费商品和区域，单价、适用档位与额度由服务端同步。
 export function ModelBilling({model:m,endpoints,change}:{model:ModelProfile;endpoints:ModelEndpoint[];change:(t:Record<string,BillingTarget>)=>void}){
  const {data,message}=usePricing();
  const ids=Object.keys(m.operations||{});if(!ids.length)ids.push('*');
@@ -173,6 +177,7 @@ export function PriceDetail({price:p}:{price?:UsagePrice}){
  </details>
 }
 
+// 按报价和额度的实际来源展示同步结果，区分查不到额度与额度已经用完。
 export function PricingSummary({models,endpoints,refresh}:{models:{name:string;id:string;enabled?:boolean}[];endpoints:ModelEndpoint[];refresh:()=>void}){
  const {data,busy,sync,message}=usePricing();
  const missing=new Map<string,Set<string>>();

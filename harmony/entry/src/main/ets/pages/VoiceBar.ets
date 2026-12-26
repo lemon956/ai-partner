@@ -15,6 +15,7 @@ export struct VoiceBar {
 
   aboutToDisappear(): void { clearTimeout(this.timer) }
   private seconds(): number { return Math.ceil((this.duration || this.measured)/1000) }
+  // 消息缺少时长时按需读取音频，测量失败也要保留播放和重试能力。
   private async measure(): Promise<void> {
     if (this.seconds()>0 || this.reading) return
     this.reading=true

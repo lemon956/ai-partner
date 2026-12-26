@@ -2,6 +2,7 @@ import type {UsageCall} from '../../shared/usage.ts';
 
 export const callStatus:Record<string,string>={completed:'成功',failed:'失败',interrupted:'已中断',submitted:'等待结果'};
 
+// 将不同媒体的计量字段转换为可读单位，展示前核对是否有对应的测量结果。
 export function usageMeasures(call:UsageCall){
  const u=call.units||{};
  const lines:string[]=[];
@@ -35,6 +36,7 @@ export function usageMeasures(call:UsageCall){
  }
  images('input_image','输入图片');
  images('image','输出图片');
+ // 视频任务的输入、输出和时长可能分别提供，根据实际存在的指标构造详情。
  function video(prefix:string,title:string){
   const size=u[prefix+'width']&&u[prefix+'height']?u[prefix+'width']+'×'+u[prefix+'height']:u[prefix+'resolution']?u[prefix+'resolution']+'p':'';
   const speed=u[prefix+'fps'],seconds=u[prefix+'seconds'],audio=u[prefix+'has_audio'];

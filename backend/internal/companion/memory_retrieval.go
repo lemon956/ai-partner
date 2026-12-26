@@ -15,6 +15,7 @@ import (
 	"time"
 )
 
+// 向量命名空间描述生成向量所用的模型配置。即使维度相同，不同模型的坐标也未必可比较。
 func embeddingNamespace(p Profile) string {
 	if p.resolvedOperation == nil {
 		if resolved, err := p.forOperation("embedding"); err == nil {
@@ -64,6 +65,7 @@ func (s *Store) QueueEmbeddingJobs(ctx context.Context, p Profile) error {
 	return s.queueEmbeddingJobs(ctx, p, MemoryPolicy{})
 }
 
+// 扫描缺失向量的记录并按任务键排队，后台分批补齐，避免在一次聊天请求中重建整个索引。
 func (s *Store) queueEmbeddingJobs(ctx context.Context, p Profile, policy MemoryPolicy) error {
 	if p.ID == "" || p.BaseURL == "" || p.missingModelIdentifier() {
 		return nil
@@ -80,6 +82,7 @@ func (s *Store) queueEmbeddingJobs(ctx context.Context, p Profile, policy Memory
 	if err != nil || !policy.ExtraVectors || policy.strategy() == "classic" {
 		return err
 	}
+	// 主向量与上下文向量独立排队，后者生成失败时仍可使用已有主向量。
 	// Separate jobs ensure failed context encoding cannot invalidate a good
 	// primary vector. Job keys also exclude failed rows before applying LIMIT.
 	_, err = s.db.ExecContext(ctx, `INSERT INTO jobs(id,kind,memory_id,epoch,priority,job_key,payload,available_at,created_at)
@@ -95,6 +98,7 @@ func (s *Store) queueEmbeddingJobs(ctx context.Context, p Profile, policy Memory
 const eligibleExtraVector = `m.status='active' AND m.use_policy='normal' AND NOT m.sensitive AND m.scope<>'private'
  AND h.vector_text<>'' AND m.confidence>=0.8 AND (m.kind IN ('preference','agreement') OR (m.kind IN ('event','episode') AND m.importance>=0.7))`
 
+// 进入数据库前检查向量数据，避免异常值或维度问题传播到相似度计算。
 func vectorJSON(vector []float32) (string, error) {
 	if len(vector) == 0 || len(vector) > 16000 {
 		return "", errors.New("向量维度无效")
@@ -113,6 +117,7 @@ func vectorJSON(vector []float32) (string, error) {
 	return string(raw), err
 }
 
+// 实验室使用隔离的搜索路径，只对向量扩展类型和操作符补充所属模式名。
 // The lab has a private search_path. Qualify only pgvector's type and operator.
 func (s *Store) vectorSQL(query string) string {
 	if s.vectorSchema == "" {
@@ -120,6 +125,8 @@ func (s *Store) vectorSQL(query string) string {
 	}
 	return strings.NewReplacer("::vector", "::"+s.vectorSchema+".vector", " <=> ", " OPERATOR("+s.vectorSchema+".<=>) ").Replace(query)
 }
+
+// 在后台生成并保存向量。异步请求期间原始记忆可能被编辑，写回时需要核对任务对应的版本。
 func (w *MemoryWorker) runEmbeddingJob(ctx context.Context, job Job, settings Settings) error {
 	p := settings.Profile("embedding")
 	var payload struct {
@@ -212,6 +219,7 @@ func (w *MemoryWorker) runEmbeddingJob(ctx context.Context, job Job, settings Se
 	})
 }
 
+// 时间只影响召回优先级，不改变事实置信度。检索命中也不算用户再次确认。
 // Decay changes salience only. Reading a memory never updates evidence or confirmation time.
 func memoryDecay(m Memory, policy MemoryPolicy, at time.Time, historical bool) float64 {
 	if m.Pinned || historical {
@@ -221,6 +229,7 @@ func memoryDecay(m Memory, policy MemoryPolicy, at time.Time, historical bool) f
 	if err != nil {
 		return 1
 	}
+	// 从最近一次确认开始计算间隔。稳定期越长，同样天数下衰减越慢，指数控制曲线陡缓。
 	days := math.Max(0, at.Sub(confirmed).Hours()/24)
 	stability := m.StabilityDays
 	if stability <= 0 {
@@ -236,6 +245,8 @@ func memoryDecay(m Memory, policy MemoryPolicy, at time.Time, historical bool) f
 	return math.Pow(1+days/stability, -beta)
 }
 func historicalQuery(q string) bool { return historicalQueryAt(q, time.Now()) }
+
+// 先区分回顾历史、比较新旧与要求忽略旧信息的问法，决定是否允许历史状态参与召回。
 func historicalQueryAt(q string, at time.Time) bool {
 	// A prohibition such as “不要把以前的地址当作当前地址” is not a
 	// request for historical candidates. Keep independent comparison clauses.
@@ -262,6 +273,8 @@ func historicalQueryAt(q string, at time.Time) bool {
 	}
 	return false
 }
+
+// 结合问题词项覆盖率与双方重合度，避免一个很短的片段因恰好命中就获得满分。
 func lexicalRelevance(query, content string) float64 {
 	q, m := searchTokens(query), searchTokens(content)
 	if len(q) == 0 || len(m) == 0 {
@@ -294,6 +307,8 @@ type recallCandidate struct {
 	reserve   bool
 }
 
+// RecallRanked 是多路召回入口。先限定时间和可见范围，再合并关键词、线索和向量候选，
+// 最后重排、检查使用边界并按语义去重。
 func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversationID, query string, provider *CompatibleProvider) (recalled []Memory, retErr error) {
 	ctx, recall := beginAgentSpan(ctx, "recall")
 	info := spanFields{"strategy": settings.Memory.strategy()}
@@ -333,6 +348,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 		score float64
 	}
 	ties := map[tie]int{}
+	// 同一记忆可以从多条路径进入候选集。以记录标识归并，保留各路径的相关度和名次。
 	add := func(m Memory, relevance float64, rank int, method string) {
 		if !classic && (m.Kind == "preference" || m.Kind == "agreement") && !historical && incompatibleConditions(current, m.Content) ||
 			restrictedMemory(m) && !directMemoryQuestion(current, m) || m.Status == "pending" || m.Status == "archived" && !historical {
@@ -362,6 +378,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 		v.Relevance = math.Max(v.Relevance, relevance)
 		weight := 1.0
 		if !classic {
+			// 相同相关度共享名次，避免数据库返回顺序无意中压过置信度和稳定性。
 			// Equal relevance shares a rank. SQL insertion order must not
 			// overpower stability or confidence for otherwise equal hits.
 			key := tie{method, relevance}
@@ -372,6 +389,8 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 			}
 			weight = weights[method]
 		}
+		// 按加权倒数排名融合，各来源的贡献与名次加上平滑常数后的倒数成正比。
+		// 这样无需把关键词匹配度和向量相似度当成同一量纲直接相加。
 		v.Fusion += weight / (60 + float64(rank))
 		if v.Method != "" {
 			v.Method += "+"
@@ -381,6 +400,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 	for i, m := range lexical {
 		add(m, lexicalRelevance(query, m.Content), i+1, "keyword")
 	}
+	// 省略主语的追问可借助近期话题补充线索，敏感信息的授权仍以用户原始表达为准。
 	// May incorporate the active topic for elliptical follow-ups. Restricted
 	// memories still require authorization from the unexpanded utterance.
 	if !classic {
@@ -403,6 +423,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 	}
 	info["vector_index"] = hasVectors
 	if provider != nil && hasVectors && embed.BaseURL != "" && !embed.missingModelIdentifier() {
+		// 查询向量可在兼容的检索路径中复用，减少同一问题的重复编码。
 		vecCtx, vec := beginAgentSpan(ctx, "vector")
 		callCtx, cancel := context.WithTimeout(vecCtx, 4*time.Second)
 		batch, e := provider.Embed(callCtx, embed, []string{query})
@@ -468,8 +489,10 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 		}
 	}
 	list = shortlist(list, classic)
+	// 先缩小需要重排的候选范围，控制送往外部模型的内容量和调用开销。
 	rankable := make([]*recallCandidate, 0, len(list))
 	for _, candidate := range list {
+		// 受限记忆与仅作锚点的候选不进入外部重排请求，在本地继续按原有信号参与判断。
 		if !restrictedMemory(candidate.Memory) && candidate.scores["anchor"] == 0 {
 			rankable = append(rankable, candidate)
 		}
@@ -494,6 +517,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 			if trace != nil {
 				trace.Rerank = "ok"
 			}
+			// 所有候选得到相同分数时没有新的排序信息，保留原排序信号以免丢失精确匹配。
 			// A uniform passing grade carries no ranking signal. Replacing all
 			// scores would let even a tiny age difference erase an exact match.
 			uniform := true
@@ -518,11 +542,14 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 		m := &v.Memory
 		m.Relevance = v.Relevance
 		m.Decay = memoryDecay(*m, settings.Memory, at, historical)
+		// 相关度作为乘数，置信度、重要性和时间衰减在其基础上调节顺序。
+		// 即使长期未确认，时间项也只影响本次评分，不会重写数据库中的事实。
 		m.RecallScore = m.Relevance * (.5 + .25*m.Confidence + .15*m.Importance + .1*m.Decay)
 	}
 	sort.SliceStable(list, func(i, j int) bool {
 		return list[i].Memory.RecallScore*list[i].factor(classic) > list[j].Memory.RecallScore*list[j].factor(classic)
 	})
+	// 总条数预算内优先保证问题相关结果，再为合格的通用沟通偏好预留有限位置。
 	// Preserve room for the user's actual question, then for at most two
 	// qualified, unconditional communication preferences. All share one cap.
 	if strategy == "adaptive" && settings.Memory.MaxRecalled > 1 {
@@ -563,6 +590,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 			}
 			continue
 		}
+		// 命中相关内容后还要决定能否主动提起、仅用于调整语气或完全忽略。
 		v.Memory.Decision = memoryDecision(v.Memory, current, recent[v.Memory.ID], due[v.Memory.ID])
 		if v.supportOnly() && v.Memory.Decision == "explicit" && !directMemoryQuestion(current, v.Memory) {
 			v.Memory.Decision = "implicit"
@@ -571,6 +599,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 			v.reason = "boundary"
 			continue
 		}
+		// 去重键同时包含范围和机器人身份。回顾历史时允许保留同一事实的新旧版本，用来比较变化。
 		key := v.Memory.SemanticKey
 		if key != "" {
 			key = v.Memory.Scope + "\x00" + v.Memory.CompanionID + "\x00" + key
@@ -592,6 +621,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 
 	}
 	info["candidates"] = len(candidates)
+	// 召回记录使用问题摘要值关联同一输入，另存当时的分数和命中方式，便于日后解释排序。
 	sum := sha256.Sum256([]byte(query))
 	hash := hex.EncodeToString(sum[:])
 	for _, m := range result {
@@ -601,6 +631,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 	return result, nil
 }
 
+// 向量查询需同时限制模型空间、维度、时间和所属机器人，避免跨索引比较或跨角色召回。
 func (s *Store) vectorCandidates(ctx context.Context, embed Profile, encoded string, dim int, historical bool, at time.Time, bot string, lane string, add addCandidate) error {
 	column, namespace, condition := "e.embedding", embeddingNamespace(embed), ""
 	if lane != "vector" && lane != "context_vector" {

@@ -76,6 +76,8 @@ func seedanceCall(ctx context.Context, p *CompatibleProvider, v Profile, method,
 	videoParameters(units, "video_", fields)
 	return JobUpdate{ID: reply.ID, State: state, Output: ModelJobOutput{VideoURL: reply.Content.URL}, Usage: mustJSON(fields["usage"]), mediaUnits: units}, nil
 }
+
+// SubmitJob 只负责创建远端生成任务，最终视频需按任务标识获取。
 func (seedanceProtocol) SubmitJob(ctx context.Context, p *CompatibleProvider, v Profile, id string, in ModelJobInput, callback string) (JobUpdate, error) {
 	content := []any{map[string]string{"type": "text", "text": in.Text}}
 	for _, im := range in.Images {
@@ -135,6 +137,8 @@ func downloadOutputVideo(ctx context.Context, value string) ([]byte, string, err
 	}
 	return data, mime, nil
 }
+
+// 创建本地与远端生成任务的关联，保留后续查询、取消和结果归属所需的信息。
 func (s *Server) createVideoGeneration(w http.ResponseWriter, r *http.Request) error {
 	conversation := r.PathValue("id")
 	if e := s.requireConversation(r.Context(), conversation); e != nil {
@@ -249,6 +253,8 @@ func (s *Server) cancelVideoGeneration(w http.ResponseWriter, r *http.Request) e
 	}
 	return e
 }
+
+// 视频在聊天流结束后才可能生成完毕，由任务收尾逻辑下载产物并更新原助手消息。
 func (p *CompatibleProvider) finalizeVideoGeneration(ctx context.Context, id string) (retErr error) {
 	s := p.TaskStore
 	if s == nil {

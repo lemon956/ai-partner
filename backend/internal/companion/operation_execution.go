@@ -6,6 +6,7 @@ import (
 )
 
 // Invocation policy bounds the whole operation, including reading a response stream.
+// 生成单次协议调用使用的上下文，把供应商超时限制与上层请求取消信号结合。
 func operationContext(ctx context.Context, p Profile) (context.Context, context.CancelFunc) {
 	ctx = protocolContext(ctx, p)
 	if p.resolvedOperation != nil && p.resolvedOperation.Execution.TimeoutSeconds > 0 {
@@ -14,6 +15,7 @@ func operationContext(ctx context.Context, p Profile) (context.Context, context.
 	return context.WithCancel(ctx)
 }
 
+// 把识别流和它的释放逻辑绑定，关闭会话时一并结束关联上下文。
 type boundedASR struct {
 	ASRStream
 	cancel context.CancelFunc

@@ -64,11 +64,14 @@ func (v *Schedule) Validate(zone string, now time.Time) error {
 	}
 	return nil
 }
+
+// 按本地年月日计算日期序号，避免夏令时切换导致相邻两个自然日相差不足或超过二十四小时。
 func dateOrdinal(t time.Time) int64 {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / 86400
 }
 
+// 从本地钟表时间反查实际时刻，跳过不存在的时间，重复出现的时间只选第一次。
 // A nonexistent local clock time is skipped. A repeated DST clock time fires once,
 // at its first occurrence, rather than adding 24 hours to the previous UTC instant.
 func wallTime(day time.Time, clock string, loc *time.Location) time.Time {
@@ -83,6 +86,8 @@ func wallTime(day time.Time, clock string, loc *time.Location) time.Time {
 	}
 	return time.Time{}
 }
+
+// Next 按指定时区推算给定时刻之后的触发时间，重复计划以当地日历为准。
 func (v Schedule) Next(after time.Time, zone string) (time.Time, error) {
 	loc, err := time.LoadLocation(zone)
 	if err != nil {

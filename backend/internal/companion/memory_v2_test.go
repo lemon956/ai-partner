@@ -56,6 +56,7 @@ func applyV2(t *testing.T, s *Store, job Job, ops ...MemoryOperation) int {
 	return n
 }
 
+// 在多个连续轮次间检查持久化进度，触发间隔必须按有效轮次累计，不能靠进程内计数。
 func TestPeriodicMemoryPersistsFourRoundCheckpoint(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -115,6 +116,7 @@ func TestPeriodicMemoryPersistsFourRoundCheckpoint(t *testing.T) {
 	}
 }
 
+// 模型回复失败与用户明确要求记住是独立结果，已确认的记忆操作仍需如实报告。
 func TestExplicitMemorySurvivesReplyFailureAndReportsCommittedState(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -148,6 +150,7 @@ func TestExplicitMemorySurvivesReplyFailureAndReportsCommittedState(t *testing.T
 	}
 }
 
+// 对同一证据反复提交只计一次，较旧的提取结果也不能覆盖用户随后纠正的事实。
 func TestMemoryVersionsDeduplicateEvidenceAndRejectStaleBatch(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -211,6 +214,7 @@ func TestAutomaticMemoryRejectsUnknownSourcesAndLowConfidence(t *testing.T) {
 	}
 }
 
+// 遗忘后除了正文，还要检查仍在执行的提取任务、已有摘要和向量是否会重新泄露旧信息。
 func TestForgetInvalidatesInflightBatchSummaryAndVectors(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -240,6 +244,7 @@ func TestForgetInvalidatesInflightBatchSummaryAndVectors(t *testing.T) {
 	}
 }
 
+// 使用可控时间验证优先级下降，事实置信度与上次确认时间不能因召回而变化。
 func TestMemoryDecayDoesNotChangeConfidenceOrRehearseOnRecall(t *testing.T) {
 	p := DefaultSettings().Memory
 	at := time.Now()
@@ -332,6 +337,7 @@ func TestModelCatalogMigrationSharingAndRevisionConflicts(t *testing.T) {
 	}
 }
 
+// 同时覆盖历史数据向量补齐、混合召回与嵌入模型变更后的索引隔离。
 func TestMemoryEmbeddingBackfillHybridRetrievalAndModelIsolation(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -477,6 +483,7 @@ func TestRerankProtocolRejectsDuplicateOrNonFiniteScores(t *testing.T) {
 	}
 }
 
+// 在周期模型还没有返回时提交显式记忆请求，验证两条处理路径不会互相长期阻塞。
 func TestExplicitLaneDoesNotWaitForPeriodicModel(t *testing.T) {
 	s := testStore(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -529,6 +536,7 @@ func TestExplicitLaneDoesNotWaitForPeriodicModel(t *testing.T) {
 	}
 }
 
+// 模拟摘要生成失败，检查事实和批次进度不会部分提交，重试后仍能得到完整结果。
 func TestSummaryFailureDoesNotPartlyCommitMemoryAndCanRetry(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -569,6 +577,7 @@ func TestSummaryFailureDoesNotPartlyCommitMemoryAndCanRetry(t *testing.T) {
 	}
 }
 
+// 查询以前的情况不能替换当前事实，用户指定忘记时还要核对相关历史版本。
 func TestPastStateDoesNotReplaceCurrentAndForgetRemovesVersions(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -643,6 +652,7 @@ func TestCatalogHTTPFileImportExportAndSecretIsolation(t *testing.T) {
 	wrong.request("GET", "/api/admin/catalog", nil, 401)
 }
 
+// 已经失效的旧批次不能永久占用对应序号范围，仍有效的消息应能再次参与整理。
 func TestInvalidatedPeriodicRangeCanBeScheduledAgain(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()

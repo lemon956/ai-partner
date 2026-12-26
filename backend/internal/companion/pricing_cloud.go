@@ -11,6 +11,7 @@ import (
 
 // A meter ID alone cannot identify an inference operation. Require both
 // meters, exact region, currency, token unit and a single current rate.
+// 将区域和输入、输出商品编号映射到云平台报价，校验计价单位和生效日期后才接受。
 func (b *pricingBatch) cloudRate(ctx context.Context, q quote) (UsagePrice, error) {
 	t := q.target
 	p := UsagePrice{Currency: "USD"}

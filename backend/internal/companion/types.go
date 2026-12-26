@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 )
 
+// Profile 描述一个可调用模型的协议、能力和推理参数。用途绑定通过标识引用它，多个用途可以共享同一模型。
 type Profile struct {
 	BillingTargets      map[string]BillingTarget `json:"billing_targets,omitempty"`
 	route               *routePlan
@@ -67,6 +68,7 @@ func (p *Profile) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// Settings 汇总运行期业务配置，模型服务、能力分配和机器人偏好由各自的子结构负责校验。
 type Settings struct {
 	GlobalRouting           *GlobalRouting          `json:"global_routing,omitempty"`
 	Routers                 []ModelRouter           `json:"routers,omitempty"`
@@ -94,6 +96,7 @@ type Settings struct {
 	Memory                  MemoryPolicy            `json:"memory"`
 }
 
+// MemoryPolicy 分开控制历史窗口、提取和召回。扩大历史窗口会增加单轮提示词占用。
 type MemoryPolicy struct {
 	RetrievalStrategy  string  `json:"retrieval_strategy,omitempty"`
 	QueryRewrite       bool    `json:"query_rewrite,omitempty"`
@@ -185,6 +188,7 @@ func (s *Settings) Validate() error {
 	return s.bindingValidationView().validateRoleBindings()
 }
 
+// validateRoleBindings 核对用途引用及所需能力，避免把只支持一种模态的端点分配给不兼容的任务。
 func (s Settings) validateRoleBindings() error {
 	if err := s.validateGlobalRouting(); err != nil {
 		return err
@@ -235,6 +239,7 @@ func (p Profile) Supports(capability string) bool {
 	return false
 }
 
+// configuredID 根据用途解析配置引用，集中处理用途之间允许复用的默认选择。
 func (s Settings) configuredID(role string) string {
 	if b := s.Bindings[role]; b.RouterID != "" {
 		return b.RouterID
@@ -345,6 +350,7 @@ type Conversation struct {
 	UpdatedAt         string          `json:"updated_at"`
 }
 
+// Message 同时用于历史展示和流式轮次的持久化。序号表示会话内顺序，状态表示当前生成进度。
 type Message struct {
 	Operation      *OperationStatus    `json:"operation,omitempty"`
 	Attachments    []MessageAttachment `json:"attachments,omitempty"`
@@ -361,6 +367,7 @@ type Message struct {
 	CreatedAt      string              `json:"created_at"`
 }
 
+// Memory 保存可召回的事实及其来源。记录的可信程度与本次问题下的召回优先级分别计算。
 type Memory struct {
 	Scope       string   `json:"scope"`
 	CompanionID string   `json:"companion_id,omitempty"`
@@ -413,6 +420,7 @@ func (m *MemoryInput) Validate() error {
 	}
 }
 
+// Job 承载后台记忆任务，除单条来源外也可通过会话和序号范围描述一次周期提取。
 type Job struct {
 	Kind            string
 	ConversationID  string

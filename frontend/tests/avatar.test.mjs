@@ -27,6 +27,7 @@ function triangle(uri){
     accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[1,1,0]}]
   }
 }
+// 直接检查随包发布的模型，防止美术资源替换后丢失嘴型、头部和发辫所需的控制节点。
 test('the bundled Sprout GLB retains mouth, head and ponytail controls',async()=>{
   const {scene}=await parse(await readFile(new URL('../src/avatar/sprout.glb',import.meta.url)))
   assert.ok(rig(scene,true).lipSync)

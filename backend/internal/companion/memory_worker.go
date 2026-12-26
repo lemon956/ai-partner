@@ -45,6 +45,7 @@ func plainJSON(text string) string {
 	return text
 }
 
+// 收集模型输出后再解析结构化结果，流式片段可能只含半个字符串或尚未闭合的对象。
 func collectStructured(ctx context.Context, provider ChatProvider, profile Profile, prompt string, input any, output any) error {
 	profile.structuredOutput = true
 	data, err := json.Marshal(input)
@@ -65,6 +66,7 @@ func collectStructured(ctx context.Context, provider ChatProvider, profile Profi
 	return decodeObject([]byte(plainJSON(text)), output)
 }
 
+// 根据任务类型分发向量化、语义判断和记忆写入，统一限制单次工作时间。
 func (w *MemoryWorker) runMemoryJob(ctx context.Context, job Job, settings Settings) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
@@ -80,6 +82,7 @@ func (w *MemoryWorker) runMemoryJob(ctx context.Context, job Job, settings Setti
 		}
 		return true, nil
 	}
+	// 关闭记忆功能后，已领取的意图和显式任务仍需走各自的收尾流程，释放会话中的等待标记。
 	if !settings.Memory.Enabled {
 		if job.Kind == "intent" {
 			return true, w.Store.applyMemoryIntent(ctx, job, MemoryIntent{Action: "none", Confidence: 1}, settings.Memory)
@@ -236,6 +239,7 @@ func (w *MemoryWorker) runMemoryJob(ctx context.Context, job Job, settings Setti
 	return true, nil
 }
 
+// 摘要会被后续多轮复用，写入前需要验证结构和内容长度。
 func validateSummary(s SummaryResult) error {
 	if !validLength(s.Summary, 0, 1800) || !validLength(s.State.Topic, 0, 200) || !validLength(s.State.Goal, 0, 200) || len(s.State.Constraints) > 8 || len(s.State.OpenQuestions) > 8 {
 		return errors.New("会话摘要超过预算")

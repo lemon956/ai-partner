@@ -1,5 +1,6 @@
 import type {ToolSettings} from '../../shared/contracts.ts';
 export const SEARCH_SECRET='PARTNER_TOOL_SEARCH_KEY';
+// 切换搜索服务时同步整理地址和密钥引用，避免保留上一家服务特有的请求参数。
 export function selectSearchService(value:ToolSettings['search'],provider:ToolSettings['search']['provider']):ToolSettings['search']{
  const next={...value,provider,skip_api:false};
  // An official Tavily endpoint and its Bearer token never carry over to a new service.
@@ -30,6 +31,7 @@ export const strategyHint={
 export function searchMCPOptions(connections:ToolSettings['mcp']){
  return connections.filter(c=>c.enabled&&!c.url.startsWith('builtin:')).flatMap(c=>c.allowed_tools.filter(t=>/search/i.test(t)).map(t=>'mcp.'+c.id+'.'+t));
 }
+// 根据当前配置预览搜索尝试顺序，实际使用的服务以工具调用回执为准。
 export function searchRoute(v:Search,mcp:string[],keyReady:boolean){
  const names={
   api:(!v.skip_api&&v.base_url.trim()&&(v.api_key_env?keyReady:v.provider!=='tavily'))?providers[v.provider]:'',

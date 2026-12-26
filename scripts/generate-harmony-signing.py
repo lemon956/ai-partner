@@ -26,6 +26,7 @@ def keytool(directory, operation, *args):
                '-alias', ALIAS, '-storepass:file', str(directory / FILES[1]), *args)
 
 
+# 准备鸿蒙签名身份和证书申请所需材料，和构建应用模块的步骤分开执行。
 def generate(directory):
     alphabet = string.ascii_letters + string.digits
     while True:
@@ -41,6 +42,7 @@ def generate(directory):
     (directory / FILES[2]).write_bytes(csr.replace(b'NEW CERTIFICATE REQUEST', b'CERTIFICATE REQUEST'))
 
 
+# 核对已生成的签名文件，避免重复运行时用一套新密钥替换原身份。
 def verify(directory):
     csr = str(directory / FILES[2])
     run('openssl', 'req', '-in', csr, '-verify', '-noout')

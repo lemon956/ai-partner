@@ -28,6 +28,7 @@ private fun MapSource.description(options:MapOptions):String = when(this){
         else "手机直连 · "+Uri.parse(options.xyzBase).authority
 }
 
+// 选择地图来源时同时说明可用条件及来源信息，选择结果只作用于客户端展示。
 internal fun MainActivity.pickMapSource(selected:MapSource,options:MapOptions,onPick:(MapSource)->Unit){
     val sources=MapSource.entries
     val indicator=obtainStyledAttributes(intArrayOf(android.R.attr.listChoiceIndicatorSingle))

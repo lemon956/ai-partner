@@ -1,5 +1,6 @@
 export type ConnectionMode='lan'|'ip'|'https';
 export type ServerAddressForm={mode:ConnectionMode;host:string;port:string;path:string;httpsURL:string};
+// 把用户输入整理为可复用的服务根地址，统一校验协议和主机信息。
 export function normalizeServerURL(value:string):string {
  let text=value.trim().replace(/\/+$/,'');
  if(text.endsWith('/api'))text=text.slice(0,-4);
@@ -25,6 +26,7 @@ export function serverURLFromForm(value:ServerAddressForm):string {
  if(path&&!path.startsWith('/'))throw new Error('反向代理路径须以 / 开头，通常留空。');
  return normalizeServerURL('http://'+host+':'+port+path);
 }
+// 从已保存的地址恢复表单模式与各字段，便于修改后再保存。
 export function serverAddressForm(baseURL:string):ServerAddressForm {
  const empty:ServerAddressForm={mode:'lan',host:'',port:'8000',path:'',httpsURL:''};
  if(!baseURL)return empty;

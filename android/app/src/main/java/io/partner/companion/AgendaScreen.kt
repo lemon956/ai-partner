@@ -13,6 +13,7 @@ import java.util.UUID
 import io.partner.companion.calendar.PartnerCalendarNative
 
 fun displayDate(value:String):String = runCatching { Instant.parse(value).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) }.getOrDefault(if(value=="null"||value.isEmpty()) "时间未明确" else value)
+// 组装日程、事件跟进等分类，系统日历同步状态与事件本身的起止时间分开呈现。
 fun MainActivity.showAgenda(tab:String="calendar") {
     if(tab=="devices"){navigate("calendar_settings");return}
     val previousTab=agendaTab
@@ -41,6 +42,7 @@ private fun calendarState(item:JSONObject):String {
     if(item.optString("status")=="cancelled")return when(item.optString("sync_state")){"pending"->"等待系统日历删除";"failed"->"系统删除失败";else->"已取消"}
     return agendaState(item.optString("sync_state"))
 }
+// 各分类使用不同的空状态和条目操作，避免把跟进记录当作已经写入系统日历的日程。
 fun MainActivity.renderAgendaItems(parent:LinearLayout,tab:String,items:List<JSONObject>) {
     if(items.isEmpty()) {
         emptyState(when(tab){"notifications"->"暂时没有新通知";"life"->"还没有待跟进的事";"calendar"->"留一点时间，给重要的事";else->"把想做的事，安排下来"},when(tab){"life"->"生活里的近况，可以在聊天中慢慢说。";"notifications"->"保留历史与其他应用消息；日程通知请在系统日历查看。";else->"点右上角添加，也可以在聊天中提出。"},if(tab=="notifications")"bell" else "calendar",parent)
@@ -114,7 +116,9 @@ private fun MainActivity.dateTime(parent:LinearLayout,title:String,initial:Strin
     parent.addView(button)
     return { value }
 }
+// 在选定时区内解析用户输入的本地时间，提交给服务端时统一使用明确的时刻。
 private fun MainActivity.resolveWallTime(c:Connection,value:LocalDateTime,zone:String):String = api.objectValue(c,"/time/resolve","POST",obj("date" to value.toLocalDate().toString(),"time" to value.format(DateTimeFormatter.ofPattern("HH:mm")),"timezone" to zone)).getString("at")
+// 编辑已有日程时保留原事件标识和版本，保存目标由当前连接的可写日历决定。
 fun MainActivity.editCalendar(item:JSONObject?=null,seedTitle:String="") {
     val zone=runCatching { ZoneId.of(item?.optString("timezone") ?: ZoneId.systemDefault().id) }.getOrDefault(ZoneId.systemDefault())
     val requestID=UUID.randomUUID().toString();var target=item?.optString("target")?.takeIf {it.startsWith("device:")} ?: localCalendarTarget()

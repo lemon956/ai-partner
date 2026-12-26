@@ -6,16 +6,19 @@ import (
 	"strings"
 )
 
+// 用真实模型库不接受的标识构造虚拟计划，防止与已有模型冲突或被递归选作决策模型。
 // Not a legal catalog ID. A virtual plan cannot conflict with a real model
 // or be chosen recursively as a classifier.
 const globalRouterID = "@global"
 
+// GlobalRouting 直接引用模型库。全局策略决定默认排序，按用途设置的顺序和局部绑定可覆盖默认选择。
 type GlobalRouting struct {
 	Enabled  bool     `json:"enabled"`
 	Strategy string   `json:"strategy,omitempty"`
 	Weights  []int    `json:"weights,omitempty"`
 	Allowed  []string `json:"allowed,omitempty"`
 	Excluded []string `json:"excluded,omitempty"`
+	// 未指定顺序的用途走动态排序。指定后仅在列表中的模型之间依次降级，并考虑已有的绑定偏好。
 	// Absent roles use dynamic ranking. An explicit list is a strict subset
 	// of the model library in failover order (after any binding preference).
 	Orders          map[string][]string `json:"orders,omitempty"`
@@ -55,6 +58,7 @@ func (s Settings) profileID(role string) string {
 	return s.configuredID(role)
 }
 
+// 按用途解析本轮的实际入口，业务代码只需要声明自己要用的能力。
 func (s Settings) profileForRole(role string) (Profile, error) {
 	if s.Bindings[role].Mode == "off" {
 		return Profile{}, nil
@@ -114,6 +118,7 @@ func (g GlobalRouting) checkPrivate(p Profile) error {
 	return nil
 }
 
+// 暂停模型需要保留可恢复的绑定和顺序。校验时允许检查暂停项，运行时仍须排除它们。
 // A pause is reversible. Check that the stored bindings, classifiers and
 // orders will still work on resume, without changing the live candidate pool.
 // Service switches, privacy filters and explicit exclusions still apply.
@@ -127,6 +132,7 @@ func (s Settings) bindingValidationView() Settings {
 	return s
 }
 
+// 验证候选范围、规则、决策模型和执行限制，防止保存一份无法在关闭全局路由后继续使用的配置。
 func (s Settings) validateGlobalRouting() error {
 	g := s.GlobalRouting
 	for role, b := range s.Bindings {
@@ -238,6 +244,7 @@ func classifiable(cap string) bool {
 	return slices.Contains([]string{"chat", "vision", "video_understanding", "rerank"}, cap)
 }
 
+// 从全局参数生成一次调用使用的路由操作，使全局和独立路由共用下游执行逻辑。
 func (g GlobalRouting) operation(role, cap, strategy string) RouteOperation {
 	if strategy == "" {
 		strategy = g.Strategy
@@ -299,6 +306,7 @@ func requirement(role string) ModelRequirement {
 	return ModelRequirement{Role: role, Capability: role}
 }
 
+// 一个模型可能实现多个协议操作。每个实际模型只加入一次，按本次需要选择完整或流式调用。
 // Each real catalog ID can appear only once, even for composite models.
 // Preserve the requested operation on a preferred model. Otherwise select a
 // compatible streaming or complete operation according to the caller.
@@ -384,6 +392,7 @@ func invocationFamily(mode string) string {
 	return mode
 }
 
+// 组合绑定偏好、用途限制和可用模型，生成运行时计划，排序与重试由执行器接管。
 func (s Settings) globalPlan(role string) *routePlan {
 	g, b, req := s.GlobalRouting, s.Bindings[role], requirement(role)
 	op := g.operation(role, req.Capability, b.Strategy)
@@ -393,6 +402,7 @@ func (s Settings) globalPlan(role string) *routePlan {
 	}
 	order, manual := g.Orders[role]
 	if manual {
+		// 用户明确指定顺序后无需再把问题发给决策模型，直接按给定顺序构造候选。
 		// This override replaces automatic scoring and conditional selection.
 		// Do not send an excerpt to a classifier when the order is explicit.
 		plan.op.Strategy = "priority"
@@ -415,6 +425,7 @@ func (s Settings) globalPlan(role string) *routePlan {
 	if len(plan.members) == 0 {
 		return plan
 	}
+	// 先确定首选模型，再选择能沿用相同执行方式的备选项。评分相同时优先保留手动绑定。
 	// Choose the leading candidate before filtering by execution family.
 	// Stable ties in automatic mode preserve the manual binding.
 	id := s.configuredID(role)

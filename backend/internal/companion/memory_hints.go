@@ -10,6 +10,7 @@ import (
 
 // MemoryHints is a retrieval index only. Never copy it into a Memory, the
 // canonical text, user evidence, a model prompt, or another memory.
+// MemoryHints 用结构化线索补充事实正文，便于用户换一种说法时仍能找到同一段经历。
 type MemoryHints struct {
 	Entities     []string `json:"entities,omitempty"`
 	Conditions   []string `json:"conditions,omitempty"`
@@ -104,6 +105,8 @@ func cueTerms(tag string, text string, groups [][]string) []string {
 	}
 	return terms
 }
+
+// 将线索整理为可索引的检索词，保留不同类型线索的用途。
 func hintIndex(text, kind string, h MemoryHints) ([]string, []string, bool, string) {
 	text = strings.ToLower(text)
 	aliases := cleanCues(h.Aliases, 6)
@@ -161,6 +164,8 @@ func backfillHints(ctx context.Context, tx *sql.Tx) error {
 
 // Retain model-generated hints and existing vector inputs during upgrades.
 func upgradeHintTerms(ctx context.Context, tx *sql.Tx) error { return walkHintRows(ctx, tx, false) }
+
+// 分批处理历史记录的索引更新，避免一次性把所有用户记忆加载进内存。
 func walkHintRows(ctx context.Context, tx *sql.Tx, missing bool) error {
 	last := ""
 	for {
@@ -206,6 +211,7 @@ func walkHintRows(ctx context.Context, tx *sql.Tx, missing bool) error {
 
 // Short exact phrases are matched as a whole. Do not let a single shared
 // bigram (such as 我点) turn a long generated alias into a hit.
+// 从当前问题生成与写入端可匹配的线索，保持查询和索引的规范化规则一致。
 func queryCues(text string, withScenes bool) ([]string, []string) {
 	text = strings.ToLower(text)
 	terms := cueTerms("name:", text, relatedNames)

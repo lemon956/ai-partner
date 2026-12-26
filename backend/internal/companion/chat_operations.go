@@ -11,6 +11,7 @@ import (
 	"time"
 )
 
+// 客户端只需展示操作的简要状态。跟踪数据通过标识关联原记录，不在回复里复制位置、凭据或工具参数。
 // Only these fields leave the server. The worker stores references, never
 // duplicates tool arguments, location data or device credentials in a reply.
 type OperationStatus struct {
@@ -35,6 +36,7 @@ type operationWatch struct {
 
 var calendarActions = map[string]string{"calendar.create": "添加日程", "calendar.update": "修改日程", "calendar.cancel": "取消日程"}
 
+// 从本轮工具结果提取需要继续核实的操作。不同工具的完成依据分别来自设备回执、授权快照或工具记录。
 func watchForTools(ctx context.Context, runs []ToolRun) *operationWatch {
 	w := &operationWatch{}
 	for _, r := range runs {
@@ -80,6 +82,7 @@ func watchForTools(ctx context.Context, runs []ToolRun) *operationWatch {
 	return w
 }
 
+// MCP 请求正常返回也可能只表示受理。仅解释已返回的状态，不推测查询地址或重新提交写操作。
 // An MCP transport success may only acknowledge submission. Do not guess
 // a polling URL or repeatedly invoke a write tool with the same arguments.
 func mcpOutcome(raw []byte) string {
@@ -135,6 +138,7 @@ type operationCheck struct {
 	Denied []string       `json:"denied,omitempty"`
 }
 
+// 汇总一条回复关联的多项操作，各项分别判断完成条件，不能用第一项成功代替整批结果。
 func (w *operationWatch) resolve(ctx context.Context, tx *sql.Tx, at time.Time, check *operationCheck) (string, error) {
 	var replies []string
 	w.OperationStatus = OperationStatus{}
@@ -184,6 +188,7 @@ func (w *operationWatch) resolve(ctx context.Context, tx *sql.Tx, at time.Time, 
 	return strings.Join(replies, "\n"), nil
 }
 
+// 按日程版本检查设备命令。用户后续修改产生的新版本不能充当旧操作的回执。
 func (item operationItem) calendarReceipt(ctx context.Context, tx *sql.Tx) (string, error) {
 	var state string
 	var stale, exhausted bool
@@ -193,6 +198,7 @@ func (item operationItem) calendarReceipt(ctx context.Context, tx *sql.Tx) (stri
 		return "", err
 	}
 	if (state == "pending" && stale) || (state == "running" && exhausted) {
+		// 超时只封闭未领取或租约已过期的指令，保留正在合法执行的设备提交结果的机会。
 		// Fence only unclaimed or expired commands. A live lease must still be
 		// able to commit its acknowledgement; a timed-out write is never replayed.
 		reason := "设备未接收日程操作，已停止派发"
@@ -226,6 +232,7 @@ func (item operationItem) calendarReceipt(ctx context.Context, tx *sql.Tx) (stri
 	return "", nil
 }
 
+// 设备能力不同，能确认的结果也不同。打开系统设置、获得定位和设定计时器需要分别表述。
 func (item operationItem) deviceReceipt(ctx context.Context, tx *sql.Tx, at time.Time) (string, string, error) {
 	var status string
 	var fallback bool
@@ -295,6 +302,7 @@ func (item operationItem) deviceReceipt(ctx context.Context, tx *sql.Tx, at time
 	return item.Label + "没有可识别的回执。", "", nil
 }
 
+// 权限快照只能证明已授权。需要该权限的实际操作仍要获取自己的执行结果。
 // A permission snapshot acknowledges access only, never a dependent write.
 func (item operationItem) permissionReceipt(ctx context.Context, tx *sql.Tx, check *operationCheck) (string, error) {
 	var key, device, status string
@@ -348,6 +356,7 @@ func (item operationItem) toolReceipt(ctx context.Context, tx *sql.Tx) (string, 
 	return item.Label + "未完成。" + r.Error, nil
 }
 
+// 先保存跟踪引用再等待，即使此时客户端断线，后台也能在流式回复结束后继续核对结果。
 // Register the reference before waiting, even if the stream just disconnected.
 // Only the turn finalizer writes streaming replies. On restart the usual
 // interrupted-turn recovery makes these references eligible for settlement.
@@ -360,6 +369,7 @@ func (s *Store) registerOperation(ctx context.Context, id string, watch *operati
 	return err
 }
 
+// 短暂等待期间每次只读取回执，休眠时释放数据库连接，避免大量慢操作占满连接池。
 // Short wait without holding a connection or transaction across sleeps.
 // Every subsequent check reads existing receipts, never executes a tool.
 func (s *Store) awaitOperations(ctx context.Context, w *operationWatch) (string, error) {
@@ -392,11 +402,13 @@ type operationReply struct {
 	Operation *OperationStatus `json:"operation,omitempty"`
 }
 
+// 客户端轮询和后台工作线程可能同时发现完成，事务中的行锁保证同一条消息只按最新状态结算。
 func (s *Store) checkOperation(ctx context.Context, id, conversation string, check *operationCheck) (out operationReply, err error) {
 	err = s.transaction(ctx, func(tx *sql.Tx) error {
 		var raw []byte
 		query := `SELECT content,status,operation FROM messages WHERE id=$1 AND role='assistant'`
 		args := []any{id}
+		// 客户端提供的消息标识还需属于指定会话或其分支，防止相邻聊天串用结果。
 		if check != nil {
 			query += ` AND conversation_id IN (SELECT id FROM conversations WHERE id=$2 OR chat_root=$2)`
 			args = append(args, conversation)
@@ -414,6 +426,7 @@ func (s *Store) checkOperation(ctx context.Context, id, conversation string, che
 		if e := json.Unmarshal(raw, &watch); e != nil {
 			return e
 		}
+		// 正在生成时由原请求独占回复正文的写入权，观察者只返回进度，防止轮次结束时覆盖操作结果。
 		if out.Status == "streaming" {
 			out.Operation = &watch.OperationStatus
 			return nil
@@ -423,6 +436,7 @@ func (s *Store) checkOperation(ctx context.Context, id, conversation string, che
 		if e != nil {
 			return e
 		}
+		// 尚有未决项时只在进度发生变化后写库，减少客户端频繁轮询带来的重复更新。
 		if reply == "" {
 			out.Operation = &watch.OperationStatus
 			if before != watch.OperationStatus {
@@ -437,12 +451,14 @@ func (s *Store) checkOperation(ctx context.Context, id, conversation string, che
 		if out.Status != "failed" {
 			out.Status = "completed"
 		}
+		// 把最终说明写入原消息并清空跟踪字段，两步在同一更新中完成，后续查询不会再次拼接相同内容。
 		_, e = tx.ExecContext(ctx, `UPDATE messages SET operation=NULL,content=$2,status=$3 WHERE id=$1`, id, reply, out.Status)
 		return e
 	})
 	return out, err
 }
 
+// 定期检查尚未完成的消息，即使客户端离线或服务重启也能从已保存的引用接续。
 // Works without any connected clients and resumes on process restart.
 func (s *Store) settleOperations(ctx context.Context) error {
 	rows, err := s.db.QueryContext(ctx, `SELECT id FROM messages WHERE operation IS NOT NULL AND status<>'streaming' ORDER BY sequence`)
@@ -474,6 +490,7 @@ func (s *Store) settleOperations(ctx context.Context) error {
 	return first
 }
 
+// 返回原助手消息的新状态，客户端按消息标识原位更新，不额外插入一条重复答复。
 func (s *Server) operationUpdates(w http.ResponseWriter, r *http.Request) error {
 	conversation := r.PathValue("id")
 	if err := s.requireConversation(r.Context(), conversation); err != nil {
@@ -504,6 +521,7 @@ func (s *Server) operationUpdates(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
+// 慢调用沿用原幂等键和超时时间。后台只观察已有工具执行记录，不能因轮询再次触发工具。
 // A slow remote call keeps its original idempotency key and configured
 // deadline. The watcher observes tool_runs; it cannot invoke the tool again.
 func (s *Server) chatExternalTool(ctx context.Context, call PlannedCall, key, conversation, message string, settings ToolSettings) (ToolRun, error) {

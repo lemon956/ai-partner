@@ -4,6 +4,7 @@ import { wantAgent } from '@kit.AbilityKit'
 import { Api, Store } from './Api'
 import { id, str } from './Wire'
 
+// 注册系统后台作业，实际调度时间由系统结合设备状态决定。
 export async function schedule(enabled: boolean, store: Store): Promise<void> {
   const work: workScheduler.WorkInfo={
     workId:42001,bundleName:store.bundleName,abilityName:'SyncAbility',
@@ -15,6 +16,7 @@ export async function schedule(enabled: boolean, store: Store): Promise<void> {
   if (!enabled && current) workScheduler.stopWork(work,true)
 }
 let checking=false
+// 同步服务端已有的通知记录，日历事件的到点提醒由本机系统日历负责。
 export async function notices(api: Api, store: Store): Promise<void> {
   if (checking || !store.enabled('allow.notifications') || !notificationManager.isNotificationEnabledSync()) return
   checking=true

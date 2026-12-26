@@ -4,6 +4,7 @@ import type {ModelCatalog,ModelProfile,ProtocolDefinition} from '../../shared/co
 import {makeOperation,operationsIssue,usesConnection} from '../src/model-operations.ts';
 import {endpointDependents,projectCatalog,mergeCatalog} from '../src/catalog-draft.ts';
 const protocol={id:'openai.responses',version:1,name:'Responses',capabilities:['chat','vision'],invocations:['request_response','server_stream'],transport:'http',framing:'sse',model_field:'model_id',paths:{chat:'/responses'},description:''} satisfies ProtocolDefinition;
+// 同一个端点下的不同能力可使用不同操作，检查初始化和校验时是否错误继承了其他操作的字段。
 test('operation initialization and validation isolate protocol, connection, kind and version',()=>{
  const operation=makeOperation('vision',protocol,'second');
  const model={id:'model',name:'test',endpoint_id:'first',kind:'generation',operations:{vision:operation},capabilities:['vision']} as ModelProfile;

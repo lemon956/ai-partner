@@ -11,6 +11,7 @@ SEED = 20261214
 DRAWS = 10000
 
 
+# 汇总逐题结果并保留分组统计，避免只凭单个案例判断检索策略的效果。
 def summarize(report):
     bank = BANK.read_bytes()
     if (report["protocol"] != "partner-zh-v1" or report["dataset_sha256"] != hashlib.sha256(bank).hexdigest()
@@ -72,6 +73,7 @@ def summarize(report):
                 forbidden_exposures=violations, policy=report["policy"]), pairs
 
 
+# 对齐基线与候选方案中的相同题目，比较哪些问题获得改善或出现退步。
 def compare(before, after):
     """Resample whole scenario families, keeping each matched pair together."""
     if not before or before.keys() != after.keys():

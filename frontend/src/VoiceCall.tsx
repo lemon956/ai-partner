@@ -23,23 +23,27 @@ export default function VoiceCall({previewOnly=false,companionId,name,options,av
  const own=useRef<VoiceSession|RealtimeVoiceSession|null>(null),capture=useRef<ReturnType<typeof captureWeb>|null>(null),timer=useRef<ReturnType<typeof setInterval>|null>(null),epoch=useRef(0),dialog=useRef<HTMLDialogElement>(null);
  const view=portrait.cameraView;
  const callbacks=useRef({send,event,prepare,view});callbacks.current={send,event,prepare,view};
+ // 仅在实时会话中同步渲染器报告的可用景别，供服务端约束后续形象动作。
  useEffect(()=>{if(own.current instanceof RealtimeVoiceSession)own.current.setPortrait(view)},[view]);
  const resetPlan=()=>{actions.current=readPlan([]);meter.elapsedMS=0;};
  const stop=()=>{epoch.current++;resetPlan();meter.current=()=>0;own.current?.stop();own.current=null;capture.current?.stop();capture.current=null;if(timer.current)clearInterval(timer.current);timer.current=null;};
  useEffect(()=>{dialog.current?.showModal();return()=>stop();},[]);
  const hangup=()=>{stop();close();};
+ // 启动前检查浏览器收音能力，按配置建立双向流或分段语音会话。
  const start=async()=>{
   if(preview||!available||own.current)return;
   const current=++epoch.current;setError('');setPhase('connecting');setMuted(false);setSeconds(0);
   try {
    assertBrowserVoiceSupport();
    const streaming=(options.transport||'streaming')==='streaming';
+   // 回调先核对本次通话代次。动作计划交给渲染器，不拼进聊天正文和字幕。
    const onEvent=(e:StreamEvent)=>{
     if(current!==epoch.current)return;
     if(e.event==='start')resetPlan();
     if(e.event==='avatar.actions'){actions.current=readPlan(e.data.actions);return;}
     callbacks.current.event(e);
    };
+   // 实时路径以实际播放的 PCM 驱动嘴型和播放回执，网站收到音频时用户可能还没有听到。
    const voice=streaming?new RealtimeVoiceSession({
     player:browserPCMPlayer(meter),decode:decodePCM,
     playback:v=>{if(current===epoch.current)setPlayback(({completed:'上一轮播放完成',interrupted:'上一轮播报已停止',failed:'上一轮播报未完成',unconfirmed:'上一轮播放进度未确认'} as Record<string,string>)[v.state]||'');},
