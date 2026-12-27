@@ -270,7 +270,16 @@ private fun MainActivity.showMessageActions(message:JSONObject) {
         if(message.optString("content").isNotBlank())listRow(this,"复制文字",glyph="copy") { dialog.dismiss();copyReply(message.optString("content")) }
         if(message.optJSONObject("audio")==null&&message.optString("content").isNotBlank())listRow(this,"朗读内容",glyph="volume") { dialog.dismiss();media.speak(message.optString("content")) }
         val job=message.optString("memory_job_id")
-        if(job.isNotEmpty())listRow(this,"记忆整理状态",glyph="memory") { dialog.dismiss();task({ api.objectValue(it,"/memory-jobs/$job") }) { state -> alert("记忆整理状态",state.toString(2)) } }
+        if(job.isNotEmpty())listRow(this,"记忆整理状态",glyph="memory") {
+            dialog.dismiss()
+            task({ api.objectValue(it,"/memory-jobs/$job") }) { state ->
+                val unclear = state.optJSONObject("result")?.optString("outcome") == "needs_clarification"
+                val detail = state.optString("detail").ifBlank {
+                    if (unclear) "还没确定是哪条记忆，请补充具体的人或事。" else "暂时没有整理详情"
+                }
+                alert("记忆整理状态", detail)
+            }
+        }
         listRow(this,"检查能力与配置方案",glyph="search") {dialog.dismiss();showCapabilityDiagnosis()}
         listRow(this,"当前对话线索",glyph="chat") { dialog.dismiss();conversationDetails() }
     }

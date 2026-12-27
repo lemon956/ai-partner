@@ -13,6 +13,9 @@ import (
 )
 
 type examTask struct {
+	Requests  int    `json:"requests"`
+	Stage     string `json:"stage,omitempty"`
+	Model     string `json:"model,omitempty"`
 	Mode      string `json:"mode"`
 	ID        string `json:"id"`
 	Suite     string `json:"suite"`
@@ -100,17 +103,13 @@ func (s *Server) startExam(w http.ResponseWriter, r *http.Request) error {
 		}
 	}()
 	job := examTask{ID: identifier(), Suite: run.input.Suite, Status: "running", Planned: run.estimate.Count, Mode: run.input.Mode}
-	timeout := 10 * time.Minute
-	if run.request.exam != nil {
-		timeout = 6 * time.Hour
-	}
 	// Continue on tab close, but honour cancellation and server shutdown.
 	s.mu.Lock()
 	if s.closing {
 		s.mu.Unlock()
 		return httpError{503, "服务正在关闭"}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
 	job.cancel = cancel
 	s.exam = &job
 	snapshot := job
@@ -152,12 +151,16 @@ func (s *Server) executeExam(ctx context.Context, job *examTask, run *examRun) {
 	f := examFile{Summary: examSummary{ID: job.ID, Suite: job.Suite, Protocol: examProtocol, Started: time.Now().UTC(), Build: examBuild()}}
 	f.Summary.Mode = run.input.Mode
 	f.Summary.Signature = run.signature
-	if in.exam != nil {
-		f.Estimate = &run.estimate
-		f.Stats = &in.exam.Stats
-		f.Limit = run.input.Limit
-		f.Budget = run.input.Budget
+	f.Estimate = &run.estimate
+	f.Stats = &in.exam.Stats
+	// 进度轮询只读锁内复制的标量，不与计费用的 map 并发读写。
+	in.exam.onRequest = func(n int, stage, model string) {
+		s.mu.Lock()
+		job.Requests, job.Stage, job.Model = n, stage, model
+		s.mu.Unlock()
 	}
+	f.Limit = run.input.Limit
+	f.Budget = run.input.Budget
 	digest := sha256.New()
 	done := 0
 	for _, p := range run.plans {
@@ -167,13 +170,14 @@ func (s *Server) executeExam(ctx context.Context, job *examTask, run *examRun) {
 		fmt.Fprintln(digest, p.Section.ID, p.Hash)
 		s.mu.Lock()
 		job.Section = p.Section.Name
+		job.Stage, job.Model = "", ""
 		s.mu.Unlock()
 		report := s.runBenchmarkCases(ctx, cfg, in, p.Cases, func(n int) {
 			s.mu.Lock()
 			job.Completed = done + n
 			s.mu.Unlock()
 		})
-		if ctx.Err() != nil || (in.exam == nil && len(report.Usage) > 0) {
+		if ctx.Err() != nil {
 			return
 		}
 		report.Suite = p.Section.ID
@@ -181,7 +185,7 @@ func (s *Server) executeExam(ctx context.Context, job *examTask, run *examRun) {
 		report.Hash = p.Hash
 		f.Sections = append(f.Sections, report)
 		done += report.Totals.Completed
-		if report.Totals.Errors > 0 {
+		if in.exam.Stats.Stopped != "" {
 			break
 		}
 	}

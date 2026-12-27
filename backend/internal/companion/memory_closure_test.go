@@ -219,6 +219,9 @@ func TestMemoryClosureShortTermOptOutIsolation(t *testing.T) {
 	if done, err := worker.RunOnce(ctx); !done || err != nil {
 		t.Fatal(done, err)
 	}
+	if done, err := worker.RunOnce(ctx); !done || err != nil {
+		t.Fatal(done, err)
+	}
 	state, _ := s.ConversationMemoryState(ctx, c.ID)
 	memories, _ := s.Memories(ctx, "", "all")
 	if !sawExtraction || !sawSummary || len(memories) != 0 || !strings.Contains(state.Summary, "英文") {
@@ -292,6 +295,9 @@ func TestMemoryClosureOnlySkippedTurnsStillHaveSessionState(t *testing.T) {
 		return emit(`{"summary":"本次英文、简短回答并讨论路线","working_state":{"topic":"路线","goal":"","constraints":["本次英文","简短回答"],"open_questions":[]}}`)
 	})
 	worker := MemoryWorker{Store: s, Provider: provider}
+	if done, err := worker.RunOnce(ctx); !done || err != nil {
+		t.Fatal(done, err)
+	}
 	if done, err := worker.RunOnce(ctx); !done || err != nil {
 		t.Fatal(done, err)
 	}

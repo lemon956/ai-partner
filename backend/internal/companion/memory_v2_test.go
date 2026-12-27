@@ -56,8 +56,8 @@ func applyV2(t *testing.T, s *Store, job Job, ops ...MemoryOperation) int {
 	return n
 }
 
-// 在多个连续轮次间检查持久化进度，触发间隔必须按有效轮次累计，不能靠进程内计数。
-func TestPeriodicMemoryPersistsFourRoundCheckpoint(t *testing.T) {
+// 每五个完整轮次提交一个检查点。即时请求也计入轮数，但本轮内容只再参与摘要。
+func TestPeriodicMemoryPersistsEveryFiveCompletedTurns(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 	c, _ := s.CreateConversation(ctx)
@@ -67,52 +67,52 @@ func TestPeriodicMemoryPersistsFourRoundCheckpoint(t *testing.T) {
 	v2Turn(t, s, c.ID, "第二轮", "completed")
 	explicit := v2Turn(t, s, c.ID, "请记住，我使用 fish", "completed")
 	job := claimV2(t, s)
-	if job.Kind != "explicit" || job.SourceMessageID != explicit.ID {
-		t.Fatalf("wrong priority job %+v", job)
+	if job.Kind != "explicit" || job.SourceMessageID != explicit.ID || applyV2(t, s, *job, operation(explicit, "user.shell", "用户使用 fish")) != 1 {
+		t.Fatalf("explicit lost priority: %+v", job)
 	}
-	if applyV2(t, s, *job, operation(explicit, "user.shell", "用户使用 fish")) != 1 {
-		t.Fatal("explicit memory was not saved")
+	v2Turn(t, s, c.ID, "第四轮", "completed")
+	if j, err := s.ClaimJob(ctx); err != nil || j != nil {
+		t.Fatal("periodic extraction before five completed turns", j, err)
 	}
-	counts, _ := s.JobCounts(ctx)
-	if counts["pending"] != 0 {
-		t.Fatal("periodic extraction fired before four completed turns")
+	fifth := v2Turn(t, s, c.ID, "第五轮", "completed")
+	// 故意积压一个周期，前一批提交后必须自动接续下一批。
+	var tenth Message
+	for i := 6; i <= 10; i++ {
+		tenth = v2Turn(t, s, c.ID, fmt.Sprintf("第 %d 轮", i), "completed")
 	}
-	last := v2Turn(t, s, c.ID, "第四轮", "completed")
-	batch := claimV2(t, s)
-	if batch.Kind != "periodic" || batch.EndSequence <= last.Sequence {
-		t.Fatalf("bad periodic range %+v", batch)
+	var checkpoint int64
+	for i, turn := range []Message{fifth, tenth} {
+		batch := claimV2(t, s)
+		if batch.Kind != "periodic" || batch.SourceMessageID != turn.ID || batch.StartSequence != checkpoint || batch.EndSequence <= turn.Sequence {
+			t.Fatalf("bad periodic range %+v", batch)
+		}
+		messages, err := s.memoryJobMessages(ctx, *batch)
+		if err != nil || (i == 0 && (len(messages) != 8 || messages[0].ID != first.ID)) || (i == 1 && len(messages) != 10) {
+			t.Fatal(messages, err)
+		}
+		for _, m := range messages {
+			if m.ID == explicit.ID {
+				t.Fatal("duplicate extraction of explicit request")
+			}
+		}
+		summary, err := s.memorySummaryMessages(ctx, *batch)
+		if err != nil || len(summary) != 10 {
+			t.Fatal("summary missing turns", summary, err)
+		}
+		if _, err = s.ApplyMemoryJob(ctx, *batch, MemoryExtraction{}, &SummaryResult{Summary: "摘要"}, DefaultSettings().Memory); err != nil {
+			t.Fatal(err)
+		}
+		checkpoint = batch.EndSequence
+		if err = s.migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		state, err := s.ConversationMemoryState(ctx, c.ID)
+		if err != nil || state.Checkpoint != checkpoint || state.Through != checkpoint || state.Summary != "摘要" {
+			t.Fatal(state, err)
+		}
 	}
-	messages, err := s.memoryJobMessages(ctx, *batch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, m := range messages {
-		found = found || m.ID == first.ID
-	}
-	if !found {
-		t.Fatal("explicit request discarded preceding unprocessed conversation")
-	}
-	if _, err := s.ApplyMemoryJob(ctx, *batch, MemoryExtraction{Operations: []MemoryOperation{operation(first, "user.food", "用户喜欢清淡食物")}}, &SummaryResult{Summary: "正在讨论生活习惯", State: WorkingState{Topic: "生活习惯"}}, DefaultSettings().Memory); err != nil {
-		t.Fatal(err)
-	}
-	state, _ := s.ConversationMemoryState(ctx, c.ID)
-	if state.Checkpoint != batch.EndSequence || state.Through != batch.EndSequence || state.Summary == "" {
-		t.Fatalf("checkpoint/summary not committed %+v", state)
-	}
-	if err := s.migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for range 3 {
-		v2Turn(t, s, c.ID, "继续交流", "completed")
-	}
-	counts, _ = s.JobCounts(ctx)
-	if counts["pending"] != 0 {
-		t.Fatal("restart lost durable round count")
-	}
-	v2Turn(t, s, c.ID, "第八轮", "completed")
-	if claimV2(t, s).Kind != "periodic" {
-		t.Fatal("second periodic batch missing")
+	if j, err := s.ClaimJob(ctx); err != nil || j != nil {
+		t.Fatal(j, err)
 	}
 }
 
@@ -162,6 +162,7 @@ func TestMemoryVersionsDeduplicateEvidenceAndRejectStaleBatch(t *testing.T) {
 		v2Turn(t, s, c.ID, "普通交流", "completed")
 	}
 	v2Turn(t, s, c.ID, "第四轮", "completed")
+	v2Turn(t, s, c.ID, "第五轮", "completed")
 	stale := claimV2(t, s)
 	newer := v2Turn(t, s, c.ID, "请记住，我现在不喝咖啡了", "completed")
 	urgent := claimV2(t, s)
@@ -222,7 +223,7 @@ func TestForgetInvalidatesInflightBatchSummaryAndVectors(t *testing.T) {
 	u := v2Turn(t, s, c.ID, "请记住，我喜欢茶", "completed")
 	job := claimV2(t, s)
 	applyV2(t, s, *job, operation(u, "user.drink", "用户喜欢茶"))
-	for range 3 {
+	for range chatExtractionTurns - 1 {
 		v2Turn(t, s, c.ID, "继续交流", "completed")
 	}
 	batch := claimV2(t, s)
@@ -463,7 +464,7 @@ func TestV1DatabaseMigratesWithoutLosingMessagesOrPromotingPending(t *testing.T)
 	}
 	var version int
 	_ = s.db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version)
-	if version != 34 {
+	if version != 37 {
 		t.Fatal("schema was not upgraded")
 	}
 }
@@ -491,7 +492,7 @@ func TestExplicitLaneDoesNotWaitForPeriodicModel(t *testing.T) {
 	settings := DefaultSettings()
 	settings.Memory.SummaryEnabled = false
 	_ = s.SaveSettings(ctx, settings)
-	for range 4 {
+	for range chatExtractionTurns {
 		v2Turn(t, s, c.ID, "普通交流", "completed")
 	}
 	started, release, explicit := make(chan struct{}), make(chan struct{}), make(chan struct{}, 1)
@@ -536,13 +537,13 @@ func TestExplicitLaneDoesNotWaitForPeriodicModel(t *testing.T) {
 	}
 }
 
-// 模拟摘要生成失败，检查事实和批次进度不会部分提交，重试后仍能得到完整结果。
-func TestSummaryFailureDoesNotPartlyCommitMemoryAndCanRetry(t *testing.T) {
+// 模拟摘要生成失败，已提交的事实不能回滚，重试只生成摘要。
+func TestSummaryFailureKeepsMemoryAndRetriesIndependently(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 	c, _ := s.CreateConversation(ctx)
 	first := v2Turn(t, s, c.ID, "我使用 fish", "completed")
-	for range 3 {
+	for range chatExtractionTurns - 1 {
 		v2Turn(t, s, c.ID, "继续讨论", "completed")
 	}
 	failSummary := true
@@ -562,8 +563,15 @@ func TestSummaryFailureDoesNotPartlyCommitMemoryAndCanRetry(t *testing.T) {
 	}
 	values, _ := s.Memories(ctx, "", "all")
 	state, _ := s.ConversationMemoryState(ctx, c.ID)
-	if len(values) != 0 || state.Checkpoint != 0 || state.Summary != "" {
-		t.Fatal("failed batch partly committed")
+	if len(values) != 1 || state.Checkpoint == 0 || state.Summary != "" {
+		t.Fatal("periodic memory not committed")
+	}
+	if _, err := worker.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var pending int
+	if err := s.db.QueryRow("SELECT count(*) FROM jobs WHERE kind='summary' AND state='pending' AND error IS NOT NULL").Scan(&pending); err != nil || pending != 1 {
+		t.Fatal("summary was not independently scheduled", err)
 	}
 	failSummary = false
 	_, _ = s.db.Exec("UPDATE jobs SET available_at=now()")
@@ -658,7 +666,7 @@ func TestInvalidatedPeriodicRangeCanBeScheduledAgain(t *testing.T) {
 	ctx := context.Background()
 	c, _ := s.CreateConversation(ctx)
 	first := v2Turn(t, s, c.ID, "我喜欢茶", "completed")
-	for range 3 {
+	for range chatExtractionTurns {
 		v2Turn(t, s, c.ID, "继续讨论", "completed")
 	}
 	batch := claimV2(t, s)
@@ -670,14 +678,14 @@ func TestInvalidatedPeriodicRangeCanBeScheduledAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	applyV2(t, s, *batch)
-	v2Turn(t, s, c.ID, "继续聊聊别的", "completed")
+	// 第一轮已经被遗忘，恢复时应以余下五轮重新安排整理，不能重复处理已隐藏的原文。
 	next := claimV2(t, s)
-	if next.Kind != "periodic" || next.ID == batch.ID || next.EndSequence != batch.EndSequence {
+	if next.Kind != "periodic" || next.ID == batch.ID || next.EndSequence <= batch.EndSequence || next.SourceMessageID == first.ID {
 		t.Fatalf("invalidated range was permanently blocked %+v", next)
 	}
 	applyV2(t, s, *next)
 	state, _ := s.ConversationMemoryState(ctx, c.ID)
-	if state.Checkpoint != batch.EndSequence {
+	if state.Checkpoint != next.EndSequence {
 		t.Fatal("invalidated batch did not recover")
 	}
 }

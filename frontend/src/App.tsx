@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BookOpen, Check, ChevronDown, CircleHelp, Download, Feather, Heart, Menu,
+import { BookOpen, ChevronDown, CircleHelp, Download, Feather, Heart, Menu,
   MessageCircle, Moon, Plus, Search, Settings2, ShieldCheck, SlidersHorizontal,
   Sparkles, Square, Trash2, X, Pencil, Plug, LoaderCircle, LogOut, Phone, CalendarDays, Image, Pin } from 'lucide-react';
 import { api, ApiError, chatStream, login, logout, restoreLogin, type Conversation, type Companion, type Memory,
@@ -91,9 +91,9 @@ function MemoryEditor({ memory, close, save, bots }: {
   </Dialog>;
 }
 
-function MemoryCard({ memory, edit, approve, forget, changed, bots, purged }: {
+function MemoryCard({ memory, edit, forget, changed, bots, purged }: {
   bots:Companion[]; purged:()=>Promise<void>;
-  memory: Memory; edit: () => void; approve: () => void; forget: () => void; changed: () => Promise<void>;
+  memory: Memory; edit: () => void; forget: () => void; changed: () => Promise<void>;
 }) {
   const [access,setAccess]=useState<Access|null>(null);
   const [preview,setPreview]=useState<{memory_count:number;message_count:number;confirmation:string}|null>(null);
@@ -105,8 +105,8 @@ function MemoryCard({ memory, edit, approve, forget, changed, bots, purged }: {
   const [pinning, setPinning] = useState(false);
   const [policyError, setPolicyError] = useState('');
   return <article className="memory-card">
-    <div className="memory-card-top"><span className={`memory-kind ${memory.status === 'pending' ? 'pending' : ''}`}>
-      {memory.status === 'pending' ? '旧版未启用' : memory.status === 'superseded' ? '历史版本' : memory.status === 'archived' ? '归档' : kindNames[memory.kind]}</span>{memory.pinned && <span className="memory-core"><Pin size={12} />核心</span>}<time dateTime={memory.updated_at}>{formatDate(memory.updated_at)}</time></div>
+    <div className="memory-card-top"><span className="memory-kind">
+      {memory.status === 'superseded' ? '历史版本' : memory.status === 'archived' ? '归档' : kindNames[memory.kind]}</span>{memory.pinned && <span className="memory-core"><Pin size={12} />核心</span>}<time dateTime={memory.updated_at}>{formatDate(memory.updated_at)}</time></div>
     <p>{memory.content}</p>
     <button className="text-button memory-access" onClick={()=>{setPolicyError('');setAccess(initialAccess(memory))}}>
       <ShieldCheck size={15}/>{[scopeLabels[memory.scope||'personal'],bots.find(b=>b.id===memory.companion_id)?.name,memory.sensitive&&'敏感',memory.use_policy==='quiet'&&'不主动提'].filter(Boolean).join(' · ')}<ChevronDown size={14}/>
@@ -147,8 +147,7 @@ function MemoryCard({ memory, edit, approve, forget, changed, bots, purged }: {
     </Dialog>}
     {policyError && !preview && !access && <p className="form-error" role="alert">{policyError}</p>}
     <div className="memory-actions">
-      {memory.status === 'pending' && <button className="text-button accent" onClick={approve}><Check size={15} />加入当前记忆</button>}
-      {(memory.status === 'active' || memory.status === 'pending') && <button className="text-button" onClick={edit}><Pencil size={14} />修正</button>}
+      {(memory.status === 'active') && <button className="text-button" onClick={edit}><Pencil size={14} />修正</button>}
       {memory.status === 'active' && <button className="text-button" aria-pressed={!!memory.pinned} disabled={pinning} onClick={async () => {
         setPinning(true); setPolicyError('');
         try { await api(`/memories/${memory.id}/policy`, 'PATCH', { pinned: !memory.pinned, importance: memory.importance ?? .5, stability_days: memory.stability_days ?? 90 }); await changed(); }
@@ -168,6 +167,8 @@ function MemoryJobBadge({ job }: { job?: MemoryJobStatus }) {
   const text = job.state === 'running' ? '正在更新记忆…'
     : job.state === 'pending' ? job.attempts ? '记忆更新正在重试…' : '已接收，正在更新记忆…'
     : job.state === 'failed' ? '记忆未保存，请检查模型配置'
+    : job.detail ? job.detail
+    : job.result.outcome === 'needs_clarification' ? '还没确定是哪条记忆，请补充具体的人或事。'
     : job.result.outcome === 'invalidated' ? '本次整理因内容修正或删除已取消'
     : (job.result.changed ?? 0) > 0 ? '记忆已更新' : '未发现需要新增或修改的长期记忆';
   return <span className="memory-job-badge" role="status"><BookOpen size={13} />{text}</span>;
@@ -222,7 +223,7 @@ export default function App() {
   const [conversationQuery, setConversationQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [memoryQuery, setMemoryQuery] = useState('');
-  const [memoryFilter, setMemoryFilter] = useState<'all' | 'active' | 'pending'>('all');
+  const [memoryFilter, setMemoryFilter] = useState<'all' | 'active'>('all');
   const [editor, setEditor] = useState<{ memory: Memory | null } | null>(null);
   const [deletion, setDeletion] = useState<{ type: 'memory' | 'conversation'; id: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -240,7 +241,7 @@ export default function App() {
     const version=authRevision.current;
     const [items, jobs] = await Promise.all([api<Memory[]>('/memories'), api<Record<string, number>>('/memory-jobs')]);
     if(version!==authRevision.current)return;
-    setMemories(items); setJobFailures(jobs.failed ?? 0);
+    setMemories(items.filter(m => m.status !== 'pending')); setJobFailures(jobs.failed ?? 0);
   };
   // 并行读取客户端启动所需数据。登录版本用于丢弃退出或重新登录之前的旧请求结果。
   const boot = async () => {
@@ -464,10 +465,6 @@ export default function App() {
     if (selected) try { await api(`/conversations/${selected}/cancel`, 'POST'); }
     catch (error) { abort.current?.abort(); setNotice((error as Error).message); }
   };
-  const approve = async (id: string) => {
-    try { await api(`/memories/${id}/approve`, 'POST'); await refreshMemories(); }
-    catch (error) { setNotice((error as Error).message); }
-  };
   const afterMemoryChange = async () => {
     setShortMemory(null);
     await refreshMemories();
@@ -514,7 +511,6 @@ export default function App() {
 
   useEffect(()=>{if(view!=='chat')setCallOpen(false);},[view]);
   const ready = (role: 'stt' | 'tts' | 'vision') => capabilities?.configured[role]??modelReady(settings, role);
-  const pending = memories.filter(m => m.status === 'pending');
   const activeMemories = memories.filter(m => m.status === 'active');
   const filteredMemories = memories.filter(m => (memoryFilter === 'all' || m.status === memoryFilter)
     && m.content.toLocaleLowerCase().includes(memoryQuery.toLocaleLowerCase()));
@@ -530,7 +526,6 @@ export default function App() {
     <div className="aside-section-label">长期记忆</div>
     {asideMemories.length ? <div className="aside-memories">{asideMemories.slice(0, 3).map(memory => <div key={memory.id} className={memory.pinned ? 'is-core' : undefined}><span>{kindNames[memory.kind]}</span><p>{memory.content}</p></div>)}</div>
       : <div className="memory-empty"><BookOpen size={24} strokeWidth={1.4} /><p>还没有长期记忆<br /><small>交流中值得留下的事，会慢慢出现在这里。</small></p></div>}
-    {pending.length > 0 && <button className="pending-note" onClick={() => { setMemoryFilter('pending'); changeView('memories'); }}><Sparkles size={16} />有 {pending.length} 条旧版未启用记录</button>}
     <button className="button secondary memory-manage" onClick={() => changeView('memories')}>一起照看记忆</button>
     <div className="memory-aside-footer"><ShieldCheck size={16} /><span>随时查看、修正或忘记。<br />记住什么，由你决定。</span></div>
   </div>;
@@ -540,7 +535,7 @@ export default function App() {
     <aside id="sidebar" className={`sidebar ${sidebar ? 'is-open' : ''}`} aria-label="侧栏导航">
       <button className="brand" onClick={() => changeView('chat')}><span className="brand-mark"><Moon size={21} /></span><span>栖伴<small>PARTNER</small></span></button>
       <nav aria-label="主导航"><button className={view === 'chat' ? 'active' : ''} onClick={() => changeView('chat')}><MessageCircle size={18} />日常陪伴</button>
-        <button className={view === 'memories' ? 'active' : ''} onClick={() => changeView('memories')}><BookOpen size={18} />我们的记忆{pending.length > 0 && <span className="count-badge">{pending.length}</span>}</button>
+        <button className={view === 'memories' ? 'active' : ''} onClick={() => changeView('memories')}><BookOpen size={18} />我们的记忆</button>
         <button className={view === 'agenda' ? 'active' : ''} onClick={() => changeView('agenda')}><CalendarDays size={18} />系统日历日程</button><button className={view==='usage'?'active':''} onClick={()=>changeView('usage')}><SlidersHorizontal size={18}/>用量与费用</button></nav>
       <button className="text-button call-history-entry" disabled={!connected||callOpen} onClick={()=>void api<Conversation[]>('/conversations?kind=call').then(setCallHistory).catch(e=>setNotice((e as Error).message))}><Phone size={16}/>通话记录</button>
       <div className="conversation-label">我的机器人</div>
@@ -605,15 +600,15 @@ export default function App() {
             <div className="composer-actions"><button className="text-button image-mode-toggle" aria-pressed={imageMode} disabled={sending} onClick={()=>setImageMode(v=>!v)}><Image size={17} />{imageMode?'✓ 生成图片':'生成图片'}</button><ImagePicker key={`images-${selected ?? 'new'}`} images={images} changed={setImages} busyChanged={setImageBusy} disabled={sending || mediaBusy || (!imageMode&&!ready('vision'))} error={setNotice} />
               <VoiceInput key={`voice-${selected ?? 'new'}`} wavRequired={recordingNeedsWAV(modelFor(settings, 'stt'),settings?.model_bindings?.stt?.operation)} disabled={sending || imageBusy || !ready('stt')} transcript={text => { setDraft(previous => previous ? `${previous}\n${text}` : text); textarea.current?.focus(); }} error={setNotice} busyChanged={setMediaBusy} />
               <button className="send-button" onClick={() => void (sending ? stop() : send())} disabled={!sending && ((!draft.trim() && !images.length) || loading || !connected || mediaBusy || imageBusy)}>{sending ? <><Square size={14} fill="currentColor" />停止</> : <><Sparkles size={16} />发送</>}</button></div></div>
-        </div>{recordingRestriction&&<p className="composer-hint" role="note">{recordingRestriction}</p>}<div className="composer-hint"><span className="composer-shortcuts">{preferences.value.sendShortcut==='ctrl_enter'?'Ctrl / ⌘ + Enter 发送 · Enter 换行':'Enter 发送 · Shift + Enter 换行'}</span><span className="memory-auto-label"><BookOpen size={13} />{settings?.memory.enabled === false ? '记忆更新已关闭' : `每 ${settings?.memory.extraction_interval ?? 4} 轮整理 · 语义即时更新`}</span></div></div>
+        </div>{recordingRestriction&&<p className="composer-hint" role="note">{recordingRestriction}</p>}<div className="composer-hint"><span className="composer-shortcuts">{preferences.value.sendShortcut==='ctrl_enter'?'Ctrl / ⌘ + Enter 发送 · Enter 换行':'Enter 发送 · Shift + Enter 换行'}</span><span className="memory-auto-label"><BookOpen size={13} />{settings?.memory.enabled === false ? '记忆更新已关闭' : '每 5 轮整理 · 语义即时更新'}</span></div></div>
       </section><aside className="memory-aside" aria-label="当前会话与长期记忆">{memoryPanelContent}</aside></div>}
 
       {view === 'memories' && connected && <section className="page-scroll"><div className="page-content"><div className="page-intro"><p className="eyebrow">被理解，从记得开始</p><h1>把值得的事，慢慢留下</h1><p>这里的每一条记忆，你都可以查看、修正和忘记。</p></div>
         <div className="memory-toolbar"><div className="search-field"><Search size={18} /><input value={memoryQuery} onChange={e => setMemoryQuery(e.target.value)} aria-label="搜索记忆" placeholder="找找关于你的事…" /></div><button className="button primary" onClick={() => setEditor({ memory: null })}><Plus size={17} />留下记忆</button></div>
-        <div className="memory-tabs" aria-label="记忆筛选">{(['all', 'active', 'pending'] as const).map(filter => <button key={filter} aria-pressed={memoryFilter === filter} className={memoryFilter === filter ? 'active' : ''} onClick={() => setMemoryFilter(filter)}>{filter === 'all' ? '全部与历史' : filter === 'active' ? '当前有效' : '旧版未启用'}<span>{filter === 'all' ? memories.length : filter === 'active' ? activeMemories.length : pending.length}</span></button>)}</div>
+        <div className="memory-tabs" aria-label="记忆筛选">{(['all', 'active'] as const).map(filter => <button key={filter} aria-pressed={memoryFilter === filter} className={memoryFilter === filter ? 'active' : ''} onClick={() => setMemoryFilter(filter)}>{filter === 'all' ? '全部与历史' : '当前有效'}<span>{filter === 'all' ? memories.length : activeMemories.length}</span></button>)}</div>
         {jobFailures > 0 && <div className="hint job-warning">有 {jobFailures} 次记忆整理未完成，请检查记忆模型配置。已保存的对话和记忆不受影响。<button type="button" className="text-button" onClick={async () => { try { const result = await api<{ retried: number }>('/memory-jobs/retry', 'POST'); setNotice(`已重新安排 ${result.retried} 个记忆任务。`); await refreshMemories(); } catch (e) { setNotice((e as Error).message); } }}>重试失败任务</button></div>}
-        {filteredMemories.length ? <div className="memory-grid">{filteredMemories.map(memory => <MemoryCard bots={companions} purged={afterPurge} key={memory.id} memory={memory} edit={() => setEditor({ memory })} approve={() => void approve(memory.id)} forget={() => setDeletion({ type: 'memory', id: memory.id })} changed={afterMemoryChange} />)}</div>
-          : <div className="empty-state"><BookOpen size={32} strokeWidth={1.3} /><h2>{memoryQuery ? '暂时没有找到' : memoryFilter === 'pending' ? '没有等待确认的记忆' : '给记忆一点时间'}</h2><p>{memoryQuery ? '换一个词试试，或查看其他类型。' : '聊聊日常，也可以亲自留下一件关于你的事。'}</p></div>}
+        {filteredMemories.length ? <div className="memory-grid">{filteredMemories.map(memory => <MemoryCard bots={companions} purged={afterPurge} key={memory.id} memory={memory} edit={() => setEditor({ memory })} forget={() => setDeletion({ type: 'memory', id: memory.id })} changed={afterMemoryChange} />)}</div>
+          : <div className="empty-state"><BookOpen size={32} strokeWidth={1.3} /><h2>{memoryQuery ? '暂时没有找到' : '给记忆一点时间'}</h2><p>{memoryQuery ? '换一个词试试，或查看其他类型。' : '聊聊日常，也可以亲自留下一件关于你的事。'}</p></div>}
         <div className="memory-footer"><ShieldCheck size={17} /><p>点击盾牌可调整共享范围。忘记会保留聊天记录，如需同时删除原文，请先在「来源与记忆详情」里预览删除范围。</p><button className="text-button" onClick={() => void exportData()}><Download size={15} />导出个人数据</button></div>
       </div></section>}
 

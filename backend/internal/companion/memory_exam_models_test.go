@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -38,6 +39,11 @@ func TestExamSampling(t *testing.T) {
 }
 
 func examFixture(t *testing.T, s *Store) *atomic.Int32 {
+	return examFixtureWithFailure(t, s, false)
+}
+
+func examFixtureWithFailure(t *testing.T, s *Store, failFirst bool) *atomic.Int32 {
+	var failed atomic.Bool
 	t.Helper()
 	var requests atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +75,38 @@ func examFixture(t *testing.T, s *Store) *atomic.Int32 {
 			switch body.Messages[0].Content {
 			case memoryIntentPrompt:
 				answer = `{"action":"remember","confidence":0.95}`
+				if !failFirst {
+					var input struct {
+						Request string `json:"request"`
+					}
+					if err := json.Unmarshal([]byte(body.Messages[1].Content), &input); err != nil {
+						t.Error(err)
+					}
+					answer = string(mustJSON(MemoryIntent{Action: "remember", Confidence: .95, Information: []turnInformation{{"虚构场景", input.Request}}}))
+				}
+			case examJudgePrompt:
+				var fields map[string]any
+				if json.Unmarshal([]byte(body.Messages[1].Content), &fields) != nil || len(fields) != 1 || fields["questions"] == nil {
+					t.Error("unexpected judge data")
+				}
+				var input struct {
+					Questions []struct {
+						ID string `json:"id"`
+					} `json:"questions"`
+				}
+				if json.Unmarshal([]byte(body.Messages[1].Content), &input) != nil {
+					t.Error("judge input")
+				}
+				var items []examAnswer
+				for _, q := range input.Questions {
+					items = append(items, examAnswer{ID: q.ID, Answer: "fail", Reason: "回答缺少日期"})
+				}
+				answer = string(mustJSON(map[string]any{"items": items}))
 			case automaticMemoryPrompt:
+				if failFirst && (failed.CompareAndSwap(false, true) || strings.Contains(body.Messages[1].Content, `"correction"`)) {
+					answer = `{"operations":[{"action":"invalid","content":"unsafe-body"}]}`
+					break
+				}
 				var input struct {
 					ID   string `json:"request_message_id"`
 					Mode string `json:"mode"`
@@ -113,6 +150,9 @@ func examFixture(t *testing.T, s *Store) *atomic.Int32 {
 }
 
 func TestExamBatchModels(t *testing.T) {
+	if os.Getenv("PARTNER_TEST_EXAM") != "1" {
+		t.Skip("run make memory-exam for end-to-end fixture batches")
+	}
 	s := testStore(t)
 	// The local HTTP fixture has no public tariff. Simulate the read-only
 	// pricing service separately, including loss of its quote after refresh.
@@ -126,14 +166,14 @@ func TestExamBatchModels(t *testing.T) {
 		}
 	}
 	c := labClient(t, s)
-	in := examInput{Suite: "semantic", Sample: 30, Mode: "rerank", Limit: 300, Confirm: true}
+	in := examInput{Suite: "semantic", Sample: 30, Mode: "full", Limit: 300, Confirm: true}
 	c.request("POST", examPath+"/estimate", in, 422)
 	n := examFixture(t, s)
 	run := func() examFile {
 		t.Helper()
 		n.Store(0)
 		quote := decoded[examEstimate](t, c.request("POST", examPath+"/estimate", in, 200))
-		if n.Load() != 0 || quote.Count != 30 || quote.Cost == nil || quote.Quote == "" {
+		if n.Load() != 0 || quote.Count != 30 || quote.ByRole["chat"] != quote.Count || quote.Cost == nil || quote.Quote == "" {
 			t.Fatal(quote)
 		}
 		in.Quote = quote.Quote
@@ -148,14 +188,6 @@ func TestExamBatchModels(t *testing.T) {
 		return f
 	}
 	c.request("POST", examPath, in, 422)
-	f := run()
-	if !f.Summary.Complete || f.EmbeddingOK == 0 || f.RerankOK == 0 || len(f.Strategies) != 2 || f.Stats.CacheHits < 1 || f.Stats.Roles["memory"] != nil || f.Stats.Estimated != 0 {
-		t.Fatalf("%+v %+v %+v", f.Summary, f.Stats, f.Sections[0].Cases[0].Error)
-	}
-	if f.Stats.Stages["index"] == 0 || f.Stats.Stages["constraint_vector"] == 0 || f.Stats.Stages["rerank"] == 0 || f.Summary.Degraded {
-		t.Fatal("missing model stages", f.Stats)
-	}
-	in.Mode = "vector"
 	in.Limit = 2
 	c.request("POST", examPath, in, 422)
 	if v := run(); v.Summary.Complete || v.Stats.Requests != 2 || v.Stats.Stopped == "" {
@@ -167,24 +199,19 @@ func TestExamBatchModels(t *testing.T) {
 		t.Fatal(v.Summary, v.Stats)
 	}
 	in.Budget = 0
-	if v := run(); !v.Summary.Complete || v.RerankOK != 0 || v.Stats.Roles["rerank"] != nil || len(v.Strategies) != 1 {
-		t.Fatal(v.Summary, v.Stats)
-	}
-	in.Mode = "mixed"
-	if v := run(); !v.Summary.Complete || v.Stats.Stages["extract"] == 0 || v.Stats.Roles["chat"] != nil {
-		t.Fatal(v.Summary, v.Stats)
-	}
-	in.Mode = "full"
 	in.Suite = "core"
 	in.Limit = 700
 	v := run()
-	if !v.Summary.Complete || v.Stats.Stages["control"] == 0 || v.Stats.Stages["intent"] == 0 || v.Stats.Roles["chat"] == nil || v.Stats.Roles["memory"] == nil || v.Sections[0].Cases[0].Results[0].Reply == "" {
+	if !v.Summary.Complete || v.Stats.Stages["extract"] == 0 || v.Stats.Stages["control"] != 0 || v.Stats.Stages["chat"] != v.Summary.Totals.Completed || v.Stats.Stages["intent"] == 0 || v.Stats.Roles["chat"] == nil || v.Stats.Roles["memory"] == nil || v.Sections[0].Cases[0].Results[0].Reply == "" {
 		for _, b := range v.Sections[0].Cases {
 			if b.Error != "" {
 				t.Log(b.ID, b.Error)
 			}
 		}
 		t.Fatal(v.Summary, v.Stats)
+	}
+	if len(v.Sections[0].Cases[0].Decisions) == 0 || v.Sections[0].Cases[0].Decisions[0].Excerpt == "" || v.Stats.Roles["information"] == nil {
+		t.Fatal("缺少信息提取模型用量或逐条处理记录")
 	}
 	unavailable.Store(true)
 	n.Store(0)

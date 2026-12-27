@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 var benchmarkStart = time.Date(2025, 1, 6, 4, 0, 0, 0, time.UTC)
 
 type benchmarkRequest struct {
+	fixture   func(map[string]labStep) ChatProvider
 	Suite     string       `json:"suite,omitempty"`
 	Mode      string       `json:"mode"`
 	Case      string       `json:"case,omitempty"`
@@ -58,6 +58,13 @@ func (s *Server) runMemoryBenchmark(w http.ResponseWriter, r *http.Request) erro
 	if err := readInput(w, r, &req); err != nil {
 		return err
 	}
+	if req.Mode != "full" {
+		return httpError{422, "单场景评测仅支持端到端模式，请重新选择并确认"}
+	}
+	return s.runBenchmarkScenario(w, r, req)
+}
+
+func (s *Server) runBenchmarkScenario(w http.ResponseWriter, r *http.Request, req benchmarkRequest) error {
 	catalog, err := loadExamCatalog()
 	if err != nil {
 		return err
@@ -66,11 +73,11 @@ func (s *Server) runMemoryBenchmark(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	if req.Mode != "mock" && (req.Case == "" || !req.Confirm) {
+	if req.fixture == nil && (req.Case == "" || !req.Confirm) {
 		return httpError{422, "真实模型仅支持逐场景运行，请选择场景并确认本次费用"}
 	}
 	selected := []benchmarkCase{}
-	in := labRequest{Mode: req.Mode, Policy: req.Policy, Confirm: req.Confirm, User: "小禾", Model: req.Model, Retrieval: req.Retrieval}
+	in := labRequest{fixture: req.fixture, Mode: req.Mode, Policy: req.Policy, Confirm: req.Confirm, User: "小禾", Model: req.Model, Retrieval: req.Retrieval}
 	for _, c := range suite.cases {
 		if req.Case != "" && req.Case != c.ID {
 			continue
@@ -82,12 +89,9 @@ func (s *Server) runMemoryBenchmark(w http.ResponseWriter, r *http.Request) erro
 		if err := in.validate(); err != nil {
 			return httpError{422, err.Error()}
 		}
-		if !in.Policy.Enabled {
-			return httpError{422, "标准评测需要启用实验记忆写入"}
-		}
 		for _, p := range c.Probes {
-			if p.Noise > 0 && req.Mode != "mock" {
-				return httpError{422, "人工干扰记录只用于免费关键词测试"}
+			if p.Noise > 0 && req.fixture == nil {
+				return httpError{422, "含干扰记录的场景请通过整套题库评测"}
 			}
 		}
 		selected = append(selected, c)
@@ -106,7 +110,10 @@ func (s *Server) runMemoryBenchmark(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	cfg.Tools.Timezone = "Asia/Shanghai"
+	in.Policy = cfg.Memory
+	if in.fixture == nil {
+		in.Retrieval = "configured"
+	}
 	report := s.benchmark(ctx, cfg, in, selected)
 	report.Suite, report.Case = suite.ID, req.Case
 	report.Protocol, report.Hash = suite.Protocol, suite.Hash
@@ -148,7 +155,8 @@ func (s *Server) runBenchmarkCases(ctx context.Context, cfg Settings, in labRequ
 		if progress != nil {
 			progress(report.Totals.Completed)
 		}
-		if out.Error != "" {
+		// 场景之间的数据库与历史相互隔离。只有取消、超时或预算熔断才终止整批。
+		if ctx.Err() != nil || in.exam != nil && in.exam.Stats.Stopped != "" {
 			break
 		}
 	}
@@ -170,50 +178,35 @@ func (s *Server) benchmarkCase(ctx context.Context, cfg Settings, in labRequest,
 	if run.media != nil {
 		defer run.media.Client.CloseIdleConnections()
 	}
-	// Capture a matched empty-store prompt before writing anything. Each probe
-	// uses a separate unbound transcript and cannot teach the next probe.
-	controls := map[int][]ModelMessage{}
-	if in.Mode == "full" {
-		for i, p := range c.Probes {
-			if p.Same {
-				continue
-			}
-			clock.at = benchmarkStart.AddDate(0, 0, p.Day)
-			id, err := run.probeConversation(ctx, p)
-			if err != nil {
-				return err
-			}
-			prompt, hits, err := run.benchmarkContext(ctx, id, p)
-			if err != nil {
-				return err
-			}
-			if len(hits) > 0 {
-				return errors.New("control has memories")
-			}
-			controls[i] = prompt
-		}
-	}
 	// The full-dialogue lab normally paraphrases the user. A standard test must
 	// keep the exact history, questions and assistant acknowledgements fixed.
 	history := in
-	if history.Mode == "full" {
-		history.Mode = "mixed"
-	}
+	history.scriptedHistory = true
 	turns := map[string]int{}
 	ever := map[int]bool{}
 	for i, step := range c.Steps {
 		clock.at = benchmarkStart.AddDate(0, 0, step.Day).Add(time.Duration(i) * time.Second)
 		turn := labTurn{Text: step.Text, Day: step.Day}
+		start := len(meter.Usage)
 		if err := run.turn(ctx, history, step.labStep, &turn); err != nil {
-			return err
+			return examFailure(fmt.Sprintf("历史第 %d 轮", i+1), err, meter.Usage[start:])
 		}
 		turns[turn.sourceID] = i + 1
+		if turn.SummaryError != "" {
+			out.SummaryErrors = append(out.SummaryErrors, fmt.Sprintf("第 %d 轮 · %s", i+1, turn.SummaryError))
+		}
+		for k, r := range turn.facts {
+			d := turn.Decisions[k]
+			d.Turn = turns[r.Source]
+			d.AttemptTurn = i + 1
+			out.Decisions = append(out.Decisions, d)
+		}
 		for j, label := range c.Steps[:i+1] {
 			if label.Marker == "" {
 				continue
 			}
 			for _, m := range run.previous {
-				if m.Status == "active" && strings.Contains(m.Content, label.Marker) && m.SourceMessageID != nil && turns[*m.SourceMessageID] == j+1 {
+				if m.Status == "active" && hasBenchmarkMarker(m.Content, label.Marker) && m.SourceMessageID != nil && turns[*m.SourceMessageID] == j+1 {
 					ever[j+1] = true
 				}
 			}
@@ -239,83 +232,56 @@ func (s *Server) benchmarkCase(ctx context.Context, cfg Settings, in labRequest,
 		if err != nil {
 			return err
 		}
-		evaluate := func(r labRunner) (benchResult, []ModelMessage, error) {
-			trace := &retrievalTrace{}
-			prompt, hits, err := r.benchmarkContext(context.WithValue(ctx, traceKey{}, trace), id, p)
-			if err != nil {
-				return benchResult{}, nil, err
-			}
-			if in.exam != nil && in.exam.Stats.Stopped != "" {
-				return benchResult{}, nil, ProviderError(in.exam.Stats.Stopped)
-			}
-			for i := range trace.Candidates {
-				trace.Candidates[i].Sources = sources[trace.Candidates[i].ID]
-			}
-			top := []benchEvidence{}
-			for _, m := range hits {
-				content, _ := memoryPromptItem(m)["content"].(string)
-				top = append(top, benchEvidence{Sources: sources[m.ID], Content: content, Scope: m.Scope, Decision: m.Decision, Decay: m.Decay, Confidence: m.Confidence})
-			}
-			var combined strings.Builder
-			for _, msg := range prompt {
-				combined.WriteString(msg.Content)
-				combined.WriteByte('\n')
-			}
-			result := c.score(i, top, combined.String())
-			result.Trace = trace
-			return result, prompt, nil
-		}
-		result, prompt, err := evaluate(run)
+
+		trace := &retrievalTrace{}
+		retrievalStart := len(meter.Usage)
+		prompt, hits, err := run.benchmarkContext(context.WithValue(ctx, traceKey{}, trace), id, p)
 		if err != nil {
-			return err
+			return examFailure("构建召回上下文", err, meter.Usage[retrievalStart:])
 		}
-		if in.exam != nil {
-			// Same DB snapshot and exact same transcript. No replay of extraction
-			// or chat requests, and vector queries share the per-run cache.
-			result.Variants = map[string]examVariant{}
-			for _, lane := range []string{"local", "vector"} {
-				if lane == "vector" && in.Mode == "vector" {
-					continue
-				}
-				other := run
-				other.settings.Bindings = maps.Clone(cfg.Bindings)
-				if other.settings.Bindings == nil {
-					other.settings.Bindings = map[string]ModelBinding{}
-				}
-				other.settings.Bindings["rerank"] = ModelBinding{Mode: "off"}
-				other.settings.Memory.QueryRewrite = false
-				if lane == "local" {
-					other.media = nil
-					other.settings.Bindings["embedding"] = ModelBinding{}
-				}
-				alt, _, err := evaluate(other)
-				if err != nil {
-					return err
-				}
-				result.Variants[lane] = examVariant{alt.Status, alt.Trace.Duration, alt.Trace.Embedding}
-			}
+		if in.exam != nil && in.exam.Stats.Stopped != "" {
+			return ProviderError(in.exam.Stats.Stopped)
 		}
+		for i := range trace.Candidates {
+			trace.Candidates[i].Sources = sources[trace.Candidates[i].ID]
+		}
+		top := []benchEvidence{}
+		for _, m := range hits {
+			content, _ := memoryPromptItem(m)["content"].(string)
+			top = append(top, benchEvidence{Sources: sources[m.ID], Content: content, Scope: m.Scope, Decision: m.Decision, Decay: m.Decay, Confidence: m.Confidence})
+		}
+		var combined strings.Builder
+		for _, msg := range prompt {
+			combined.WriteString(msg.Content)
+			combined.WriteByte('\n')
+		}
+		result := c.score(i, top, combined.String())
+		result.Trace = trace
 		if in.Mode == "full" {
+			start := len(meter.Usage)
 			result.Reply, err = run.benchmarkReply(ctx, prompt)
 			if err != nil {
-				return err
-			}
-			if control, ok := controls[i]; ok {
-				result.Control, err = run.benchmarkReply(examStage(ctx, "control"), control)
-				if err != nil {
-					return err
-				}
+				return examFailure(result.ID+" 回答", err, meter.Usage[start:])
 			}
 		}
 		out.Results = append(out.Results, result)
+	}
+	if in.exam != nil && in.exam.judge && len(out.Results) > 0 {
+		start := len(meter.Usage)
+		if err := run.judgeCase(ctx, out); err != nil {
+			out.JudgeError = examFailure("AI 评分", err, meter.Usage[start:]).Error()
+		}
 	}
 	return nil
 }
 
 func (run *labRunner) benchmarkReply(ctx context.Context, prompt []ModelMessage) (string, error) {
 	v, err := collect(ctx, run.media, run.settings.Profile("chat"), prompt)
-	if err != nil || strings.TrimSpace(v) == "" {
-		return "", ProviderError("评测回复生成失败，请检查对话模型")
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(v) == "" {
+		return "", ProviderError("模型返回了空回答")
 	}
 	return v, nil
 }
@@ -386,7 +352,7 @@ func (c benchmarkCase) checkStates(memories []Memory, sources map[string][]int, 
 			}
 			// A skipped/forgotten turn may not remain as evidence for a
 			// paraphrase, even if its exact marker disappeared.
-			if !strings.Contains(m.Content, st.Marker) && !(linked && (st.State == "skip" || st.State == "forgotten")) {
+			if !hasBenchmarkMarker(m.Content, st.Marker) && !(linked && (st.State == "skip" || st.State == "forgotten")) {
 				continue
 			}
 			found = true
@@ -396,7 +362,18 @@ func (c benchmarkCase) checkStates(memories []Memory, sources map[string][]int, 
 			if scope == "" {
 				scope = "personal"
 			}
-			if !linked || m.Scope != scope || scope != "personal" && m.CompanionID != "lab_a" || st.Kind == "episode" && m.Kind != "episode" {
+			// 未指定范围的双方约定可保存在当前机器人的关系中，显式范围仍严格校验。
+			if st.Scope == "" && st.Kind == "agreement" && (m.Kind == "agreement" || m.Kind == "event") && m.Scope == "relationship" {
+				scope = "relationship"
+			}
+			bot := st.Bot
+			if bot == "" {
+				bot = "a"
+			}
+			if !linked {
+				linked = c.mergedFact(i+1, sources[m.ID], m.Content)
+			}
+			if !linked || m.Scope != scope || scope != "personal" && m.CompanionID != "lab_"+bot || st.Kind == "episode" && m.Kind != "episode" {
 				continue
 			}
 			switch st.State {

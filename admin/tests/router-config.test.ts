@@ -100,9 +100,27 @@ test('disabled roles do not inherit chat and local overrides need a target', () 
   assert.match(catalogBindingsIssue(cat, []), /需要选择模型/);
 });
 
-import { classifierChoices, libraryChoices, orderFor, replacePosition } from '../src/global-routing.ts';
+import { classifierChoices, libraryChoices, orderFor, orderPolicy, replacePosition } from '../src/global-routing.ts';
 
-test('route order is an isolated list of model library IDs and can return to automatic selection', () => {
+test('editing call order removes legacy scoring and attempt limits without widening access', () => {
+  const scope = { allowed: ['saved'], excluded: ['blocked'] };
+  const saved = orderPolicy({ enabled: true, strategy: 'balanced', weights: [0, 0, 100, 0], attempts: 2, ...scope });
+  assert.deepEqual(saved, { ...defaultRouting, enabled: true, ...scope });
+  assert.equal(orderPolicy({ ...saved, strategy: 'privacy' }).strategy, 'privacy');
+});
+
+test('the preview can narrow model choices to an empty set and cannot enable a paused model', () => {
+  const { cat } = sample();
+  const first = makeMember('首选', 'saved', 'chat');
+  const paused = { ...makeMember('暂停', 'saved', 'chat'), enabled: false };
+  cat.models = [first, paused];
+  cat.endpoints = [{ id: 'saved', enabled: true } as ModelCatalog['endpoints'][number]];
+  assert.deepEqual(libraryChoices(cat, defaultRouting, 'chat'), [first]);
+  assert.deepEqual(libraryChoices(cat, defaultRouting, 'chat', []), []);
+  assert.deepEqual(libraryChoices(cat, defaultRouting, 'chat', [first.id, paused.id]), [first]);
+});
+
+test('route order is an isolated list of model library IDs and can return to the purpose binding', () => {
   const { cat } = sample();
   cat.models = [makeMember('模型一', 'saved', 'chat'), makeMember('模型二', 'saved', 'chat')];
   const [a, b] = cat.models.map((m) => m.id);

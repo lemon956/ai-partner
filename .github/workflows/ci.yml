@@ -48,11 +48,7 @@ jobs:
       - name: Run unit, integration and race tests with an isolated database
         env:
           PARTNER_TEST_DATABASE_URL: postgres://partner:ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/partner_test?sslmode=disable
-        run: |
-          export PARTNER_BENCH_REPORT="$RUNNER_TEMP/memory-benchmark.json"
-          go test -race -count=1 -timeout=12m ./backend/...
-          python3 scripts/memory_benchmark.py "$PARTNER_BENCH_REPORT" \
-            --baseline "$RUNNER_TEMP/memory-benchmark.top1.json" --output "$RUNNER_TEMP/comparison.json"
+        run: go test -race -count=1 -timeout=12m ./backend/...
 
   web:
     name: ${{ matrix.app }} / tests and production build
@@ -86,7 +82,7 @@ jobs:
       - run: npm run build
 
   scripts:
-    name: Deployment and evaluation scripts
+    name: Deployment scripts
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -6,6 +6,13 @@
     "async_poll",
     "async_callback"
   ],
+  "information": [
+    "request_response",
+    "server_stream",
+    "duplex_stream",
+    "async_poll",
+    "async_callback"
+  ],
   "memory": [
     "request_response",
     "server_stream",

@@ -83,17 +83,17 @@ type routeMember struct {
 	profile Profile
 }
 type routePlan struct {
-	global     *GlobalRouting
-	prefer     string
-	prices     []UsagePrice
-	skips      []string
-	role       string
-	base       Profile
-	router     string
-	version    int
-	op         RouteOperation
-	members    []routeMember
-	classifier *Profile
+	global        *GlobalRouting
+	prefer        string
+	defaultMember string // 未指定调用顺序时，只有该绑定可作为规则未命中或失败时的默认目标。
+	skips         []string
+	role          string
+	base          Profile
+	router        string
+	version       int
+	op            RouteOperation
+	members       []routeMember
+	classifier    *Profile
 }
 
 func (r ModelRouter) activeConfig() *RouterConfig {
@@ -150,9 +150,9 @@ func (c *ModelCatalog) prepareRouterVersions() error {
 
 func (s Settings) routerBinding(role string) ModelBinding {
 	b := s.Bindings[role]
-	if b.RouterID == "" && b.ModelID == "" && (role == "summary" || role == "tools") {
+	if b.RouterID == "" && b.ModelID == "" && (role == "information" || role == "summary" || role == "tools") {
 		parent := "chat"
-		if role == "summary" {
+		if role == "information" || role == "summary" {
 			parent = "memory"
 		}
 		ref := s.Bindings[parent]

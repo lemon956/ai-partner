@@ -73,9 +73,9 @@ export struct Records {
     this.error=''
     if (!quiet) this.loading=true
     try {
-      const query=this.memory?'?status='+['active','all','pending'][this.tab]+'&q='+encodeURIComponent(this.search):''
+      const query=this.memory?'?status='+['active','all'][this.tab]+'&q='+encodeURIComponent(this.search):''
       const data=await this.device.api.list(this.path()+query)
-      if (rev===this.revision) this.items=this.memory?data.sort((a,b)=>Number(b['pinned']===true)-Number(a['pinned']===true)):data
+      if (rev===this.revision) this.items=this.memory?data.filter(x=>str(x,'status')!=='pending').sort((a,b)=>Number(b['pinned']===true)-Number(a['pinned']===true)):data
     } catch (e) { if (rev===this.revision) this.error=message(e as Error) }
     finally { if (rev===this.revision) { this.loading=false;this.refreshing=false } }
   }
@@ -272,7 +272,6 @@ export struct Records {
       OptionRow({title:this.item['pinned']?'取消核心记忆':'设为核心记忆',press:()=>this.policy(!this.item['pinned'])})
       OptionRow({title:'来源与召回依据',press:()=>this.open(this.item,'source').catch(failure)})
       OptionRow({title:'调整召回优先级',press:()=>this.mode='priority'})
-      if (str(this.item,'status')==='pending') { Action({title:'确认记忆',press:()=>this.update('POST',{},'/approve')}) }
       Action({title:'遗忘并保留聊天记录',destructive:true,press:()=>this.update('DELETE')})
       OptionRow({title:'预览彻底删除范围',press:()=>this.purge().catch(failure)})
     } else if (this.tab===0) {
@@ -346,7 +345,7 @@ export struct Records {
         Search({value:this.search,placeholder:'搜索记忆'}).backgroundColor(colorsFor(this.skyTheme).controlSurface).height(48)
           .onChange(t=>{this.search=t;if (!t) this.load()}).onSubmit(()=>this.load())
       }
-      Segments({labels:this.memory?['当前记忆','全部','待确认']:['日历','通知记录','生活事件'],selected:this.tab,pick:i=>{this.tab=i;this.load()}})
+      Segments({labels:this.memory?['当前记忆','全部']:['日历','通知记录','生活事件'],selected:this.tab,pick:i=>{this.tab=i;this.load()}})
       if (!this.memory && this.tab===0) {
         Action({title:this.syncing || (this.device.calendars.device?'同步本机日历':'连接本机日历'),press:()=>this.connect()})
       }

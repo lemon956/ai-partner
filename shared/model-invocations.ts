@@ -30,7 +30,7 @@ export function effectiveBinding(catalog:Pick<ModelCatalog,'bindings'>,role:Mode
  const binding=catalog.bindings[role]??{model_id:''};
  if(binding.router_id||binding.mode==='off')return binding;
  if(!binding.model_id&&role==='tools')return effectiveBinding(catalog,'chat');
- if(!binding.model_id&&role==='summary')return effectiveBinding(catalog,'memory');
+ if(!binding.model_id&&(role==='summary'||role==='information'))return effectiveBinding(catalog,'memory');
  return binding;
 }
 export function bindingOperation(model:ModelProfile,role:ModelRole,binding:ModelBinding):[string,ModelOperation]|undefined{
@@ -81,6 +81,8 @@ export function catalogBindingsIssue(catalog:ModelCatalog,protocols:ProtocolDefi
  for(const role of modelRoleOrder){
  const own=catalog.bindings[role];
  if(own?.mode==='off')continue;
+ // 继承的调用方式由实际绑定的长期记忆用途校验，错误提示指向可修改的位置。
+ if(role==='information'&&!own?.mode&&!own?.model_id&&!own?.router_id)continue;
  if((own?.mode==='fixed'||own?.mode==='prefer')&&!own.model_id&&!own.router_id)return modelRoleDefinitions[role].name+'需要选择模型。';
  if(own?.mode==='prefer'&&own.router_id)return '首选后降级需要使用普通模型。';
  if(catalog.global_routing?.enabled && !own?.router_id && !own?.model_id && role!=='embedding')continue;

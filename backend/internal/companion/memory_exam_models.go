@@ -13,22 +13,27 @@ import (
 
 // Only server-owned questions and model bindings can enter a batch.
 type examInput struct {
-	Suite   string  `json:"suite"`
-	Mode    string  `json:"mode"`
-	Sample  int     `json:"sample"`
-	Confirm bool    `json:"confirm"`
-	Limit   int     `json:"limit"`
-	Budget  float64 `json:"budget"`
-	Quote   string  `json:"quote"`
+	// 兼容缓存中的旧版后台请求。该字段不影响执行计划、报价或调用次数。
+	LegacySkipControl bool    `json:"skip_control,omitempty"`
+	Judge             bool    `json:"judge"`
+	Suite             string  `json:"suite"`
+	Mode              string  `json:"mode"`
+	Sample            int     `json:"sample"`
+	Confirm           bool    `json:"confirm"`
+	Limit             int     `json:"limit"`
+	Budget            float64 `json:"budget"`
+	Quote             string  `json:"quote"`
 }
 type examEstimate struct {
-	Count    int               `json:"count"`
-	Requests int               `json:"requests"`
-	Models   map[string]string `json:"models"`
-	ByRole   map[string]int    `json:"by_role"`
-	Cost     *float64          `json:"cost"`
-	Currency string            `json:"currency"`
-	Quote    string            `json:"quote"`
+	HistoryTurns int               `json:"history_turns"`
+	Judges       int               `json:"judges"`
+	Count        int               `json:"count"`
+	Requests     int               `json:"requests"`
+	Models       map[string]string `json:"models"`
+	ByRole       map[string]int    `json:"by_role"`
+	Cost         *float64          `json:"cost"`
+	Currency     string            `json:"currency"`
+	Quote        string            `json:"quote"`
 }
 type examRun struct {
 	input     examInput
@@ -38,8 +43,6 @@ type examRun struct {
 	estimate  examEstimate
 	signature string
 }
-
-func (in labRequest) fixedWrites() bool { return in.Mode == "vector" || in.Mode == "rerank" }
 
 // Sample probes, not independent histories. Keep original question numbers,
 // all prior writes and any distractor setup triggered by an earlier probe.
@@ -102,31 +105,20 @@ func sampleExam(plans []examPlan, size int) []examPlan {
 	return result
 }
 
-// 执行前检查评测模式实际依赖的模型和配置，区分固定样例与真实模型调用。
+// 预估与正式启动共用同一份题库和模型校验，确认后重新核对报价。
 func (s *Server) prepareExam(ctx context.Context, input examInput, preview bool) (*examRun, error) {
 	if input.Suite == "" {
 		input.Suite = "all"
 	}
-	if input.Mode == "" {
-		input.Mode = "offline"
+	// 不把旧客户端的免费请求或缺省模式自动升级为可能计费的端到端任务。
+	if input.Mode != "full" {
+		return nil, httpError{422, "仅支持端到端评测，请刷新页面并重新预估"}
 	}
 	if input.Sample != 0 && input.Sample != 30 && input.Sample != 100 && input.Sample != 300 {
 		return nil, httpError{422, "请选择 30、100、300 或全部题目"}
 	}
-	in := labRequest{Mode: input.Mode, User: "小禾", Policy: DefaultSettings().Memory, Retrieval: "rerank"}
-	in.Policy.RetrievalStrategy = "adaptive"
-	switch input.Mode {
-	case "offline":
-		in.Mode = "mock"
-		in.Retrieval = "keyword"
-	case "vector":
-		in.Retrieval = "vector"
-	case "rerank", "mixed", "full":
-	default:
-		return nil, httpError{422, "未知评测模式"}
-	}
-	live := in.Mode != "mock"
-	if live && !preview && (!input.Confirm || input.Limit < 1 || input.Limit > 30000 || input.Budget < 0 || !finite(input.Budget)) {
+	in := labRequest{Mode: input.Mode, User: "小禾", Retrieval: "configured"}
+	if !preview && (!input.Confirm || input.Limit < 1 || input.Limit > 30000 || input.Budget < 0 || !finite(input.Budget)) {
 		return nil, httpError{422, "请先预估费用并确认本轮请求上限（1–30000）"}
 	}
 	b, err := loadBenchmarkCatalog()
@@ -147,27 +139,25 @@ func (s *Server) prepareExam(ctx context.Context, input examInput, preview bool)
 		return nil, httpError{422, "没有这套评测题"}
 	}
 	run.plans = sampleExam(run.plans, input.Sample)
-	in.Policy.ExtraVectors = live
-	in.Policy.SemanticFacets = live
-	in.Policy.QueryRewrite = live && !in.fixedWrites()
 	cfg, err := s.labSettings(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	cfg.Tools.Timezone = "Asia/Shanghai"
+	in.Policy = cfg.Memory
 	run.config = cfg
-	run.request = in
 	e := examEstimate{ByRole: map[string]int{}, Models: map[string]string{}}
-	var steps, writes, replies, indexed int
+	var steps, indexed int
 	for _, p := range run.plans {
 		e.Count += p.Count
 		for _, c := range p.Cases {
 			steps += len(c.Steps)
+			if input.Judge {
+				e.Judges++
+			}
 			for _, v := range c.Steps {
 				if v.Value != "" {
-					writes++
 					indexed++
-					if v.Kind == "preference" || v.Kind == "agreement" || v.Kind == "event" || v.Kind == "episode" {
+					if cfg.Memory.strategy() != "classic" && cfg.Memory.ExtraVectors && (v.Kind == "preference" || v.Kind == "agreement" || v.Kind == "event" || v.Kind == "episode") {
 						indexed++
 						_, _, _, extra := hintIndex(v.Value, v.Kind, MemoryHints{})
 						if extra != "" && (v.Kind == "preference" || v.Kind == "agreement") {
@@ -176,34 +166,35 @@ func (s *Server) prepareExam(ctx context.Context, input examInput, preview bool)
 					}
 				}
 			}
-			for _, q := range c.Probes {
-				replies++
-				if !q.Same {
-					replies++
-				}
-			}
 		}
 	}
-	if live {
-		// Planning estimate before cache hits. Extraction, gating, extra facets
-		// and rerank eligibility depend on the data returned during the run.
+	// 预估请求数未扣除缓存命中。提取、重写及重排的实际请求数取决于模型返回和候选记录。
+	e.HistoryTurns = steps
+	// 每轮一次信息提取与意图判断，普通提取与明确指令择一。格式校正至多再请求一次。
+	e.ByRole["information"] = steps
+	e.ByRole["memory"] = steps*2 + e.Judges
+	if cfg.profileID("embedding") != "" {
 		e.ByRole["embedding"] = e.Count + indexed
-		if in.Retrieval == "rerank" {
-			e.ByRole["rerank"] = e.Count
+		if cfg.Memory.SemanticFacets && cfg.Memory.strategy() != "classic" {
+			e.ByRole["embedding"] += steps * 2
 		}
-		if !in.fixedWrites() {
-			e.ByRole["memory"] = steps + writes + e.Count
-			e.ByRole["summary"] = (steps + in.Policy.ExtractionInterval - 1) / in.Policy.ExtractionInterval
+		if cfg.Memory.QueryRewrite && cfg.Memory.strategy() != "classic" {
+			e.ByRole["memory"] += e.Count
 			e.ByRole["embedding"] += e.Count
 		}
-		if in.Mode == "full" {
-			e.ByRole["chat"] = replies
-		}
 	}
+	if cfg.profileID("rerank") != "" {
+		e.ByRole["rerank"] = e.Count
+	}
+	if cfg.Memory.SummaryEnabled {
+		e.ByRole["summary"] = steps
+	}
+	// 每个提问只生成一份回答。路由重试按下方统一规则另计。
+	e.ByRole["chat"] = e.Count
 	priced := true
 	cost := 0.0
 	identities := map[string]string{}
-	for _, role := range []string{"embedding", "rerank", "memory", "summary", "chat"} {
+	for _, role := range []string{"embedding", "rerank", "information", "memory", "summary", "chat"} {
 		n, ok := e.ByRole[role]
 		if !ok {
 			continue
@@ -271,17 +262,15 @@ func (s *Server) prepareExam(ctx context.Context, input examInput, preview bool)
 		e.Currency = ""
 	}
 	if !preview && input.Budget > 0 && !priced {
-		return nil, httpError{422, "请先为涉及的模型设置同币种的请求或 Token 单价"}
+		return nil, httpError{422, "缺少同币种的模型报价，暂时只能设置请求次数上限"}
 	}
-	if live {
-		run.signature = fmt.Sprintf("%x", sha256.Sum256(mustJSON([]any{input.Mode, identities, in.Policy})))
-		e.Quote = fmt.Sprintf("%x", sha256.Sum256(mustJSON([]any{run.signature, input.Suite, input.Sample, e, cfg.Usage.Prices, examProtocol})))
-		if !preview && input.Quote != e.Quote {
-			return nil, httpError{422, "请先重新预估，确认当前模型、样本与费用"}
-		}
-		in.exam = &examMeter{limit: input.Limit, budget: input.Budget, policy: cfg.Usage, cache: map[[32]byte]EmbeddingBatch{}, Stats: examStats{Roles: map[string]*examRole{}, Stages: map[string]int{}}}
-		run.request = in
+	run.signature = fmt.Sprintf("%x", sha256.Sum256(mustJSON([]any{"turn-v6-decisions", cfg.Tools.Timezone, input.Mode, input.Judge, identities, in.Policy})))
+	e.Quote = fmt.Sprintf("%x", sha256.Sum256(mustJSON([]any{run.signature, input.Suite, input.Sample, e, cfg.Usage.Prices, examProtocol})))
+	if !preview && input.Quote != e.Quote {
+		return nil, httpError{422, "请先重新预估，确认当前模型、样本与费用"}
 	}
+	in.exam = &examMeter{judge: input.Judge, limit: input.Limit, budget: input.Budget, policy: cfg.Usage, cache: map[[32]byte]EmbeddingBatch{}, Stats: examStats{Roles: map[string]*examRole{}, Stages: map[string]int{}}}
+	run.request = in
 	run.estimate = e
 	return run, nil
 }
@@ -300,6 +289,8 @@ func (s *Server) estimateExam(w http.ResponseWriter, r *http.Request) error {
 }
 
 type examRole struct {
+	Models    map[string]int     `json:"models,omitempty"`
+	Costs     map[string]float64 `json:"costs,omitempty"`
 	elapsed   time.Duration
 	Cost      float64 `json:"cost"`
 	Currency  string  `json:"currency,omitempty"`
@@ -312,6 +303,8 @@ type examRole struct {
 	Missing   int     `json:"missing_usage"`
 }
 type examStats struct {
+	StageMS   map[string]int64     `json:"stage_ms,omitempty"`
+	Costs     map[string]float64   `json:"costs,omitempty"`
 	Stages    map[string]int       `json:"stages"`
 	Roles     map[string]*examRole `json:"roles"`
 	Requests  int                  `json:"requests"`
@@ -322,12 +315,14 @@ type examStats struct {
 	Stopped   string               `json:"stopped,omitempty"`
 }
 type examMeter struct {
-	limit  int
-	budget float64
-	policy UsagePolicy
-	cache  map[[32]byte]EmbeddingBatch
-	bytes  int
-	Stats  examStats
+	onRequest func(int, string, string)
+	judge     bool
+	limit     int
+	budget    float64
+	policy    UsagePolicy
+	cache     map[[32]byte]EmbeddingBatch
+	bytes     int
+	Stats     examStats
 }
 
 func examPrice(policy UsagePolicy, id string) (UsagePrice, bool) {
@@ -353,11 +348,12 @@ func examStage(ctx context.Context, stage string) context.Context {
 }
 
 type examCall struct {
-	profile  Profile
-	estimate float64
-	known    bool
-	counted  bool
-	started  time.Time
+	stage, currency string
+	profile         Profile
+	estimate        float64
+	known           bool
+	counted         bool
+	started         time.Time
 }
 
 func withExamCall(ctx context.Context, p Profile) context.Context {
@@ -394,7 +390,8 @@ func (t examTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, ProviderError(m.Stats.Stopped)
 	}
 	if c.known {
-		m.Stats.Cost += c.estimate
+		c.currency = price.Currency
+		m.Stats.Cost, _ = addExamCost(&m.Stats.Costs, c.currency, c.estimate)
 		m.Stats.Estimated++
 	} else {
 		m.Stats.Unknown++
@@ -410,10 +407,17 @@ func (t examTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if stage == "" {
 		stage = p.purpose
 	}
+	c.stage = stage
+	if row.Models == nil {
+		row.Models = map[string]int{}
+	}
+	row.Models[p.ID+" · "+p.Model]++
 	m.Stats.Stages[stage]++
+	if m.onRequest != nil {
+		m.onRequest(m.Stats.Requests, stage, p.ID)
+	}
 	if c.known {
-		row.Currency = price.Currency
-		row.Cost += c.estimate
+		row.Cost, row.Currency = addExamCost(&row.Costs, c.currency, c.estimate)
 		row.Estimated++
 	} else {
 		row.Unknown++
@@ -428,6 +432,18 @@ func (t examTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, err
 }
 
+// 按实际调用币种分别结算。旧字段仅在单一币种时提供合计。
+func addExamCost(costs *map[string]float64, currency string, amount float64) (float64, string) {
+	if *costs == nil {
+		*costs = map[string]float64{}
+	}
+	(*costs)[currency] = math.Max(0, (*costs)[currency]+amount)
+	if len(*costs) == 1 {
+		return (*costs)[currency], currency
+	}
+	return 0, ""
+}
+
 func (m *examMeter) observe(ctx context.Context, r UsageRecord) {
 	c, _ := ctx.Value(examCallKey{}).(*examCall)
 	if c == nil || !c.counted {
@@ -435,7 +451,12 @@ func (m *examMeter) observe(ctx context.Context, r UsageRecord) {
 	}
 	c.counted = false
 	v := m.Stats.Roles[c.profile.purpose]
-	v.elapsed += time.Since(c.started)
+	elapsed := time.Since(c.started)
+	if m.Stats.StageMS == nil {
+		m.Stats.StageMS = map[string]int64{}
+	}
+	m.Stats.StageMS[c.stage] += elapsed.Milliseconds()
+	v.elapsed += elapsed
 	v.Duration = v.elapsed.Milliseconds()
 	if r.Total != nil {
 		v.Tokens += *r.Total
@@ -447,19 +468,21 @@ func (m *examMeter) observe(ctx context.Context, r UsageRecord) {
 	} else {
 		v.Missing++
 	}
-	if r.Cost != nil && finite(*r.Cost) {
+	if r.Cost != nil && finite(*r.Cost) && r.Currency != "" {
 		if c.known {
-			m.Stats.Cost -= c.estimate
+			addExamCost(&m.Stats.Costs, c.currency, -c.estimate)
 			m.Stats.Estimated--
 			v.Estimated--
-			v.Cost -= c.estimate
+			addExamCost(&v.Costs, c.currency, -c.estimate)
 		} else {
 			m.Stats.Unknown--
 			v.Unknown--
 		}
-		v.Currency = r.Currency
-		v.Cost = math.Max(0, v.Cost+*r.Cost)
-		m.Stats.Cost = math.Max(0, m.Stats.Cost+*r.Cost)
+		v.Cost, v.Currency = addExamCost(&v.Costs, r.Currency, *r.Cost)
+		m.Stats.Cost, _ = addExamCost(&m.Stats.Costs, r.Currency, *r.Cost)
+		if m.budget > 0 && c.currency != r.Currency {
+			m.Stats.Stopped = "调用回执与预算币种不一致，已停止。"
+		}
 	}
 }
 
@@ -478,16 +501,4 @@ func (m *examMeter) embed(ctx context.Context, p *CompatibleProvider, v Profile,
 		}
 	}
 	return b, err
-}
-
-type examVariant struct {
-	Status    string `json:"status"`
-	Latency   int64  `json:"duration_ms"`
-	Embedding string `json:"embedding"`
-}
-type strategyTotals struct {
-	Passed int `json:"passed"`
-	Failed int `json:"failed"`
-	Gained int `json:"gained"`
-	Lost   int `json:"lost"`
 }

@@ -1,6 +1,6 @@
 # 栖伴中文记忆评测 v1
 
-2026-12-14 · `partner-zh-v1` · 管理后台 → 陪伴设置 → 记忆实验室 → 进阶设置 → 栖伴回归测试
+2026-12-14 · `partner-zh-v1` · 历史实验记录。当前评测流程见[记忆实验室](../memory-lab.md)。
 
 **当前最明显的弱项是换个说法或换个场景后找不回记忆。** 6 对同日对照中，关键词检索对直接问法找回 6 对，对改述或隐含需求找回 1 对。这个发现适用于这组中文样本。线上模型的语义提取、向量、重排和最终回答质量尚未测定。
 
@@ -45,7 +45,7 @@ make memory-benchmark
 ```bash
 reports=docs/testing/evidence/memory-benchmark-20261214
 python3 scripts/memory_benchmark.py $reports/memory-benchmark.json --baseline $reports/memory-benchmark.top1.json
-python3 -B -m unittest discover -s scripts -p test_memory_benchmark.py
+python3 -B scripts/memory_benchmark_checks.py
 ```
 
 **Fish**
@@ -53,7 +53,7 @@ python3 -B -m unittest discover -s scripts -p test_memory_benchmark.py
 ```fish
 set reports docs/testing/evidence/memory-benchmark-20261214
 python3 scripts/memory_benchmark.py $reports/memory-benchmark.json --baseline $reports/memory-benchmark.top1.json
-python3 -B -m unittest discover -s scripts -p test_memory_benchmark.py
+python3 -B scripts/memory_benchmark_checks.py
 ```
 
 对比两个版本时将新报告放前面，旧报告放在 `--baseline` 后。工具检查版本、题库指纹、模式、模拟时间起点、题目和分母，拒绝部分报告。先核对两份策略，只改一个因素，保留构建版本与运行环境。报告未记录 Git 提交号，本次工作目录没有可读取的提交信息。
@@ -106,7 +106,7 @@ python3 -B -m unittest discover -s scripts -p test_memory_benchmark.py
 
 冻结候选版本后新建未参与调参的保留集。不同集合按情境、人物和改写模板分开，测试前写明目标、唯一主指标、最小有用差异和样本量依据。建议主指标为可判断配对中「有记忆回答通过率减去空白对照通过率」，另列单边改善、单边退步、两边都通过、两边都失败、无法判断及中断数。未知题单列编造率，隐含偏好单列约束满足率，遗忘与跨机器人泄露逐例复核，不能抵消在平均分里。
 
-按题目 rubric 独立评「符合 / 不符合 / 无法判断」。任一回答无法判断时整对不进入通过率分母，必须报告排除数。复核高风险结论时建议两名评阅者对**同一批冻结回答**独立打分，先记录一致率和分歧，再由第三人裁决。当前后台支持单人盲评与导出，未实现多人协同和自动裁决。重复生成用于估计随机波动，不能增加独立样本数。保留模型版本、日期、服务端参数、失败记录和费用，公开前仅使用合成数据。正式使用体验还需经过授权的长期试用。
+按题目 rubric 独立评「符合 / 不符合 / 无法判断」。任一回答无法判断时整对不进入通过率分母，必须报告排除数。复核高风险结论时建议两名评阅者对**同一批冻结回答**独立打分，先记录一致率和分歧，再由第三人裁决。当时的后台支持单人盲评与导出，未实现多人协同和自动裁决。重复生成用于估计随机波动，不能增加独立样本数。保留模型版本、日期、服务端参数、失败记录和费用，公开前仅使用合成数据。正式使用体验还需经过授权的长期试用。
 
 ## 实现与检查
 

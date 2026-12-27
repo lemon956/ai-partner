@@ -100,7 +100,7 @@ func (p *CompatibleProvider) legacyStreamMultimodal(ctx context.Context, profile
 		options["thinking"] = map[string]string{"type": profile.Thinking}
 	}
 	if profile.structuredOutput && (profile.Adapter == "volcengine_ark" || profile.driverID() == "openai.chat_completions") {
-		options["response_format"] = map[string]string{"type": "json_object"}
+		options["response_format"] = profile.memoryResponseFormat(false)
 	}
 	if profile.Supports("image") && profile.ImageAPI == "chat" {
 		options["modalities"] = []string{"text", "image"}

@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {scoreGroups,type BenchReport,type Totals,contextScore,manualCount,questionCount,suiteCases,type Catalog,type Suite,pct,prepareReview,reviewStats,retrievalSummary,type ProbeResult} from '../src/memory-benchmark.ts';
+import {scoreGroups,type BenchReport,type Totals,contextScore,unscoredCount,questionCount,suiteCases,type Catalog,type Suite,pct,retrievalSummary,type ProbeResult} from '../src/memory-benchmark.ts';
 
-test('上下文通过率排除人工题、不完整报告与空分母',()=>{
+test('上下文通过率排除无判定条件的题目、不完整报告与空分母',()=>{
   const base={passed:9,failed:3,review:3,planned:15,completed:15,errors:0};
   assert.deepEqual(contextScore(base),{complete:true,scored:12,passed:9,fraction:.75,label:'75.0%'});
   assert.equal(contextScore({...base,errors:1}).label,'—');
@@ -12,7 +12,7 @@ test('上下文通过率排除人工题、不完整报告与空分母',()=>{
   assert.deepEqual(contextScore({...base,passed:0,failed:0,review:15}),{complete:true,scored:0,passed:0,fraction:null,label:'—'});
 });
 
-test('按服务器定义的顺序组合原版和补充题，区分禁止召回、短期和仅人工题',()=>{
+test('按服务器定义的顺序组合原版和补充题，区分禁止召回、短期和无上下文判定条件的题目',()=>{
   const common={protocol:'version',dataset_sha256:'hash'};
   const s:Suite={...common,id:'test',title:'test',focus:'test',case_ids:['H01','A01']};
   const probe=sample('test').probe;
@@ -22,7 +22,7 @@ test('按服务器定义的顺序组合原版和补充题，区分禁止召回�
   const rows=suiteCases(bank,s);
   assert.deepEqual(rows.map(c=>c.id),s.case_ids);
   assert.equal(questionCount(rows),4);
-  assert.equal(manualCount(rows),1);
+  assert.equal(unscoredCount(rows),1);
   assert.throws(()=>suiteCases(bank,{...s,case_ids:['bogus']}),/缺少场景/);
 });
 
@@ -39,32 +39,14 @@ test('同一段历史按问法分组，图表和筛选使用相同的题目，�
   assert.equal(scoreGroups(data)[0].score.label,'—');
 });
 
-function sample(id:string,reply?:string,control?:string):ProbeResult{
-  return {id,probe:{day:1,text:'记得吗',rubric:'材料不足时不猜测'},status:'review',top:[],reply,control};
+function sample(id:string):ProbeResult{
+  return {id,probe:{day:1,text:'记得吗',rubric:'材料不足时不猜测'},status:'review',top:[]};
 }
 
 test('没有证据题和模拟运行不会得到满分或虚构的回答',()=>{
   assert.equal(pct(0,0),'—');
   assert.equal(pct(0,2),'0.0%');
   assert.equal(pct(58,63),'92.1%');
-  assert.deepEqual(prepareReview([sample('mock')],()=>true),{});
-});
-
-test('逐题随机排序，同时保留真实分组和单独评阅的会话题',()=>{
-  let flip=false;
-  const reviews=prepareReview([sample('a','one','two'),sample('b','one','two'),sample('short','one')],()=>flip=!flip);
-  assert.deepEqual(reviews.a.order,['reply','control']);
-  assert.deepEqual(reviews.b.order,['control','reply']);
-  assert.deepEqual(reviews.short.order,['reply']);
-  reviews.a.grades[reviews.a.order[0]]='pass';
-  reviews.a.grades[reviews.a.order[1]]='fail';
-  reviews.b.grades[reviews.b.order[0]]='fail';
-  reviews.short.grades.reply='pass';
-  assert.deepEqual(reviewStats(reviews),{total:5,rated:4,paired:1,memory:1,control:0,unclear:0,standalone:1});
-  reviews.b.grades.reply='unclear';
-  assert.deepEqual(reviewStats(reviews),{total:5,rated:5,paired:1,memory:1,control:0,unclear:1,standalone:1});
-  reviews.b.grades.reply='pass';
-  assert.deepEqual(reviewStats(reviews),{total:5,rated:5,paired:2,memory:2,control:0,unclear:0,standalone:1});
 });
 
 test('检索 P95 使用最近秩，区分无索引和服务异常',()=>{

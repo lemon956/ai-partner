@@ -18,13 +18,14 @@ export const capabilityDefinitions:Record<Capability,{name:string;description:st
 };
 export const capabilityNames=Object.fromEntries(Object.entries(capabilityDefinitions).map(([id,entry])=>[id,entry.name])) as Record<Capability,string>;
 export const modelKindNames:Record<ModelKind,string>={audio_generation:'音频生成',video:'视频生成',generation:'对话与图片理解',image:'图片生成与编辑',transcription:'语音转文字',speech:'文字转语音',embedding:'文本向量化',rerank:'候选结果重排',composite:'跨类型组合'};
-export const modelRoleOrder:ModelRole[]=['chat','tools','memory','summary','vision','image','video_understanding','video','stt','tts','audio_generation','realtime_stt','realtime_tts','embedding','rerank'];
+export const modelRoleOrder:ModelRole[]=['chat','tools','information','memory','summary','vision','image','video_understanding','video','stt','tts','audio_generation','realtime_stt','realtime_tts','embedding','rerank'];
 export const modelRoleDefinitions:Record<ModelRole,{name:string;capability:Capability;description:string}>={
  video_understanding:{name:'视频内容理解',capability:'video_understanding',description:'分析聊天附件中的原始视频，结合文字问题回答。'},
  video:{name:'视频生成',capability:'video',description:'生成视频任务，保存结果并返回可播放的视频消息。'},
  chat:{name:'日常对话',capability:'chat',description:'生成日常聊天回复，结合当前会话、相关记忆和工具执行结果。'},
  tools:{name:'工具调用规划',capability:'chat',description:'理解当前请求，决定是否调用音频、图片、视频生成或已授权的其他工具。'},
- memory:{name:'长期记忆提取与更新',capability:'chat',description:'从用户证据中提取、修正或遗忘长期记忆；内容写入由后端校验和事务完成。'},
+ information:{name:'信息提取与意图判断',capability:'chat',description:'每轮提取原文片段并识别记忆意图。未单独指定时跟随长期记忆模型。'},
+ memory:{name:'长期记忆整理与更新',capability:'chat',description:'决定哪些信息需要保存、合并、更新或忽略。明确指令立即处理，普通对话每 5 轮整理。'},
  summary:{name:'会话摘要与状态整理',capability:'chat',description:'整理会话摘要、当前话题、目标、限制和未解决问题。'},
  vision:{name:'对话中的图片理解',capability:'vision',description:'分析聊天中的图片并生成文字回复。'},
  image:{name:'图片生成与编辑',capability:'image',description:'生成图片，或结合用户提供的参考图片编辑并返回结果。'},

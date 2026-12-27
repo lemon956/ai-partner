@@ -204,6 +204,18 @@ func arkCandidateProfile(v arkModelMetadata, e ModelEndpoint) (arkCandidate, Pro
 	if v.Features.Structured != nil {
 		b := v.Features.Structured.Object || v.Features.Structured.Schema
 		p.StructuredOutput = &b
+		if v.Features.Structured.Schema {
+			for key, op := range p.Operations {
+				if op.Capability != "chat" {
+					continue
+				}
+				if op.Parameters.Generation == nil {
+					op.Parameters.Generation = &GenerationOptions{}
+				}
+				op.Parameters.Generation.StructuredOutput = "json_schema"
+				p.Operations[key] = op
+			}
+		}
 	}
 	if containsString(p.Capabilities, "image") {
 		p.Kind = "image"

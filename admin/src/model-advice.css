@@ -1,0 +1,41 @@
+button.model-advice-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  margin-inline-start: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: help;
+}
+button.model-advice-button:is(:hover, :focus-visible, [aria-describedby]) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.model-advice-tip {
+  position: fixed;
+  z-index: 2000;
+  width: min(324px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: 1px solid var(--border, #dee4e2);
+  border-radius: 15px;
+  background: var(--bg-surface, white);
+  box-shadow: 0 6px 28px #183c3021;
+  color: var(--text-secondary, #475651);
+  font-size: 13px;
+  line-height: 1.65;
+  font-weight: 400;
+  pointer-events: none;
+}
+.model-advice-tip > span { font-size: 12px; color: var(--accent-text, #326357); }
+.model-advice-tip > strong { display: block; margin: 4px 0; font-size: 15px; color: var(--text, #182d27); }
+.model-advice-field { display: grid; gap: 6px; min-width: 0; }
+.model-advice-field > span { display: flex; align-items: center; }

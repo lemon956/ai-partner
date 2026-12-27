@@ -224,7 +224,7 @@ func TestMemoryP0Decision(t *testing.T) {
 }
 
 func TestMemoryP0LabBotAndMute(t *testing.T) {
-	client := labClient(t, testStore(t))
+	s := testStore(t)
 	body := labRequest{User: "测试", Mode: "mock", Policy: DefaultSettings().Memory, Steps: []labStep{
 		{Text: "记住我们一起办过银杉读书会朗读节。", Action: "remember", Kind: "episode", Scope: "relationship", Key: "club.read", Value: "一起办过银杉读书会朗读节"},
 		{Day: 1, Bot: "b", Fresh: true, Text: "银杉读书会办过什么活动？", Forbidden: "朗读节"},
@@ -233,7 +233,7 @@ func TestMemoryP0LabBotAndMute(t *testing.T) {
 		{Day: 4, Fresh: true, Text: "路过银杉读书会朗读节的场地。", Forbidden: "朗读节"},
 		{Day: 5, Fresh: true, Text: "银杉读书会办过什么活动？", Expected: "朗读节"},
 	}}
-	report := decoded[labReport](t, client.request("POST", labPath, body, 200))
+	report := labFixtureReport(t, s, body)
 	if len(report.Turns) != 6 {
 		t.Fatal(report.Turns)
 	}
@@ -297,7 +297,7 @@ func TestMemoryP0PeriodicExcludesLastHiddenRequest(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 	c := p0Chat(t, s, "default")
-	for range 3 {
+	for range chatExtractionTurns - 1 {
 		v2Turn(t, s, c.ID, "随便聊聊", "completed")
 	}
 	u := v2Turn(t, s, c.ID, "隐藏的代号金盏花", "completed")

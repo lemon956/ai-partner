@@ -9,8 +9,9 @@ import {
   selectedBindingChoice,
   type RoleInvocationRules,
 } from '../../shared/model-invocations.ts';
-import { purposeGroups, routingMode, routingStrategies, withMode } from './global-routing';
+import { purposeGroups, routingMode, withMode } from './global-routing';
 import InvocationSelect from './InvocationSelect';
+import ModelAdvice from './ModelAdvice';
 
 // 功能模型页按用途分组。每项选择同时指定模型和能够满足该用途的具体调用操作。
 export default function PurposeBindings({
@@ -49,7 +50,7 @@ export default function PurposeBindings({
       </nav>
       <p className="hint">
         {global
-          ? '全局路由已开启。固定使用仅调用选中的模型，首选后降级允许切换到同能力候选。'
+          ? '全局路由已开启。固定使用仅调用选中的模型，首选后降级仅切换到指定的备用模型。'
           : '全局路由已关闭，使用手动设置。可在「模型路由」开启。'}
       </p>
       <div className="catalog-bindings">
@@ -82,7 +83,7 @@ export default function PurposeBindings({
               endpoint = catalog.endpoints.find((e) => e.id === (operation?.connection_ref || chosen?.endpoint_id));
             const temperature = protocol?.fields?.find((f) => f.path === 'parameters.generation.temperature'),
               tokens = protocol?.fields?.find((f) => f.path === 'parameters.generation.max_output_tokens');
-            const fallbackRole = role === 'tools' ? 'chat' : role === 'summary' ? 'memory' : undefined;
+            const fallbackRole = role === 'tools' ? 'chat' : (role === 'summary' || role === 'information') ? 'memory' : undefined;
             const routes = routerChoices(catalog, role, rules);
             const route = routes.find((r) => r.router.id === binding.router_id && r.operation.id === binding.operation);
             const inherited =
@@ -93,7 +94,7 @@ export default function PurposeBindings({
               inheritedOperation = inheritedModel && inherited && bindingOperation(inheritedModel, role, inherited);
             return (
               <fieldset id={'binding-' + role} tabIndex={-1} className="profile-fields" key={role} disabled={busy}>
-                <legend>{definition.name}</legend>
+                <legend>{definition.name}<ModelAdvice role={role} /></legend>
                 <p className="hint">{definition.description}</p>
                 {(global || mode !== 'auto') && role !== 'embedding' && (
                   <label>
@@ -102,14 +103,14 @@ export default function PurposeBindings({
                       <option value="auto">{global ? '跟随全局' : '手动选择'}</option>
                       <option value="fixed">固定使用</option>
                       {(global || mode === 'prefer') && <option value="prefer">首选模型，失败后降级</option>}
-                      {!['chat', 'memory'].includes(role) && <option value="off">停用</option>}
+                      {!['chat', 'information', 'memory'].includes(role) && <option value="off">停用</option>}
                     </select>
                   </label>
                 )}
                 {global && role === 'embedding' && <p className="hint">为保持向量空间一致，向量化始终使用固定模型。</p>}
                 {global && order && (auto || mode === 'prefer') && (
                   <p className="hint">
-                    已在「模型路由」指定{auto ? '' : '备用'}顺序，自动评分和条件规则暂停。
+                    当前调用顺序　
                     {[
                       ...(mode === 'prefer' ? [binding.model_id] : []),
                       ...order.filter((id) => mode !== 'prefer' || id !== binding.model_id),
@@ -118,33 +119,10 @@ export default function PurposeBindings({
                       .join(' → ')}
                   </p>
                 )}
-                {global && !order && (mode === 'auto' || mode === 'prefer') && (
-                  <label>
-                    {auto ? '用途策略' : '降级策略'}
-                    <select
-                      value={binding.strategy || ''}
-                      onChange={(e) => changed(role, { ...binding, strategy: e.target.value || undefined })}
-                    >
-                      <option value="">
-                        沿用全局 · {routingStrategies[catalog.global_routing?.strategy || 'balanced']?.[0]}
-                      </option>
-                      {Object.entries(routingStrategies)
-                        .filter(
-                          ([id]) =>
-                            id !== 'privacy' && (id !== 'custom' || catalog.global_routing?.weights?.length === 4),
-                        )
-                        .map(([id, [name]]) => (
-                          <option value={id} key={id}>
-                            {name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
                 {showSelector && (
                   <details open={!auto} key={String(auto)} className="routing-manual">
                     {auto ? (
-                      <summary>原手动设置 · {chosen?.name || '未指定'}{chosen?.enabled===false?'（已暂停）':''}</summary>
+                      <summary>{order ? '原功能绑定' : '默认模型'} · {chosen?.name || (role==='information'?'跟随长期记忆模型':'未指定')}{chosen?.enabled===false?'（已暂停）':''}</summary>
                     ) : (
                       <summary>模型与调用方式</summary>
                     )}
@@ -152,7 +130,7 @@ export default function PurposeBindings({
                       {auto
                         ? order
                           ? '关闭全局后使用'
-                          : '同分首选 / 关闭全局后使用'
+                          : '未指定调用顺序时使用'
                         : mode === 'prefer'
                           ? '首选模型'
                           : '使用模型'}
@@ -196,8 +174,8 @@ export default function PurposeBindings({
                         }}
                       >
                         <option value="">
-                          {role === 'summary'
-                            ? '跟随记忆提取模型'
+                          {(role === 'summary' || role === 'information')
+                            ? '跟随长期记忆模型'
                             : role === 'tools'
                               ? '跟随日常对话模型'
                               : role === 'chat' || role === 'memory'

@@ -74,10 +74,10 @@ func TestSemanticOptOutBlocksPeriodicUntilDecisionCommits(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 	c, _ := s.CreateConversation(ctx)
-	for range 3 {
+	p := DefaultSettings().Memory
+	for range chatExtractionTurns - 1 {
 		v2Turn(t, s, c.ID, "普通交流", "completed")
 	}
-	p := DefaultSettings().Memory
 	u, a, _ := s.BeginMemoryTurn(ctx, c.ID, "这段只在这里聊，不用收进我的资料", nil, p)
 	queued, err := s.FinishMemoryTurn(ctx, a.ID, "回复", "completed", u.ID, p)
 	if err != nil || queued {
@@ -86,7 +86,7 @@ func TestSemanticOptOutBlocksPeriodicUntilDecisionCommits(t *testing.T) {
 	classifyV2Turn(t, s, u, "skip")
 	job := claimV2(t, s)
 	if job.Kind != "periodic" {
-		t.Fatal("classification did not release completed four-round batch")
+		t.Fatal("classification did not release completed turn")
 	}
 	messages, _ := s.memoryJobMessages(ctx, *job)
 	for _, message := range messages {
@@ -102,13 +102,15 @@ func TestSemanticForgetWithoutDeletionKeywordCommits(t *testing.T) {
 	c, _ := s.CreateConversation(ctx)
 	old := v2Turn(t, s, c.ID, "请记住，我使用 bash", "completed")
 	applyV2(t, s, *claimV2(t, s), operation(old, "user.shell", "用户使用 bash"))
-	memories, _ := s.Memories(ctx, "", "active")
+	if memories, _ := s.Memories(ctx, "", "active"); len(memories) != 1 {
+		t.Fatal(memories)
+	}
 	u, _, _ := s.BeginMemoryTurn(ctx, c.ID, "关于 bash 的那条旧资料不用再留了", nil, DefaultSettings().Memory)
 	provider := providerFunc(func(_ context.Context, _ Profile, m []ModelMessage, emit func(string) error) error {
 		if m[0].Content == memoryIntentPrompt {
 			return emit(`{"action":"forget","confidence":0.98}`)
 		}
-		result := MemoryExtraction{ExplicitIntent: true, Operations: []MemoryOperation{{Action: "forget", TargetID: memories[0].ID, SourceIDs: []string{u.ID}, Confidence: .98}}}
+		result := MemoryExtraction{ExplicitIntent: true, Operations: []MemoryOperation{{Action: "forget", TargetID: "M1", SourceIDs: []string{u.ID}, Confidence: .98}}}
 		raw, _ := json.Marshal(result)
 		return emit(string(raw))
 	})
@@ -126,7 +128,7 @@ func TestSemanticForgetWithoutDeletionKeywordCommits(t *testing.T) {
 }
 
 func TestSemanticIntentRejectsMalformedAndLowConfidenceDecisions(t *testing.T) {
-	for _, intent := range []MemoryIntent{{"delete_everything", .95}, {"remember", 1.1}} {
+	for _, intent := range []MemoryIntent{{Action: "delete_everything", Confidence: .95}, {Action: "remember", Confidence: 1.1}} {
 		if intent.validate() == nil {
 			t.Fatal("invalid classifier output accepted")
 		}
@@ -136,7 +138,7 @@ func TestSemanticIntentRejectsMalformedAndLowConfidenceDecisions(t *testing.T) {
 	c, _ := s.CreateConversation(ctx)
 	u, _, _ := s.BeginMemoryTurn(ctx, c.ID, "这以后怎么办", nil, DefaultSettings().Memory)
 	job := claimV2(t, s)
-	if err := s.applyMemoryIntent(ctx, *job, MemoryIntent{"remember", .2}, DefaultSettings().Memory); err != nil {
+	if err := s.applyMemoryIntent(ctx, *job, MemoryIntent{Action: "remember", Confidence: .2}, DefaultSettings().Memory); err != nil {
 		t.Fatal(err)
 	}
 	status, _ := s.JobStatus(ctx, u.MemoryJobID)
@@ -149,10 +151,11 @@ func TestFailedSemanticDecisionBlocksPeriodicAndCanRetry(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 	c, _ := s.CreateConversation(ctx)
-	for range 3 {
+
+	p := DefaultSettings().Memory
+	for range chatExtractionTurns - 1 {
 		v2Turn(t, s, c.ID, "普通交流", "completed")
 	}
-	p := DefaultSettings().Memory
 	u, a, _ := s.BeginMemoryTurn(ctx, c.ID, "这段只在这里聊，不用收进资料", nil, p)
 	_, _ = s.FinishMemoryTurn(ctx, a.ID, "回复", "completed", u.ID, p)
 	w := MemoryWorker{Store: s, Provider: providerFunc(func(_ context.Context, _ Profile, _ []ModelMessage, emit func(string) error) error {
@@ -189,7 +192,7 @@ func TestSemanticDecisionRefreshesAfterEpochChangeAndCannotRestoreDisallowedSour
 	u, _, _ := s.BeginMemoryTurn(ctx, c.ID, "以后发命令按 fish 来", nil, DefaultSettings().Memory)
 	job := claimV2(t, s)
 	_, _ = s.db.Exec("UPDATE memory_clock SET epoch=epoch+1")
-	if err := s.applyMemoryIntent(ctx, *job, MemoryIntent{"remember", .95}, DefaultSettings().Memory); err != nil {
+	if err := s.applyMemoryIntent(ctx, *job, MemoryIntent{Action: "remember", Confidence: .95}, DefaultSettings().Memory); err != nil {
 		t.Fatal(err)
 	}
 	status, _ := s.JobStatus(ctx, u.MemoryJobID)
@@ -198,7 +201,7 @@ func TestSemanticDecisionRefreshesAfterEpochChangeAndCannotRestoreDisallowedSour
 	}
 	job = claimV2(t, s)
 	_, _ = s.db.Exec("UPDATE messages SET memory_allowed=0 WHERE id=$1", u.ID)
-	if err := s.applyMemoryIntent(ctx, *job, MemoryIntent{"remember", .95}, DefaultSettings().Memory); err != nil {
+	if err := s.applyMemoryIntent(ctx, *job, MemoryIntent{Action: "remember", Confidence: .95}, DefaultSettings().Memory); err != nil {
 		t.Fatal(err)
 	}
 	status, _ = s.JobStatus(ctx, u.MemoryJobID)
@@ -276,9 +279,7 @@ func TestPreviouslyQueuedPeriodicJobWaitsForSemanticDecision(t *testing.T) {
 	ctx := context.Background()
 	c, _ := s.CreateConversation(ctx)
 	p := DefaultSettings().Memory
-	for range 3 {
-		v2Turn(t, s, c.ID, "普通交流", "completed")
-	}
+
 	u, a, _ := s.BeginMemoryTurn(ctx, c.ID, "这段不用保留在个人资料里", nil, p)
 	_, _ = s.FinishMemoryTurn(ctx, a.ID, "回复", "completed", u.ID, p)
 	// A previous application version may already have queued this batch before the v4 migration.

@@ -9,7 +9,7 @@ export const traceNames:Record<string,string>={
  calendar_create:'创建日程',calendar_update:'修改日程',calendar_cancel:'取消日程',calendar_retry:'重新同步',calendar_claim:'日历命令领取',calendar_receipt:'日历同步回执',video:'视频创作',video_delivery:'视频交付',
  chat:'聊天',voice:'实时通话',opening:'通话开场',audio_message:'语音消息',image:'图片创作',manual_tool:'手动工具',transcribe:'录音转写',speech:'消息朗读',
  receive:'消息入库',save:'保存回复',context:'构建上下文',recall:'记忆召回',lexical:'关键词检索',vector:'向量检索',rerank:'记忆重排',
- memory_job:'后台记忆任务',extract:'记忆提取',summary:'会话摘要',memory_write:'更新记忆',intent:'记忆意图判断',
+ memory_job:'后台记忆任务',extract:'记忆整理',summary:'会话摘要',memory_write:'更新记忆',intent:'信息提取与意图判断',
  agent:'工具流程',tool:'工具执行',plan:'工具规划',search:'搜索尝试',tool_ack:'回送工具结果',route:'模型路由',attempt:'模型尝试',decision:'评估候选',
  reply:'生成回复',model:'模型调用',voice_turn:'通话轮次',stream_tts:'流式合成',stream_asr:'流式识别',asr:'语音识别',tts:'语音合成',
  attachments:'附件处理',model_task:'异步模型任务',callback:'任务回调',device_receipt:'设备回执'

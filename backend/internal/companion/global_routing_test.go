@@ -59,6 +59,7 @@ func TestGlobalRoutingCatalogAndFallback(t *testing.T) {
 	fixed.Mode = "fixed"
 	cat.Bindings["chat"] = fixed
 	b := cat.Bindings["memory"]
+	cat.GlobalRouting.Orders = map[string][]string{"memory": {"second"}}
 	b.Mode = "prefer"
 	cat.Bindings["memory"] = b
 	cat.Bindings["summary"] = ModelBinding{Mode: "off"}
@@ -105,7 +106,7 @@ func TestGlobalRoutingCatalogAndFallback(t *testing.T) {
 		t.Fatal("manual selection lost")
 	}
 }
-func TestGlobalRoutingRulesPricingAndPrivacy(t *testing.T) {
+func TestGlobalRoutingRulesIgnoreLegacyPricingAndRetainPrivacy(t *testing.T) {
 	s := globalFixture("https://fixture.invalid")
 	g := s.GlobalRouting
 	if err := s.Validate(); err != nil {
@@ -123,8 +124,8 @@ func TestGlobalRoutingRulesPricingAndPrivacy(t *testing.T) {
 		t.Fatal("unknown prices misclassified")
 	}
 	s.Usage.Prices = []UsagePrice{{ModelID: "second", Currency: "CNY", Unit: "requests"}}
-	if rank("chat").Order[0] != "备用" {
-		t.Fatal("explicit zero price ignored")
+	if !slices.Equal(rank("chat").Order, []string{"TEST-MAP-BINDINGS"}) {
+		t.Fatal("legacy pricing silently added a model")
 	}
 	g.Strategy = "cost"
 	s.Usage.Prices = []UsagePrice{{ModelID: "binding-model", Currency: "CNY", Input: 1}, {ModelID: "second", Currency: "USD", Input: .1}}
@@ -170,7 +171,7 @@ func TestGlobalRoutingRulesPricingAndPrivacy(t *testing.T) {
 		t.Fatal("empty mandatory pool accepted")
 	}
 }
-func TestGlobalRoutingAutomaticAndLimits(t *testing.T) {
+func TestGlobalRoutingSelectionAndLimits(t *testing.T) {
 	s := globalFixture("http://fixture.invalid")
 	s.Bindings = map[string]ModelBinding{"chat": {}, "memory": {}}
 	s.ChatProfileID = ""
@@ -179,6 +180,10 @@ func TestGlobalRoutingAutomaticAndLimits(t *testing.T) {
 	if e := s.Validate(); e != nil {
 		t.Fatal(e)
 	}
+	if s.Profile("chat").ID != "" || s.Profile("memory").ID != "" {
+		t.Fatal("unassigned roles must not recruit library models")
+	}
+	s.GlobalRouting.Orders = map[string][]string{"chat": {"binding-model", "second"}, "memory": {"binding-model", "second"}}
 	if len(s.Profile("chat").route.members) != 2 || len(s.Profile("memory").route.members) != 1 {
 		t.Fatal("minimum window filtering")
 	}
@@ -240,7 +245,7 @@ func TestGlobalRoutingYAML(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := c.apply(DefaultSettings())
-	if s.Profile("memory").ID != "extra" || s.Profile("tools").route.prefer != "daily" || s.Profile("summary").route.op.Strategy != "cost" || len(s.Profile("chat").route.members) != 2 {
+	if s.Profile("memory").ID != "extra" || s.Profile("tools").route.prefer != "daily" || s.Profile("summary").route.op.Strategy != "priority" || len(s.Profile("chat").route.members) != 2 {
 		t.Fatal("global policy lost")
 	}
 	raw, err := encodeDocument(DefaultDocument(s))
@@ -254,6 +259,14 @@ func TestGlobalRoutingYAML(t *testing.T) {
 	if !slices.Equal(again.Settings.GlobalRouting.Orders["tools"], []string{"daily", "extra"}) {
 		t.Fatal("ordered model IDs lost during YAML import/export")
 	}
+}
+
+func idsOfCandidates(group []routeCandidate) []string {
+	var ids []string
+	for _, c := range group {
+		ids = append(ids, c.Member)
+	}
+	return ids
 }
 
 func TestGlobalRoutingClassifierDegradesAndDoesNotRecurse(t *testing.T) {
@@ -279,7 +292,12 @@ func TestGlobalRoutingClassifierDegradesAndDoesNotRecurse(t *testing.T) {
 	}{{"直接", 2, 0}, {"你好", 0, 1}} {
 		trace := plan.trace("chat")
 		group, _ := p.rank(context.Background(), plan, routeInput{text: tc.text}, 1, &trace)
-		if trace.Rule != tc.rule || calls.Load() != tc.calls || len(group) != 2 || tc.rule == 0 && group[0].Member != "binding-model" {
+		// 决策模型失败时只保留默认绑定，未命中的规则目标不能作为备用。
+		want := []string{"binding-model"}
+		if tc.rule != 0 {
+			want = []string{"second", "binding-model"}
+		}
+		if trace.Rule != tc.rule || calls.Load() != tc.calls || !slices.Equal(want, idsOfCandidates(group)) {
 			t.Fatalf("%+v %#v", tc, trace)
 		}
 	}
@@ -293,6 +311,7 @@ func TestGlobalRoutingClassifierDegradesAndDoesNotRecurse(t *testing.T) {
 
 func TestGlobalRoutingVoiceAffinity(t *testing.T) {
 	s := globalFixture("http://fixture.invalid")
+	s.GlobalRouting.Orders = map[string][]string{"chat": {"binding-model", "second"}}
 	if e := s.Validate(); e != nil {
 		t.Fatal(e)
 	}
@@ -352,7 +371,7 @@ func TestGlobalRoutingExplicitOrder(t *testing.T) {
 	}
 	p := NewCompatibleProvider()
 	v := s.Profile("chat")
-	if v.route.classifier != nil || len(v.route.op.Rules) != 0 || s.Profile("memory").route.op.Strategy != "free" {
+	if v.route.classifier != nil || len(v.route.op.Rules) != 0 || s.Profile("memory").route.op.Strategy != "priority" {
 		t.Fatal("local override changed other roles or still calls classifier")
 	}
 	var ids []string
@@ -413,6 +432,14 @@ func TestGlobalRoutingPreviewMatchesPriority(t *testing.T) {
 		return decoded[globalPreview](t, c.request("POST", "/api/admin/routing/preview", map[string]any{"policy": g, "role": "chat", "fault": "rate_limit"}, 200))
 	}
 	out := preview()
+	// 下拉候选和实际调用顺序分开。模型库有两个兼容模型，未设置顺序时只调用功能绑定。
+	if row := out.Roles["memory"]; len(row.Matches) != 2 || !slices.Contains(row.Matches, "second") ||
+		!slices.Contains(row.Matches, "binding-model") || row.DefaultID != "binding-model" || !slices.Equal(row.Order, []string{"binding-model"}) {
+		t.Fatalf("library choices must not expand the call order: %+v", row)
+	}
+	if row := out.Roles["video"]; row.Matches == nil || len(row.Matches) != 0 {
+		t.Fatalf("unsupported role should have an explicit empty list: %+v", row)
+	}
 	if row := out.Roles["chat"]; row.Limit != 2 || !slices.Equal(row.Order, g.Orders["chat"]) || !slices.Equal(row.Candidates, out.Trace.Order) || len(out.Trace.Attempts) != 2 {
 		t.Fatalf("preview out of sync: %+v", row)
 	}
@@ -421,6 +448,49 @@ func TestGlobalRoutingPreviewMatchesPriority(t *testing.T) {
 	g.Retry = []string{}
 	out = preview()
 	if row := out.Roles["chat"]; row.Limit != 1 || row.Order[0] != "second" || !slices.Equal(row.Candidates, out.Trace.Order) || len(out.Trace.Attempts) != 1 {
-		t.Fatalf("auto ranking out of sync: %+v", row)
+		t.Fatalf("explicit rule out of sync: %+v", row)
+	}
+}
+
+// 即使保留旧的策略、尝试上限和报价，调度也必须按新指定的三项顺序逐一降级。
+func TestGlobalRoutingOnlySelectedTargets(t *testing.T) {
+	s := globalFixture("https://fixture.invalid")
+	third := invocationSettings("https://fixture.invalid").Profiles[0]
+	third.ID, third.Name = "third", "三号"
+	s.Profiles = append(s.Profiles, third)
+	g := s.GlobalRouting
+	g.Strategy, g.Attempts = "balanced", 2
+	g.Weights = []int{0, 0, 100, 0}
+	s.Bindings["memory"] = ModelBinding{ModelID: "second", Strategy: "cost"}
+	s.Usage.Prices = []UsagePrice{{ModelID: "third", Currency: "CNY", Unit: "requests"}}
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if plan := s.Profile("memory").route; len(plan.members) != 1 || plan.members[0].Member != "second" {
+		t.Fatal("memory must retain its binding")
+	}
+	g.Orders = map[string][]string{"chat": {"second", "binding-model", "third"}}
+	p := NewCompatibleProvider()
+	var ids []string
+	_, err := routeCall(context.Background(), p, s.Profile("chat"), routeInput{}, func(_ context.Context, m Profile, a *routeAttempt) (string, error) {
+		ids = append(ids, m.ID)
+		if m.ID == "third" {
+			return "ok", nil
+		}
+		a.status.Store(429)
+		return "", errors.New("busy")
+	})
+	if err != nil || !slices.Equal(ids, g.Orders["chat"]) {
+		t.Fatal(ids, err)
+	}
+	g.Orders = nil
+	g.Rules = []RouteRule{{Role: "chat", Member: "second", Contains: "数学"}, {Role: "chat", Member: "third", Contains: "翻译"}}
+	plan := s.globalPlan("chat")
+	for text, want := range map[string][]string{"闲聊": {"TEST-MAP-BINDINGS"}, "翻译": {"三号", "TEST-MAP-BINDINGS"}} {
+		tr := plan.trace("chat")
+		p.rank(context.Background(), plan, routeInput{simulated: true, text: text}, 1, &tr)
+		if !slices.Equal(tr.Order, want) {
+			t.Fatalf("%s: %v", text, tr.Order)
+		}
 	}
 }

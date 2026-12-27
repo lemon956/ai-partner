@@ -38,7 +38,7 @@ test('one model can bind different modes to chat and memory without changing its
  assert.equal(catalogBindingsIssue(value,[protocol]),'');assert.equal(both.operations.chat.invocation,'server_stream');
  assert.equal(selectedBindingChoice('memory',both,value.bindings.memory),'chat:request_response');
  assert.equal(effectiveBinding(value,'tools').invocation,'server_stream');assert.equal(effectiveBinding(value,'summary').invocation,'request_response');
- const users=modelInvocationUsers(value,'model');assert.deepEqual(users.chat.server_stream,['日常对话','工具调用规划']);assert.deepEqual(users.chat.request_response,['长期记忆提取与更新','会话摘要与状态整理']);
+ const users=modelInvocationUsers(value,'model');assert.deepEqual(users.chat.server_stream,['日常对话','工具调用规划']);assert.deepEqual(users.chat.request_response,['信息提取与意图判断','长期记忆整理与更新','会话摘要与状态整理']);
  const removed={...value,models:[model]};assert.match(catalogBindingsIssue(removed,[protocol]),/长期记忆.*取消|长期记忆.*勾选/);
 });
 test('duplicate configs for one mode stay distinguishable and are never silently selected',()=>{

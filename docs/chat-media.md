@@ -34,7 +34,7 @@
 
 ### 选择音频生成服务
 
-在「管理后台 → 模型库」添加带有 **音频生成** 能力的模型，保存后在「功能模型 → 语音与音频 → 音频生成」选用，或交给全局路由。提供两种完整响应协议。
+在「管理后台 → 模型库」添加带有 **音频生成** 能力的模型，保存后在「功能模型 → 语音与音频 → 音频生成」选用，或在「模型路由 → 调用顺序」为音频生成指定首选和备用。提供两种完整响应协议。
 
 - **火山方舟 SeedAudio**（`volc.seedaudio`）复用方舟服务连接和 Bearer 凭据。先尝试[探测模型](ark-model-discovery.md)，也可手动填写已开通文生音频的模型或接入点 ID。服务端按[方舟音频生成接口](https://docs.volcengine.com/docs/ark/generate-audio-api?lang=zh)向 `/contents/generations` 提交文字描述，请求 MP3，再从 `content.audios[0].url` 取回并保存音频。服务器需能直连返回的公网 HTTPS 地址，下载不带模型密钥，不跟随重定向。
 - **声音描述转音频**（`audio.generate`）使用栖伴网关约定。默认向 `/audio/generations` 提交 `{"model":"模型 ID","prompt":"一个人自然打一次哈欠，无台词"}`，接收 MP3、WAV 等音频文件或 `{"audio":{"data":"Base64 数据","content_type":"audio/wav"}}`。路径和字段可按兼容协议配置。

@@ -13,7 +13,7 @@ fun MainActivity.showMemories(query:String="",status:String="active") {
     setToolbar("我们的记忆",listOf("more" to ("记忆整理记录" to {showMemoryJobs(query,status)}),"plus" to ("添加记忆" to {if(store.current().token.isEmpty())navigate("connection")else editMemory()})))
     val search=searchBar("搜索记忆",query) {showMemories(it,status)}
     val filters=row()
-    listOf("active" to "当前记忆","all" to "全部","pending" to "待确认").forEach {(id,title)->filters.addView(chip(title,id==status){showMemories(search.text.toString(),id)})}
+    listOf("active" to "当前记忆","all" to "全部").forEach {(id,title)->filters.addView(chip(title,id==status){showMemories(search.text.toString(),id)})}
     body.addView(android.widget.HorizontalScrollView(this).apply {isHorizontalScrollBarEnabled=false;addView(filters)},LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
     if(needConnection())return
     val list=column();body.addView(list);list.addView(caption("正在加载记忆…"))
@@ -29,10 +29,10 @@ private fun MainActivity.showMemoryJobs(query:String,status:String) {
         listRow(this,"重试失败的整理任务",glyph="memory"){dialog.dismiss();task({api.json(it,"/memory-jobs/retry","POST")}){toast("已提交重试");showMemories(query,status)}}
     }}
 }
-fun MainActivity.renderMemoryItems(parent:LinearLayout,items:List<JSONObject>,query:String="",status:String="active") {
+fun MainActivity.renderMemoryItems(parent:LinearLayout,records:List<JSONObject>,query:String="",status:String="active") {
+    val items=records.filterNot { it.optString("status") == "pending" }
     if(items.isEmpty()) {
         when {query.isNotBlank()->emptyState("没有找到相关记忆","试试其他词，或清空搜索。","search",parent,"清空搜索"){showMemories("",status)}
-            status=="pending"->emptyState("没有待确认的记忆","需要你确认的历史记录会出现在这里。","check",parent)
             else->emptyState("从了解你开始","交流中值得留下的事，会慢慢出现在这里。","memory",parent)}
         return
     }
@@ -49,7 +49,7 @@ fun MainActivity.renderMemoryItems(parent:LinearLayout,items:List<JSONObject>,qu
         if(!pinned)divider(parent)
     }
     if(core.isNotEmpty()){sectionLabel(parent,"核心记忆");core.forEach {item(it,true)}}
-    if(recent.isNotEmpty()){sectionLabel(parent,if(status=="pending")"待确认" else "记住的小事");recent.forEach {item(it,false)}}
+    if(recent.isNotEmpty()){sectionLabel(parent,"记住的小事");recent.forEach {item(it,false)}}
 }
 private fun memoryKind(value:String)=mapOf("fact" to "生活里的事实","preference" to "你的偏好","event" to "一件小事","agreement" to "我们的约定","episode" to "共同经历")[value] ?: "一段记忆"
 private val memoryScopes=linkedMapOf("personal" to "个人共享", "relationship" to "双方关系", "companion" to "机器人设定", "private" to "私密")
@@ -131,7 +131,6 @@ private fun MainActivity.showMemoryDetail(memory:JSONObject) {
             recalls.objects().forEach { addView(caption("${displayDate(it.optString("created_at"))}\n匹配 ${"%.2f".format(it.optDouble("relevance"))} · 衰减 ${"%.2f".format(it.optDouble("decay"))} · 得分 ${"%.2f".format(it.optDouble("score"))}")) }
         } } }
         listRow(this,"调整召回优先级","重要性和稳定周期，不改变事实置信度。","usage") { dialog.dismiss();editMemoryPriority(memory) }
-        if(memory.optString("status")=="pending")listRow(this,"确认这条历史记忆",glyph="check") { dialog.dismiss();task({ api.json(it,"/memories/${memory.getString("id")}/approve","POST") }) { showMemories() } }
         listRow(this,"遗忘这条记忆",glyph="close") { dialog.dismiss();confirm("遗忘这条记忆？","将移除历史版本和关联经历。相关消息仍可查看，后续聊天不会再引用。") { task({ api.json(it,"/memories/${memory.getString("id")}","DELETE") }) { showMemories() } } }
     }
 }

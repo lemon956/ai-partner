@@ -188,7 +188,7 @@ func (s *Store) recentToolFacts(ctx context.Context, conversation string, before
 	}
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
         SELECT id, conversation_id,role, sequence FROM messages WHERE `+chatScope+`
-        AND sequence<$2 AND NOT memory_hidden AND status IN ('completed','interrupted')
+        AND sequence<$2 AND NOT memory_hidden AND memory_excerpt IS NULL AND status IN ('completed','interrupted')
         AND (role='user' OR (role='assistant' AND turn_user_id IS NULL))
         ORDER BY sequence DESC LIMIT 24
     ), turns AS (

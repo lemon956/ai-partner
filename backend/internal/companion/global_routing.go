@@ -11,16 +11,14 @@ import (
 // or be chosen recursively as a classifier.
 const globalRouterID = "@global"
 
-// GlobalRouting 直接引用模型库。全局策略决定默认排序，按用途设置的顺序和局部绑定可覆盖默认选择。
+// GlobalRouting 直接引用模型库。按场景指定调用顺序，未指定则使用该用途绑定与显式规则。
 type GlobalRouting struct {
 	Enabled  bool     `json:"enabled"`
-	Strategy string   `json:"strategy,omitempty"`
+	Strategy string   `json:"strategy,omitempty"` // 兼容旧导出。仅 privacy 的服务白名单约束仍生效。
 	Weights  []int    `json:"weights,omitempty"`
 	Allowed  []string `json:"allowed,omitempty"`
 	Excluded []string `json:"excluded,omitempty"`
-	// 未指定顺序的用途走动态排序。指定后仅在列表中的模型之间依次降级，并考虑已有的绑定偏好。
-	// Absent roles use dynamic ranking. An explicit list is a strict subset
-	// of the model library in failover order (after any binding preference).
+	// 按数组顺序尝试。禁止根据价格、延迟或其他统计信息更换顺序。
 	Orders          map[string][]string `json:"orders,omitempty"`
 	Rules           []RouteRule         `json:"rules,omitempty"`
 	Classifier      string              `json:"classifier,omitempty"`
@@ -38,16 +36,43 @@ type GlobalRouting struct {
 	LogDays         int                 `json:"log_days"`
 }
 
-func globalStrategy(v string) bool {
+func legacyStrategy(v string) bool {
 	return slices.Contains([]string{"", "balanced", "quality", "latency", "cost", "free", "privacy", "custom"}, v)
 }
 
+// 旧配置没有 information。未单独指定时，完整继承记忆模型的绑定、路由顺序、规则和降级。
+func (s Settings) followsMemory(role string) bool {
+	if role != "information" {
+		return false
+	}
+	b := s.Bindings[role]
+	if b.ModelID != "" || b.RouterID != "" || b.Mode != "" {
+		return false
+	}
+	if g := s.GlobalRouting; g != nil && g.Enabled {
+		if _, ok := g.Orders[role]; ok {
+			return false
+		}
+		for _, r := range g.Rules {
+			if !r.Disabled && r.Role == role {
+				return false
+			}
+		}
+	}
+	return true
+}
 func (s Settings) useGlobal(role string) bool {
+	if s.followsMemory(role) {
+		return s.useGlobal("memory")
+	}
 	b := s.Bindings[role]
 	return s.GlobalRouting != nil && s.GlobalRouting.Enabled && role != "embedding" && b.RouterID == "" && (b.Mode == "" || b.Mode == "prefer")
 }
 
 func (s Settings) profileID(role string) string {
+	if s.followsMemory(role) {
+		return s.profileID("memory")
+	}
 	if s.Bindings[role].Mode == "off" {
 		return ""
 	}
@@ -60,6 +85,19 @@ func (s Settings) profileID(role string) string {
 
 // 按用途解析本轮的实际入口，业务代码只需要声明自己要用的能力。
 func (s Settings) profileForRole(role string) (Profile, error) {
+	if s.followsMemory(role) {
+		p, err := s.profileForRole("memory")
+		if b := s.Bindings[role]; p.ID != "" {
+			if b.Temperature != nil {
+				p.Temperature = *b.Temperature
+			}
+			if b.MaxOutputTokens != nil {
+				p.MaxOutputTokens = *b.MaxOutputTokens
+			}
+		}
+		p.purpose = role
+		return p, err
+	}
 	if s.Bindings[role].Mode == "off" {
 		return Profile{}, nil
 	}
@@ -139,20 +177,17 @@ func (s Settings) validateGlobalRouting() error {
 		if b.Temperature != nil && (!finite(*b.Temperature) || *b.Temperature < 0 || *b.Temperature > 2) || b.MaxOutputTokens != nil && (*b.MaxOutputTokens < 0 || *b.MaxOutputTokens > 2000000) {
 			return fmt.Errorf("%s 的用途温度或输出上限无效", role)
 		}
-		if !slices.Contains([]string{"", "prefer", "fixed", "off"}, b.Mode) || !globalStrategy(b.Strategy) || b.Strategy == "privacy" {
+		if !slices.Contains([]string{"", "prefer", "fixed", "off"}, b.Mode) || !legacyStrategy(b.Strategy) || b.Strategy == "privacy" {
 			return fmt.Errorf("%s 的调度方式无效", role)
 		}
-		if b.Mode == "off" && (role == "chat" || role == "memory") {
-			return fmt.Errorf("日常对话和记忆提取需要可用模型")
+		if b.Mode == "off" && (role == "chat" || role == "information" || role == "memory") {
+			return fmt.Errorf("日常对话、信息提取和记忆整理需要可用模型")
 		}
 		if b.Mode == "prefer" && (b.ModelID == "" || role == "embedding") || b.Mode == "fixed" && b.ModelID == "" && b.RouterID == "" {
 			return fmt.Errorf("%s 需要明确指定模型", role)
 		}
 		if b.Mode == "off" && (b.ModelID != "" || b.RouterID != "") {
 			return fmt.Errorf("停用用途请先清除绑定")
-		}
-		if b.Strategy == "custom" && (g == nil || len(g.Weights) != 4) {
-			return fmt.Errorf("请在模型路由中设置自定义权重")
 		}
 		if g == nil || !g.Enabled {
 			continue
@@ -188,23 +223,11 @@ func (s Settings) validateGlobalRouting() error {
 	if !g.Enabled {
 		return nil
 	}
-	if !globalStrategy(g.Strategy) || len(g.Rules) > 40 || len(g.Excluded) > 64 || len(g.Allowed) > 40 {
+	if !legacyStrategy(g.Strategy) || len(g.Rules) > 40 || len(g.Excluded) > 64 || len(g.Allowed) > 40 {
 		return fmt.Errorf("全局策略无效或规则过多")
 	}
 	if g.Strategy == "privacy" && len(g.Allowed) == 0 {
-		return fmt.Errorf("隐私优先需要至少一个允许使用的服务")
-	}
-	if len(g.Weights) > 0 || g.Strategy == "custom" {
-		sum := 0
-		for _, n := range g.Weights {
-			if n < 0 || n > 100 {
-				return fmt.Errorf("策略权重须为 0–100")
-			}
-			sum += n
-		}
-		if len(g.Weights) != 4 || sum != 100 {
-			return fmt.Errorf("四项策略权重相加应等于 100")
-		}
+		return fmt.Errorf("已启用服务白名单，请至少指定一个服务")
 	}
 	for _, id := range g.Allowed {
 		if !slices.ContainsFunc(s.Endpoints, func(e ModelEndpoint) bool { return id == e.ID }) {
@@ -212,7 +235,7 @@ func (s Settings) validateGlobalRouting() error {
 		}
 	}
 	// Share the guards and validation limits used by local routers.
-	if err := g.operation("chat", "chat", "").validateLimits(); err != nil {
+	if err := g.operation("chat", "chat").validateLimits(); err != nil {
 		return err
 	}
 	if g.Classifier != "" && s.globalClassifier() == nil {
@@ -233,7 +256,7 @@ func (s Settings) validateGlobalRouting() error {
 		}
 	}
 	for _, role := range []string{"chat", "memory"} {
-		if s.useGlobal(role) && len(s.globalPlan(role).members) == 0 {
+		if s.useGlobal(role) && !s.unassignedGlobal(role) && len(s.globalPlan(role).members) == 0 {
 			return fmt.Errorf("%s 没有兼容的全局候选，请检查模型能力、上下文和服务范围", diagnosisNames[role])
 		}
 	}
@@ -245,19 +268,10 @@ func classifiable(cap string) bool {
 }
 
 // 从全局参数生成一次调用使用的路由操作，使全局和独立路由共用下游执行逻辑。
-func (g GlobalRouting) operation(role, cap, strategy string) RouteOperation {
-	if strategy == "" {
-		strategy = g.Strategy
-	}
-	if strategy == "" {
-		strategy = "balanced"
-	}
-	o := RouteOperation{ID: role, Name: requirement(role).Name, Capability: cap, Strategy: strategy, Allowed: g.Allowed,
-		Threshold: g.Threshold, ClassifierMS: g.ClassifierMS, ClassifierChars: g.ClassifierChars, Attempts: g.Attempts,
+func (g GlobalRouting) operation(role, cap string) RouteOperation {
+	o := RouteOperation{ID: role, Name: requirement(role).Name, Capability: cap, Strategy: "priority", Allowed: g.Allowed,
+		Threshold: g.Threshold, ClassifierMS: g.ClassifierMS, ClassifierChars: g.ClassifierChars,
 		Retry: g.Retry, AttemptMS: g.AttemptMS, TimeoutMS: g.TimeoutMS, Failures: g.Failures, Cooldown: g.Cooldown, Concurrency: g.Concurrency, RPM: g.RPM, LogDays: g.LogDays}
-	if o.Attempts == 0 {
-		o.Attempts = 2
-	}
 	if o.Retry == nil {
 		o.Retry = []string{"rate_limit", "unavailable", "timeout"}
 	}
@@ -392,32 +406,57 @@ func invocationFamily(mode string) string {
 	return mode
 }
 
-// 组合绑定偏好、用途限制和可用模型，生成运行时计划，排序与重试由执行器接管。
+// 旧版允许没有绑定、完全依赖评分的用途。升级后保留未分配状态，让管理员能进入页面补选。
+// 任何时候都不应从模型库擅自挑选一个模型代替缺失的绑定。
+func (s Settings) unassignedGlobal(role string) bool {
+	return s.useGlobal(role) && len(s.GlobalRouting.Orders[role]) == 0 && s.configuredID(role) == ""
+}
+
+// 全局计划只包含用户指定的目标。手动顺序优先于规则；没有顺序时，
+// 只纳入功能绑定和明确配置的规则目标，新加入模型库的模型不会收到请求。
 func (s Settings) globalPlan(role string) *routePlan {
+	if s.followsMemory(role) {
+		return s.globalPlan("memory")
+	}
 	g, b, req := s.GlobalRouting, s.Bindings[role], requirement(role)
-	op := g.operation(role, req.Capability, b.Strategy)
-	plan := &routePlan{router: globalRouterID, version: 1, role: role, global: g, prices: s.Usage.Prices, op: op}
+	plan := &routePlan{router: globalRouterID, version: 1, role: role, global: g, op: g.operation(role, req.Capability)}
+	ids := []string{}
+	add := func(id string) {
+		if id != "" && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
 	if b.Mode == "prefer" {
 		plan.prefer = b.ModelID
+		add(plan.prefer)
 	}
-	order, manual := g.Orders[role]
-	if manual {
-		// 用户明确指定顺序后无需再把问题发给决策模型，直接按给定顺序构造候选。
-		// This override replaces automatic scoring and conditional selection.
-		// Do not send an excerpt to a classifier when the order is explicit.
-		plan.op.Strategy = "priority"
+	if order, manual := g.Orders[role]; manual {
 		plan.op.Rules = nil
+		for _, id := range order {
+			add(id)
+		}
+	} else {
+		plan.defaultMember = s.configuredID(role)
+		add(plan.defaultMember)
+		for _, rule := range g.Rules {
+			if !rule.Disabled && rule.Role == role {
+				add(rule.Member)
+			}
+		}
 	}
-	for _, m := range s.Profiles {
-		if manual && m.ID != plan.prefer && !slices.Contains(order, m.ID) {
+	for _, id := range ids {
+		i := slices.IndexFunc(s.Profiles, func(m Profile) bool { return m.ID == id })
+		if i < 0 || !s.Profiles[i].Supports(req.Capability) {
 			continue
 		}
-		if !m.Supports(req.Capability) {
-			continue
-		}
+		m := s.Profiles[i]
 		p, reason := s.globalCandidate(m, req, b)
 		if p.ID == "" {
 			plan.skips = append(plan.skips, m.Name+" · "+reason)
+			continue
+		}
+		if len(plan.members) > 0 && !compatibleRouteInvocation(role, plan.members[0].profile, p) {
+			plan.skips = append(plan.skips, m.Name+" · 执行流程不同")
 			continue
 		}
 		plan.members = append(plan.members, routeMember{RouteTarget: RouteTarget{Member: m.ID, Operation: p.operationID}, profile: p})
@@ -425,33 +464,20 @@ func (s Settings) globalPlan(role string) *routePlan {
 	if len(plan.members) == 0 {
 		return plan
 	}
-	// 先确定首选模型，再选择能沿用相同执行方式的备选项。评分相同时优先保留手动绑定。
-	// Choose the leading candidate before filtering by execution family.
-	// Stable ties in automatic mode preserve the manual binding.
-	id := s.configuredID(role)
-	if manual {
-		slices.SortStableFunc(plan.members, func(a, b routeMember) int {
-			return slices.Index(order, a.Member) - slices.Index(order, b.Member)
-		})
-		id = plan.prefer
+	plan.op.Invocation = plan.members[0].profile.resolvedOperation.Invocation
+	// 每个候选最多尝试一次。实时、异步或已输出的请求由执行层限制重试。
+	plan.op.Attempts = len(plan.members)
+	if len(plan.op.Rules) > 0 {
+		plan.op.Attempts = min(plan.op.Attempts, 2) // 至多命中的目标和默认绑定。
 	}
-	if idx := slices.IndexFunc(plan.members, func(m routeMember) bool { return m.Member == id }); idx > 0 {
-		chosen := plan.members[idx]
-		copy(plan.members[1:idx+1], plan.members[:idx])
-		plan.members[0] = chosen
-	}
-	first := plan.members[0].profile
-	plan.op.Invocation = first.resolvedOperation.Invocation
-	plan.members = slices.DeleteFunc(plan.members, func(m routeMember) bool {
-		if invocationFamily(plan.op.Invocation) != invocationFamily(m.profile.resolvedOperation.Invocation) || role == "tools" && nativePlanningEnabled(first) != nativePlanningEnabled(m.profile) {
-			plan.skips = append(plan.skips, m.profile.Name+" · 执行流程不同")
-			return true
-		}
-		return false
-	})
 	if g.Classifier != "" && slices.ContainsFunc(plan.op.Rules, func(r RouteRule) bool { return !r.Disabled && r.Role == role && r.Label != "" }) {
 		plan.classifier = s.globalClassifier()
 		plan.op.Classifier = g.Classifier
 	}
 	return plan
+}
+
+func compatibleRouteInvocation(role string, first, other Profile) bool {
+	return invocationFamily(first.resolvedOperation.Invocation) == invocationFamily(other.resolvedOperation.Invocation) &&
+		(role != "tools" || nativePlanningEnabled(first) == nativePlanningEnabled(other))
 }

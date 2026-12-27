@@ -69,6 +69,15 @@ var purposeCheckSchema string
 //go:embed migrations/029_call_portraits.sql
 var portraitSchema string
 
+//go:embed migrations/035_pending_memory.sql
+var pendingMemorySchema string
+
+//go:embed migrations/036_turn_information.sql
+var turnInformationSchema string
+
+//go:embed migrations/037_memory_summary.sql
+var summaryJobSchema string
+
 // Store 封装 PostgreSQL 连接及持久化操作。涉及多条记录的一致性由事务保证。
 type Store struct {
 	pricing      func(context.Context, *ConfigManager, *Settings)
@@ -202,7 +211,7 @@ func (s *Store) migrate(ctx context.Context) error {
 			return err
 		}
 		// 旧程序无法判断更新版本的数据约束，遇到更高版本时拒绝继续启动。
-		if version > 34 {
+		if version > 37 {
 			return errors.New("数据库版本高于当前应用，请升级应用")
 		}
 		if version == 0 {
@@ -485,6 +494,30 @@ func (s *Store) migrate(ctx context.Context) error {
 				return err
 			}
 		}
+		if version < 35 {
+			if _, err := tx.ExecContext(ctx, pendingMemorySchema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(35)"); err != nil {
+				return err
+			}
+		}
+		if version < 36 {
+			if _, err := tx.ExecContext(ctx, turnInformationSchema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(36)"); err != nil {
+				return err
+			}
+		}
+		if version < 37 {
+			if _, err := tx.ExecContext(ctx, summaryJobSchema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES(37)"); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, adminAccountSchema); err != nil {
 			return err
 		}
@@ -716,8 +749,13 @@ func (s *Store) Messages(ctx context.Context, id string) ([]Message, error) {
 // Context reads are bounded before decoding image payloads, independent of full history display.
 // ContextMessages 只选适合进入模型上下文的历史。尚未确定结果的操作不能成为下一轮的既成事实。
 func (s *Store) ContextMessages(ctx context.Context, id string, limit int) ([]Message, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,conversation_id,role,content,status,memory_allowed,created_at,images,sequence,audio,attachments,operation
- FROM messages WHERE `+chatScope+` AND NOT memory_hidden AND operation IS NULL AND status IN ('completed','interrupted')
+	// 部分原话被移除时，原附件和录音仍可能包含被移除的信息。仅保留允许使用的文字，
+	// 聊天历史和用户主动查看的附件仍从 Messages 读取原件。
+	rows, err := s.db.QueryContext(ctx, `SELECT id,conversation_id,role,COALESCE(memory_excerpt,content),status,memory_allowed,created_at,
+ CASE WHEN memory_excerpt IS NULL THEN images ELSE '[]'::jsonb END,sequence,
+ CASE WHEN memory_excerpt IS NULL THEN audio END,
+ CASE WHEN memory_excerpt IS NULL THEN attachments ELSE '[]'::jsonb END,operation
+ FROM messages WHERE `+chatScope+` AND NOT memory_hidden AND memory_excerpt IS DISTINCT FROM '' AND operation IS NULL AND status IN ('completed','interrupted')
  AND (content<>'' OR jsonb_array_length(images)>0 OR jsonb_array_length(attachments)>0) ORDER BY sequence DESC LIMIT $2`, id, limit)
 	if err != nil {
 		return nil, err
@@ -1124,9 +1162,11 @@ func (s *Store) claimJobQueue(ctx context.Context, queue string) (*Job, error) {
 		var value Job
 		var created time.Time
 		// 周期任务要等覆盖范围内的显式记忆意图判断完成，防止同一内容被两条路径抢先处理。
-		err := tx.QueryRowContext(ctx, `SELECT j.id,COALESCE(j.source_message_id,''),j.attempts,j.created_at,CASE WHEN m.memory_hidden OR j.kind='periodic' THEN '' ELSE COALESCE(m.content,'') END,COALESCE(m.memory_allowed,1),j.kind,COALESCE(j.conversation_id,''),j.start_sequence,j.end_sequence,j.epoch,COALESCE(j.memory_id,''),j.payload
+		err := tx.QueryRowContext(ctx, `SELECT j.id,COALESCE(j.source_message_id,''),j.attempts,j.created_at,CASE WHEN m.memory_hidden OR j.kind IN ('periodic','summary') THEN '' ELSE COALESCE(m.memory_excerpt,m.content,'') END,COALESCE(m.memory_allowed,1),j.kind,COALESCE(j.conversation_id,''),j.start_sequence,j.end_sequence,j.epoch,COALESCE(j.memory_id,''),j.payload
 			FROM jobs j LEFT JOIN messages m ON m.id=j.source_message_id
 			WHERE j.state='pending' AND j.available_at<=now()
+ AND (j.kind<>'summary' OR NOT EXISTS (SELECT 1 FROM jobs earlier WHERE earlier.kind='summary' AND earlier.conversation_id=j.conversation_id
+ AND earlier.end_sequence<j.end_sequence AND earlier.state IN ('pending','running')))
  AND (j.kind<>'periodic' OR NOT EXISTS(SELECT 1 FROM messages pending WHERE pending.conversation_id=j.conversation_id
  AND pending.role='user' AND pending.turn_completed AND pending.memory_intent_pending AND pending.sequence>j.start_sequence AND pending.sequence<=j.end_sequence))
  AND ($1='' OR ($1='explicit' AND j.kind IN ('intent','explicit')) OR ($1='background' AND j.kind NOT IN ('intent','explicit'))) ORDER BY j.priority DESC,j.created_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED`, queue).
@@ -1152,7 +1192,7 @@ func (s *Store) CompleteJob(ctx context.Context, id, message string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE jobs SET
 		state=CASE WHEN $1='' THEN 'completed' WHEN attempts>=3 THEN 'failed' ELSE 'pending' END,
 		job_key=CASE WHEN kind='periodic' AND ($1='' OR attempts>=3) THEN NULL ELSE job_key END,
-		error=NULLIF($1,''),updated_at=now(),available_at=now()+(attempts * INTERVAL '10 seconds') WHERE id=$2`, message, id)
+		error=NULLIF($1,''),updated_at=now(),available_at=now()+(attempts * INTERVAL '10 seconds') WHERE id=$2 AND state='running'`, message, id)
 	return err
 }
 

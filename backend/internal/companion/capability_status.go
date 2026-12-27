@@ -26,7 +26,7 @@ func (s *Server) modelFingerprint(p Profile) string {
 		plan := p.route
 		parts := []any{plan.router, plan.version, plan.op}
 		if plan.global != nil {
-			parts = append(parts, plan.global.Weights, plan.prefer, plan.prices)
+			parts = append(parts, plan.prefer, plan.defaultMember)
 		}
 		for _, m := range plan.members {
 			parts = append(parts, s.modelFingerprint(m.profile))
@@ -105,7 +105,7 @@ func (s *Server) capabilityStatuses(ctx context.Context, settings Settings, plat
 				}
 			}
 		}
-		if (role == "memory" && !settings.Memory.Enabled) || (role == "tools" && !settings.Tools.Enabled) || (role == "summary" && !settings.Memory.SummaryEnabled) {
+		if ((role == "information" || role == "memory") && !settings.Memory.Enabled) || (role == "tools" && !settings.Tools.Enabled) || (role == "summary" && !settings.Memory.SummaryEnabled) {
 			v.State = "disabled"
 			v.Reason = "此功能已在设置中关闭"
 			v.Action = "在对应设置中启用"

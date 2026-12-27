@@ -34,12 +34,9 @@ settings:
           parameters: {model_id: demo-extra}
   global_routing:
     enabled: true
-    strategy: balanced
-    allowed: [demo-api]
-    # 只在工具调用规划中指定先后顺序，其他自动用途继续按策略选择。
+    # 未指定顺序时沿用功能模型。日常对话仅在命中下方规则后切换到 extra。
     orders:
       tools: [daily, extra]
-    attempts: 2
     retry: [rate_limit, timeout, unavailable]
     failures: 3
     cooldown: 60
@@ -50,4 +47,4 @@ settings:
     chat: {model_id: daily, operation: chat, invocation: server_stream}
     memory: {mode: fixed, model_id: extra, operation: chat, invocation: request_response}
     tools: {mode: prefer, model_id: daily, operation: chat, invocation: request_response}
-    summary: {strategy: cost}
+    summary: {model_id: extra, operation: chat, invocation: request_response}

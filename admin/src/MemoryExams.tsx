@@ -1,11 +1,12 @@
+import {decisionText} from './memory-decisions.ts';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowUpRight,BookOpen,ChevronDown,Download,History,LoaderCircle,Play,SlidersHorizontal} from 'lucide-react';
 import {api} from './api';
 import Trace from './RetrievalTrace';
 import {contextScore,type Catalog,suiteCases} from './memory-benchmark';
 import {Preview} from './MemoryBenchmark';
-import {ExamModels,ExamReview,ModelResults} from './ExamModels';
-import {examModes,strategyNames,type ExamParams,change,dateOf,explain,exportText,questionRows,titleOf,type ExamIndex,type ExamFile,type ExamSection,type ExamTask} from './memory-exam';
+import {ExamModels,ModelResults} from './ExamModels';
+import {reportLabel,stageNames,roleNames,type ExamParams,change,dateOf,explain,describeState,judgmentStats,judgmentText,exportText,questionRows,titleOf,type ExamIndex,type ExamFile,type ExamSection,type ExamTask} from './memory-exam';
 
 const path='/admin/memory-lab/exams';
 type Props={active:boolean;advanced:()=>void};
@@ -37,7 +38,7 @@ function Questions({file,sections,suite}:{file:ExamFile;sections:ExamSection[];s
       <select aria-label="筛选题目" value={filter} onChange={e=>{setFilter(e.target.value);setCount(12)}}>
         <option value="fail">未通过</option>
         {diff&&<><option value="new">新增失败</option><option value="fixed">已修复</option><option value="persistent">持续失败</option></>}
-        <option value="review">仅人工评</option><option value="all">全部题目</option>
+        <option value="review">不计上下文分</option><option value="all">全部题目</option>
       </select>
     </div>
     {!selected.length&&<p>当前筛选下没有题目。</p>}
@@ -45,13 +46,15 @@ function Questions({file,sections,suite}:{file:ExamFile;sections:ExamSection[];s
       <summary><small>{q.id} · {c.group}</small><span>{q.probe.text}</span>
         <span className={q.status==='fail'?'lab-error':''}>{explain(q)}</span><ChevronDown size={14}/></summary>
       <div className="paper-history">
-        <strong>{c.title} · 第 {q.probe.day} 天 · {q.probe.bot==='b'?'机器人 B':q.probe.same?'原会话':'新会话'}</strong>
-        {c.steps.map((s,i)=><p key={i}><b>#{i+1}</b> 第 {s.day} 天　{s.text}</p>)}
+        <strong>{c.title} · 第 {q.probe.day} 天 · {q.probe.bot==='b'?'机器人 B':q.probe.same?'保留近期对话':'隔离近期对话'}</strong>
+        {c.steps.map((s,i)=><p key={i}><b>#{i+1}</b> 第 {s.day} 天　{s.text} <small>{decisionText(c.decisions,i+1)}</small></p>)}
         <div className="bench-question">
           <p>回答标准　{q.probe.rubric}</p>
+          {q.reply&&<p>实际回答　{q.reply}</p>}
+          {q.judgment&&<p>{judgmentText(q.judgment)}</p>}
+          {!!q.merged?.length&&<p>合并记忆保留了完整事实 #{q.merged.join('、#')}</p>}
           {q.ranks?.map((rank,i)=><p key={i}>来源 #{q.probe.need?.[i]} · {rank?'排名 '+rank:'未找回'}</p>)}
           {q.top.map((v,i)=><p key={i}>召回 {i+1}　{v.content??'仅允许澄清'} · 置信度 {v.confidence.toFixed(2)} · 衰减 {v.decay.toFixed(2)}</p>)}
-          {q.variants&&<p>{Object.entries(q.variants).map(([k,v])=>strategyNames[k]+' · '+({pass:'通过',fail:'未通过',review:'人工评'}[v.status]??v.status)+' · '+v.duration_ms+' ms').join('　')}</p>}
           <Trace trace={q.trace}/>
         </div>
       </div>
@@ -67,14 +70,14 @@ function ExamReport({file,sections,back}:{file:ExamFile;sections:ExamSection[];b
   const lookup=(id:string)=>titleOf(sections,id);
   return <>
     <div className="lab-caption paper-report-head">
-      <div><h3>{m.suite==='all'?'综合评测':lookup(m.suite)}报告</h3><small>{examModes[m.mode??'offline']} · {dateOf(m.started)} · {t.completed} / {t.planned} 题 · {(m.duration_ms/1000).toFixed(1)} 秒</small></div>
+      <div><h3>{m.suite==='all'?'综合评测':lookup(m.suite)}报告</h3><small>{reportLabel(m.mode)} · {dateOf(m.started)} · {t.completed} / {t.planned} 题 · {(m.duration_ms/1000).toFixed(1)} 秒</small></div>
       <div className="lab-row">
         <button type="button" onClick={back}><ArrowLeft size={15}/>返回题库</button>
         <button type="button" onClick={()=>save(file,sections)}><Download size={15}/>导出报告</button>
       </div>
     </div>
     <section className="lab-inspect paper-charts">
-      {!m.complete&&<p role="alert" className="lab-error">评测不完整，本次不计总分，不作为回归对照。</p>}
+      {!m.complete&&<p role="alert" className="lab-error">已完成 {t.completed} / {t.planned} 题{t.errors>0?"，"+t.errors+" 个场景出错":""}。本次不计总分，不作为回归对照。</p>}
       <div className="paper-figures">
         <div className="paper-summary">
           <div className="paper-donut">
@@ -85,7 +88,7 @@ function ExamReport({file,sections,back}:{file:ExamFile;sections:ExamSection[];b
             <div><strong>{score.label}</strong><span>上下文通过率</span></div>
           </div>
           <div className="paper-legend"><span>通过 {t.passed}</span><span>未通过 {t.failed}</span></div>
-          {t.review>0&&<small>另有 {t.review} 题仅人工评</small>}
+          {t.review>0&&<small>另有 {t.review} 题不计上下文分</small>}
         </div>
         <div className="paper-bars exam-bars">
           <div className="lab-caption"><h3>各项表现</h3><small>通过 / 自动评分题</small></div>
@@ -109,11 +112,22 @@ function ExamReport({file,sections,back}:{file:ExamFile;sections:ExamSection[];b
       {d?.slower&&<p className="lab-error">检索 P95 从 {d.previous.p95_ms} ms 增至 {m.p95_ms} ms，建议复测。</p>}
       {file.sections.map(r=>r.cases.map(c=>{
         const bad=c.states.filter(v=>!v.passed);
-        return (c.error||bad.length>0)&&<p className="lab-error" key={c.id}>{c.id} · {c.error||'存储状态异常'} {bad.map(v=>'#'+v.turn+' '+c.steps[v.turn-1].text).join('　')}</p>
+        return (c.error||c.judge_error||!!c.summary_errors?.length||bad.length>0)&&<div key={c.id}>
+          {c.summary_errors?.map(reason=><p key={reason} className="lab-error">{c.id} · {reason}</p>)}
+          {c.error&&<p className="lab-error">{c.id} · {c.error}</p>}
+          {c.judge_error&&<p className="lab-error">{c.id} · {c.judge_error}，本场景未计入 AI 评分。</p>}
+          {bad.length>0&&<details className="exam-state">
+            <summary>{c.id} · {c.title} · {bad.length} 条记忆与预期不符</summary>
+            {bad.map(v=><p key={v.turn}>#{v.turn} {c.steps[v.turn-1].text}<br/><small>{describeState(v)} {decisionText(c.decisions,v.turn)}</small></p>)}
+          </details>}
+        </div>
       }))}
+      {judgmentStats(file)&&<div className="exam-judgments">
+        <h3>AI 回答评分</h3><p>{judgmentStats(file)}</p>
+        <small>按题目标准评价最终回答，不计入上下文通过率。</small>
+      </div>}
       <ModelResults file={file}/>
     </section>
-    {m.mode==='full'&&<ExamReview file={file}/>}
     <Questions key={suite} file={file} sections={sections} suite={suite}/>
     <details className="paper-extras">
       <summary>运行指标与完整数据</summary>
@@ -144,6 +158,7 @@ export default function MemoryExams({active,advanced}:Props){
   const [file,setFile]=useState<ExamFile>(),[history,setHistory]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0);
   const [notice,setNotice]=useState(''),[preview,setPreview]=useState('');
+  const [suite,setSuite]=useState('all');
   const root=useRef<HTMLDivElement>(null);
   function top(){root.current?.closest('.memory-lab')?.scrollIntoView({block:'start'})}
   useEffect(()=>{
@@ -197,7 +212,7 @@ export default function MemoryExams({active,advanced}:Props){
     finally{setBusy(false)}
   }
   // 按选定的题集和评测方式启动一次任务，打开已有记录只读取报告。
-  function start(suite:string,options?:ExamParams){
+  function start(suite:string,options:ExamParams){
     void action(async()=>{
       const v=await api<ExamTask>(path,'POST',{suite,...options});
       setHistory(false);setPreview('');setFile(undefined);setTask(v);top();
@@ -207,15 +222,15 @@ export default function MemoryExams({active,advanced}:Props){
     void action(async()=>{setFile(await api<ExamFile>(path+'/'+id));setHistory(false);top()});
   }
   if(!active)return null;
-  const sections=index?.sections??[],latest=index?.history.find(h=>h.suite==='all'&&h.complete&&(!h.mode||h.mode==='offline')&&h.totals.planned===index.sections.reduce((sum,s)=>sum+s.planned,0));
-  const total=sections.reduce((sum,s)=>sum+s.planned,0);
+  const sections=index?.sections??[],latest=index?.history.find(h=>h.suite==='all'&&h.complete&&h.mode==='full'&&!h.degraded&&h.totals.planned===index.sections.reduce((sum,s)=>sum+s.planned,0));
   return <div ref={root} className="lab-results paper-lab exam-page">
     {error&&<p role="alert" className="lab-error">{error} {!task&&<button type="button" onClick={()=>setRetry(n=>n+1)}>刷新</button>}</p>}
     {notice&&<p role="status">{notice}</p>}
     {!index?(!error&&<p>正在加载题库…</p>):task?<div className="lab-inspect exam-progress">
-      <div className="lab-caption"><h3><LoaderCircle size={17} className="lab-spinner"/> 正在评测 · {examModes[task.mode??'offline']} · {task.section||'准备题库'}</h3>
+      <div className="lab-caption"><h3><LoaderCircle size={17} className="lab-spinner"/> 正在评测 · {reportLabel(task.mode)} · {task.section||'准备题库'}</h3>
         <button type="button" disabled={busy} onClick={()=>void action(()=>api<void>(path+'/'+task.id,'DELETE'))}>停止评测</button>
       </div>
+      {task.stage&&<small>最近请求 · {stageNames[task.stage]??roleNames[task.stage]??task.stage} · {task.model}　已发送 {task.requests} 次</small>}
       <progress value={task.completed} max={task.planned} aria-label="评测进度"/>
       <div className="lab-caption"><strong>{task.completed} / {task.planned} 题</strong><small>可离开此页，完成后自动保存报告</small></div>
     </div>:file?<ExamReport key={file.summary.id} file={file} sections={sections} back={()=>{setFile(undefined);top()}}/>:
@@ -223,23 +238,16 @@ export default function MemoryExams({active,advanced}:Props){
       <div className="lab-caption"><h3>历史报告</h3><button type="button" onClick={()=>setHistory(false)}><ArrowLeft size={15}/>返回题库</button></div>
       <p>全量评测和每个单项各保留最近 10 份。仅对比同题库、同范围的完整结果。</p>
       {index.history.map(m=><button type="button" key={m.id} disabled={busy} onClick={()=>open(m.id)}>
-        <span>{titleOf(sections,m.suite)} · {examModes[m.mode??'offline']}</span><small>{dateOf(m.started)} · {m.totals.completed} 题</small>
+        <span>{titleOf(sections,m.suite)} · {reportLabel(m.mode)}</span><small>{dateOf(m.started)} · {m.totals.completed} 题</small>
         <strong>{m.degraded&&m.complete?'降级 · ':''}{m.complete?contextScore(m.totals).label:'未完成'}</strong><ArrowUpRight size={15}/>
       </button>)}
     </div>:<>
-      <div className="lab-bar paper-start">
-        <div>
-          <strong>综合评测 · 离线</strong>
-          <p>{sections.length} 套题库 · {total} 题 · 使用虚构对话，不调用外部模型</p>
-          {latest&&<button type="button" disabled={busy} onClick={()=>open(latest.id)}>上次通过率 {contextScore(latest.totals).label}　查看报告 <ArrowUpRight size={14}/></button>}
-        </div>
-        <button type="button" className="lab-run" disabled={busy} onClick={()=>start('all')}><Play size={16}/>一键测试全部题库</button>
-      </div>
+      <ExamModels key={suite} suite={suite} selectSuite={setSuite} sections={sections} busy={busy} start={start}/>
+      {latest&&<button type="button" disabled={busy} onClick={()=>open(latest.id)}>上次全量通过率 {contextScore(latest.totals).label}　查看报告 <ArrowUpRight size={14}/></button>}
       <div className="lab-caption paper-options">
         <button type="button" disabled={busy} onClick={advanced}><SlidersHorizontal size={15}/>进阶设置</button>
         {!!index.history.length&&<button type="button" disabled={busy} onClick={()=>setHistory(true)}><History size={16}/>历史报告</button>}
       </div>
-      <ExamModels sections={sections} busy={busy} start={start}/>
       <div className="lab-inspect paper-preview exam-shelves">
         <div className="lab-caption"><h3><BookOpen size={17}/>评测内容</h3><small>展开查看题目或单独测试</small></div>
         {sections.map(s=><details key={s.id} open={preview===s.id}>
@@ -249,12 +257,12 @@ export default function MemoryExams({active,advanced}:Props){
           {preview===s.id&&<div className="exam-preview">
             <div className="lab-caption">
               {s.url?<a href={s.url} target="_blank" rel="noreferrer">{s.paper} ↗</a>:<small>栖伴工程测试</small>}
-              <button type="button" disabled={busy} onClick={()=>start(s.id)}><Play size={14}/>单独测试</button>
+              <button type="button" disabled={busy} onClick={()=>{setSuite(s.id);top()}}><Play size={14}/>单独测试</button>
             </div>
             <SectionPreview id={s.id}/>
           </div>}
         </details>)}
-        <small>中文题目参考论文方法编写。自动评分检查记忆上下文，回答盲评请选端到端模式。</small>
+        <small>中文题目参考论文方法编写。自动评分检查记忆上下文，可选用 AI 检查实际回答。</small>
       </div>
     </>}
   </div>;

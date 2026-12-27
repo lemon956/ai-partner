@@ -1,3 +1,4 @@
+import {decisionText} from './memory-decisions.ts';
 import {useEffect,useMemo,useState} from 'react'
 import {Activity,Check,ChevronLeft,ChevronRight,Copy,RefreshCw,Search} from 'lucide-react'
 import {api} from './api'
@@ -12,11 +13,11 @@ const labels:Record<string,string>={
  input_tokens:'输入 Token',output_tokens:'输出 Token',tokens:'合计 Token',cached_tokens:'缓存 Token',cost:'预估费用',currency:'币种',units:'用量',usage_id:'用量记录',
  files:'文件',chars:'字符',images:'图片',queued:'记忆已排队',bytes:'音频字节',calls:'调用数',native:'原生工具协议',notice:'有操作提示',tool:'工具',source:'渠道',
  runtime:'运行环境',page:'读取状态',engines:'上游引擎',hits:'结果数',http:'HTTP 状态码',run_id:'执行编号',job:'任务类型',job_id:'任务编号',task_id:'任务编号',
- operations:'操作数',result:'执行结果',vector_index:'已有向量',dimensions:'向量维度',first_text_ms:'首段文字 (ms)',first_audio_ms:'首段音频 (ms)',acked:'已确认字节'
+ facts:'逐条处理',operations:'操作数',result:'执行结果',vector_index:'已有向量',dimensions:'向量维度',first_text_ms:'首段文字 (ms)',first_audio_ms:'首段音频 (ms)',acked:'已确认字节'
 }
 const terms:Record<string,string>={
  restart:'服务重启',priority:'按优先级',latency:'低延迟优先',cost:'低成本优先',balanced:'均衡',adaptive:'自适应',classic:'经典',contextual:'上下文增强',
- chat:'日常对话',memory:'记忆提取',intent:'意图判断',periodic:'周期提取',explicit:'主动更新',embedding:'向量化',summary:'会话摘要',tools:'工具规划',
+ chat:'日常对话',information:'信息提取',memory:'记忆提取',intent:'信息提取与意图判断',periodic:'周期提取',explicit:'主动更新',embedding:'向量化',summary:'会话摘要',tools:'工具规划',
  ok:'成功',success:'成功',completed:'已完成',failed:'失败',pending:'待处理',submitted:'已提交',unconfirmed:'回执未确认',interrupted:'已打断',cancelled:'已取消',empty:'没有结果',
  unavailable:'服务不可用',rate_limit:'触发限流',timeout:'超时',invalid:'响应无效',rejected:'请求被拒绝',requests:'请求次数'
 }
@@ -27,6 +28,7 @@ function display(value:unknown):string{
  return terms[String(value)]||String(value)
 }
 function attribute(key:string,value:unknown){
+ if(key==='facts'&&Array.isArray(value))return decisionText(value)
  if(['model','model_id','provider','tool','router','source'].includes(key))return String(value)
  return display(value)
 }

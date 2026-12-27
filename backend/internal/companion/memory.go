@@ -23,6 +23,7 @@ const extractionPrompt = `你负责从用户原话中提取值得长期保留的
 
 // MemoryWorker 在请求处理之外执行记忆任务。每次领取后读取生效配置，避免长时间使用旧的模型绑定。
 type MemoryWorker struct {
+	labDiagnostics    bool
 	embeddingProvider *CompatibleProvider
 	Store             *Store
 	Provider          ChatProvider

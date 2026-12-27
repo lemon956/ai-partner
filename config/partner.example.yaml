@@ -108,6 +108,11 @@ settings:
   model_bindings:
     chat:
       model_id: default
+    # 每轮提取信息并判断意图。省略此绑定时沿用 memory 的模型和路由。
+    # information:
+    #   model_id: default
+    #   temperature: 0.1
+    #   max_output_tokens: 2048
     memory:
       model_id: default
       temperature: 0.1
@@ -198,7 +203,6 @@ settings:
     # scope: all / model / provider. provider target is the configured endpoint ID.
   memory:
     enabled: true
-    extraction_interval: 4
     summary_enabled: true
     minimum_confidence: 0.75
     max_recalled: 6
@@ -211,7 +215,6 @@ settings:
     query_rewrite: false # 自适应召回较弱或遇到复合条件时请求记忆模型和向量模型
     event_stability_days: 90
     decay_beta: 0.6
-    history_messages: 24
     context_characters: 18000
     context_tokens: 20000
 secrets: {}

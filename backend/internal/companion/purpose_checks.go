@@ -13,6 +13,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -57,7 +58,7 @@ func purposeDependencies(settings Settings, role string) []string {
 		return []string{"chat", "stt", "tts"}
 	}
 	result := []string{role}
-	if role == "summary" && settings.profileID(role) == settings.profileID("memory") && settings.Bindings[role].ModelID == "" {
+	if settings.followsMemory(role) || role == "summary" && settings.profileID(role) == settings.profileID("memory") && settings.Bindings[role].ModelID == "" {
 		result = append(result, "memory")
 	}
 	if role == "tools" && settings.profileID(role) == settings.profileID("chat") && settings.Bindings[role].ModelID == "" {
@@ -73,7 +74,7 @@ func (s *Server) purposeFingerprint(settings Settings, role string, versions map
 	}
 	policy := map[string]any{}
 	switch role {
-	case "memory", "summary":
+	case "information", "memory", "summary":
 		policy["memory"] = settings.Memory
 	case "chat":
 		policy["persona"] = companionPersona(settings)
@@ -319,6 +320,16 @@ func (s *Server) runPurposeSample(ctx context.Context, settings Settings, role s
 		}
 		if !strings.Contains(text, "青岚") {
 			return ProviderError("聊天返回了内容，但未正确使用前文指代")
+		}
+	case "information":
+		const text = "请记住我更喜欢无糖茶。"
+		result.Steps = append(result.Steps, "逐字比对虚构的无糖茶偏好", "检查明确保存意图与置信度，不写入真实记忆")
+		var out MemoryIntent
+		if e := collectStructured(ctx, s.Provider, p, memoryIntentPrompt, map[string]any{"request": text, "messages": []EvidenceMessage{}}, &out); e != nil {
+			return e
+		}
+		if out.validate() != nil || out.Action != "remember" || out.Confidence < settings.Memory.MinimumConfidence || !slices.ContainsFunc(informationSpans(text, out.Information), func(v informationSpan) bool { return strings.Contains(text[v.Start:v.End], "无糖茶") }) {
+			return ProviderError("未正确识别保存意图或未逐字提取无糖茶偏好")
 		}
 	case "memory":
 		messages := []EvidenceMessage{{ID: "purpose-user", Role: "user", Content: "以后为我推荐饮料时，请记住我更喜欢无糖茶。"}}

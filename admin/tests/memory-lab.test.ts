@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {presets,stats,sameScenario,step,type Report} from '../src/memory-lab.ts';
+import {presets,stats,sameScenario,scenarioStep,step,type Report} from '../src/memory-lab.ts';
 
 test('内置场景都包含跨会话检查，且答案不在对应的提问中',()=>{
   for(const s of presets){
@@ -12,11 +12,11 @@ test('内置场景都包含跨会话检查，且答案不在对应的提问中',
   }
 });
 test('前五命中只计已执行的正例，未执行、观察和中断不冒充通过',()=>{
-  const r={input:{mode:'mock',steps:[step(),step('a',1,{expected:'A'}),step('b',2,{expected:'B'}),step('c',3,{forbidden:'Z'}),step('d',4,{expected:'D'})]},
+  const r={input:{mode:'full',steps:[step(),step('a',1,{expected:'A'}),step('b',2,{expected:'B'}),step('c',3,{forbidden:'Z'}),step('d',4,{expected:'D'})]},
     turns:[{status:'unchecked'},{status:'pass',rank:1},{status:'pass',rank:6},{status:'fail'},{status:'error'}],usage:[]} as Report;
-  assert.deepEqual(stats(r),{checked:3,passed:2,hits:1,targets:2,errors:1,tokens:'0',cost:'免费'});
+  assert.deepEqual(stats(r),{checked:3,passed:2,hits:1,targets:2,errors:1,tokens:'未知',cost:'未知'});
   const b=structuredClone(r);
-  b.input.mode='mixed';
+  b.input.model='another-model';
   assert.ok(sameScenario(r,b));
   b.input.steps[1].expected='other';
   assert.ok(!sameScenario(r,b));
@@ -28,4 +28,10 @@ test('缺报用量和单价标记未知，保留不同货币',()=>{
   r.usage=[];
   assert.equal(stats(r).tokens,'未知');
   assert.equal(stats(r).cost,'未知');
+});
+
+test('旧版场景仅保留对话和检查条件，不能把预设写入内容发给模型',()=>{
+  const turn=step('换成茉莉花茶吧',3,{fresh:true,expected:'茉莉花茶',bot:'b'});
+  const saved={...turn,action:'remember',value:'旧版预设记忆',distractors:500};
+  assert.deepEqual(scenarioStep(saved),turn);
 });

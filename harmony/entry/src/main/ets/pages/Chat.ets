@@ -697,7 +697,9 @@ export struct Chat {
       if (choice===2) this.settings('diagnose')
       if (choice===3 || choice===4) {
         const data=await this.device.api.get(choice===3?'/conversations/'+this.conversation+'/memory-state':'/memory-jobs/'+str(msg,'memory_job_id'))
-        this.detail(JSON.stringify(data,null,2))
+        const unclear = choice===4 && str(obj(data['result']),'outcome')==='needs_clarification'
+        const statusText = str(data,'detail') || (unclear ? '还没确定是哪条记忆，请补充具体的人或事。' : '暂时没有整理详情')
+        this.detail(choice===4 ? statusText : JSON.stringify(data,null,2))
       }
     }
   }

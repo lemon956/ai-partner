@@ -57,7 +57,9 @@ func TestMemoryBenchmarkPaperCatalog(t *testing.T) {
 }
 
 func TestMemoryBenchmarkPaperRuns(t *testing.T) {
-	client := labClient(t, testStore(t))
+	requireLocalBenchmark(t)
+	store := testStore(t)
+	client := labClient(t, store)
 	bank := decoded[benchmarkCatalog](t, client.request("GET", benchmarkPath, nil, 200))
 	if len(bank.Suites) != 5 || len(bank.Supplement) != 6 {
 		t.Fatal("missing paper sets")
@@ -66,8 +68,9 @@ func TestMemoryBenchmarkPaperRuns(t *testing.T) {
 		if s.ID == "regression" {
 			continue
 		}
-		input := map[string]any{"mode": "mock", "suite": s.ID, "policy": map[string]string{"retrieval_strategy": "adaptive"}}
-		out := decoded[benchmarkReport](t, client.request("POST", benchmarkPath, input, 200))
+		input := benchmarkRequest{Mode: "mock", Suite: s.ID, Policy: DefaultSettings().Memory}
+		input.Policy.RetrievalStrategy = "adaptive"
+		out := benchmarkFixture(t, store, input)
 		t.Logf("%s %+v", s.ID, out.Totals)
 		if out.Suite != s.ID || out.Protocol != s.Protocol || out.Hash != s.Hash || len(out.Cases) != len(s.CaseIDs) || out.Totals.Errors != 0 || out.Totals.Planned != out.Totals.Completed || out.Totals.Completed != out.Totals.Passed+out.Totals.Failed+out.Totals.Review || len(out.Usage) > 0 || out.Totals.StatePassed != out.Totals.StateCount {
 			t.Fatalf("incomplete offline run %s", s.ID)
@@ -83,7 +86,7 @@ func TestMemoryBenchmarkPaperRuns(t *testing.T) {
 			}
 		}
 	}
-	single := decoded[benchmarkReport](t, client.request("POST", benchmarkPath, map[string]any{"suite": "locomo-plus", "case": "H02", "mode": "mock"}, 200))
+	single := benchmarkFixture(t, store, benchmarkRequest{Suite: "locomo-plus", Case: "H02", Mode: "mock", Policy: DefaultSettings().Memory})
 	if single.Case != "H02" || len(single.Cases) != 1 || single.Cases[0].ID != "H02" || single.Totals.Planned != 2 {
 		t.Fatal("invalid case selection")
 	}

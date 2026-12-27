@@ -421,15 +421,15 @@ class UiLayoutTest {
         assertEquals("我想让你记住一个偏好",host.composer!!.text.toString())
         assertTrue(host.messages.isEmpty());assertFalse(host.sending);assertTrue(host.selected.isEmpty())
     }
-    @Test fun memoryGroupsCoreItemsAndDistinguishesSearchFromPendingEmptiness()=activity {host ->
+    @Test fun memoryGroupsCoreItemsAndHidesInactiveLegacyRecords()=activity {host ->
         host.navigate("memory");host.body.removeAllViews()
         host.renderMemoryItems(host.body,listOf(obj("id" to "regular","content" to "普通记录"),obj("id" to "core","content" to "置顶偏好","pinned" to true)))
         fun text()=views(host.body).filterIsInstance<TextView>().map {it.text.toString()}
         assertTrue(text().indexOf("置顶偏好")<text().indexOf("普通记录"));assertTrue(text().contains("核心记忆"))
         host.body.removeAllViews();host.renderMemoryItems(host.body,emptyList(),"不存在的词")
         assertTrue(text().contains("没有找到相关记忆"));assertTrue(text().contains("清空搜索"))
-        host.body.removeAllViews();host.renderMemoryItems(host.body,emptyList(),status="pending")
-        assertTrue(text().contains("没有待确认的记忆"));assertFalse(text().contains("从了解你开始"))
+        host.body.removeAllViews();host.renderMemoryItems(host.body,listOf(obj("status" to "pending","content" to "旧版条目")),status="all")
+        assertFalse(text().contains("旧版条目"));assertTrue(text().contains("从了解你开始"))
     }
     @Test fun assistantAudioOnlyRepliesFoldTranscriptAndImageOnlyRepliesHaveNoWaitingLabel()=activity {host ->
         host.messages.add(obj("id" to "a-voice","role" to "assistant","content" to "这是语音转写。","status" to "completed","audio" to obj("transcript_only" to true,"duration_ms" to 3200)))

@@ -1,16 +1,17 @@
+import {decisionText} from './memory-decisions.ts';
 import {useState} from 'react';
 import {ArrowLeft,Download,Trash2} from 'lucide-react';
 import Trace from './RetrievalTrace';
-import {strategies,modes,retrievals,stats,sameScenario,type Report,type Turn} from './memory-lab';
+import {strategies,retrievals,stats,sameScenario,type Report,type Turn} from './memory-lab';
 
 const scopeNames:Record<string,string>={personal:'个人共享',relationship:'双方关系',companion:'机器人设定',private:'私密'};
 const useNames:Record<string,string>={ask:'仅澄清，未提供正文',implicit:'默默适配',explicit:'可引用',follow_up:'可跟进'};
 const statusNames={pass:'通过',fail:'未通过',error:'中断',unchecked:'观察'};
 const changes:Record<string,string>={added:'新增',confirmed:'再确认',superseded:'转历史',deleted:'已删除'};
-const jobNames:Record<string,string>={intent:'判断意图',explicit:'立即整理',periodic:'周期整理',embedding:'向量化'};
-const roles:Record<string,string>={memory:'记忆',chat:'对话',lab_user:'虚拟用户',rerank:'重排',summary:'摘要',embedding:'向量'};
+const jobNames:Record<string,string>={intent:'信息提取与意图判断',explicit:'立即整理',periodic:'周期整理',summary:'会话摘要',embedding:'向量化'};
+const roles:Record<string,string>={information:'信息提取',memory:'记忆',chat:'对话',lab_user:'虚拟用户',rerank:'重排',summary:'摘要',embedding:'向量'};
 const score=(n:number|null)=>n==null?'—':n.toFixed(3);
-const title=(r:Report)=>[new Date(r.started).toLocaleTimeString(),modes[r.input.mode],r.input.user,r.input.steps.length+' 轮'].join(' · ');
+const title=(r:Report)=>[new Date(r.started).toLocaleTimeString(),'端到端',r.input.user,r.input.steps.length+' 轮'].join(' · ');
 function firstProbe(r:Report){
   const failure=r.turns.findIndex(t=>t.status==='error'||t.status==='fail');
   return failure>=0?failure:Math.max(0,r.turns.findIndex(t=>t.status==='pass'));
@@ -46,7 +47,7 @@ function Comparison({report,other}:{report:Report;other:Report}){
     const p=r.input.policy;
     const s=stats(r);
     return {
-      实验:title(r),模型:r.models.memory||'模拟',检索:retrievals[r.input.retrieval as keyof typeof retrievals],
+      实验:title(r),模型:r.models.memory||'未记录',检索:retrievals[r.input.retrieval as keyof typeof retrievals],
       召回策略:strategies[p.retrieval_strategy||'adaptive'],额外场景向量:p.extra_vectors?'开':'关',整理周期:p.extraction_interval+' 轮',置信度下限:p.minimum_confidence,召回下限:p.recall_threshold,召回条数:p.max_recalled,
       稳定期:p.event_stability_days+' 天',衰减系数:p.decay_beta,消息数:p.history_messages,原文预算:p.context_tokens,写入:p.enabled?'开':'关',摘要:p.summary_enabled?'开':'关',
       通过:s.passed+'/'+s.checked,前五命中:s.hits+'/'+s.targets,中断:s.errors,Token:s.tokens,估算费用:s.cost,
@@ -90,7 +91,7 @@ export default function LabResults({reports,clear,edit}:{reports:Report[];clear:
       <span>{v.changes.length?[...new Set(v.changes.map(c=>changes[c.action]))].join(' · '):v.recalled.length?'召回 '+v.recalled.length+' 条':'—'}</span>
       <b className={'lab-'+v.status}>{statusNames[v.status]}</b></button>)}</div>
     <div className="lab-inspect">
-      <small>第 {focus+1} 轮 · 机器人 {step.bot==='b'?'B':'A'} · 会话 {t.conversation} · 带入 {t.history} 条近期消息</small>
+      <small>第 {focus+1} 轮 · 机器人 {step.bot==='b'?'B':'A'} · {step.fresh?'已隔离近期对话':`带入 ${t.history} 条近期消息`}</small>
       <h3>{t.text}</h3>
       {r.input.mode==='full'&&<p>助手回复　{t.reply}</p>}
       {(step.expected||step.forbidden)&&<p>{step.expected&&`应含「${step.expected}」${t.rank?'第 '+t.rank+' 条':'未命中'}　`}{step.forbidden&&`排除「${step.forbidden}」`}</p>}
@@ -99,6 +100,8 @@ export default function LabResults({reports,clear,edit}:{reports:Report[];clear:
       {t.recalled.length>0&&<small>关键词显示词项匹配度，向量显示余弦相似度。横线表示该通道未返回分数。重排全部同分且达标时保留原相关度。</small>}
       <div className="lab-row">{t.jobs.map((v,i)=><span className="lab-job" key={i}>{jobNames[v]||v}</span>)}</div>
       {t.changes.map(v=><p key={v.id}><b>{changes[v.action]}</b>　{v.content}　<small>{v.key} · 置信度 {score(v.confidence)}</small></p>)}
+      {!!t.decisions?.length&&<p>逐条处理　{decisionText(t.decisions)}</p>}
+      {t.summary_error&&<p className="lab-error">{t.summary_error}</p>}
       {t.summary&&<p>本轮结束后的会话摘要　{t.summary}</p>}
     </div>
     <details><summary>模型与用量 · {r.usage.length} 次调用</summary>
@@ -106,6 +109,6 @@ export default function LabResults({reports,clear,edit}:{reports:Report[];clear:
       {r.usage.length>0?<div className="lab-scroll"><table><thead><tr><th>模型</th><th>用途</th><th>输入</th><th>输出</th><th>总量</th><th>估算费用</th><th>状态</th></tr></thead>
         <tbody>{r.usage.map((u,i)=><tr key={i}><td>{u.model}</td><td>{roles[u.purpose]||u.purpose}</td><td>{u.input_tokens??'—'}</td><td>{u.output_tokens??'—'}</td><td>{u.total_tokens??'—'}</td><td>{u.estimated_cost==null?'未知':u.currency+' '+u.estimated_cost.toPrecision(5)}</td><td>{u.status==='completed'?'完成':'未完成'}</td></tr>)}</tbody></table></div>:<p>未记录到模型用量。</p>}
       <p>费用按调用时的官方报价估算。未返回用量或缺少单价时标为未知。</p></details>
-    <p>通过仅代表长期记忆片段符合条件，回答是否自然、准确仍需人工核对。报告仅保留在当前页面，最多 8 份，刷新后清空。</p>
+    <p>通过仅代表长期记忆片段符合条件。报告仅保留在当前页面，最多 8 份，刷新后清空。</p>
   </div>;
 }

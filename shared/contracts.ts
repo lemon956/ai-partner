@@ -114,7 +114,7 @@ export type ServiceOptions = {role_invocations?:Partial<Record<ModelRole,Invocat
  search: { id: string; name: string; description: string; settings: ToolSettings['search'] }[];
 };
 // 业务角色描述功能需要完成的任务，例如记忆提取与日常聊天都可能使用文字生成能力。
-export type ModelRole = 'audio_generation' | 'video' | 'video_understanding' | 'image' | 'tools' | 'chat' | 'memory' | 'summary' | 'vision' | 'stt' | 'tts' | 'embedding' | 'rerank' | 'realtime_stt' | 'realtime_tts';
+export type ModelRole = 'audio_generation' | 'video' | 'video_understanding' | 'image' | 'tools' | 'chat' | 'information' | 'memory' | 'summary' | 'vision' | 'stt' | 'tts' | 'embedding' | 'rerank' | 'realtime_stt' | 'realtime_tts';
 export type RouterTarget={member:string;operation:string;weight?:number;cost?:number;quality?:number};
 export type RouterRule={disabled?:boolean;role?:ModelRole;contains?:string;min_tokens?:number;label?:string;example?:string;member:string};
 export type RouterOperation={
@@ -135,7 +135,7 @@ export type GlobalRouting = {
 };
 export type ModelBinding = {mode?:'fixed'|'prefer'|'off'|'';strategy?:string; router_id?:string;invocation?:InvocationMode;model_id: string; operation?:string;temperature?: number; max_output_tokens?: number };
 export type ModelCatalog = {global_routing?:GlobalRouting;router_member_ids?:Record<string,string>;routers?:ModelRouter[];protocol_compatibilities?:ProtocolCompatibility[]; revision: number; endpoints: ModelEndpoint[]; models: ModelProfile[]; bindings: Record<ModelRole, ModelBinding> };
-export type MemoryJobStatus = { id: string; kind: 'intent' | 'explicit' | 'periodic' | 'legacy' | 'embedding'; state: 'pending' | 'running' | 'completed' | 'failed'; attempts: number; error: string;
+export type MemoryJobStatus = { id: string; detail?: string; kind: 'intent' | 'explicit' | 'periodic' | 'legacy' | 'embedding' | 'summary'; state: 'pending' | 'running' | 'completed' | 'failed'; attempts: number; error: string;
  result: { changed?: number; outcome?: string } };
 
 export type RuntimeSettings = {

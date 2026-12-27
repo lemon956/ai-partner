@@ -728,18 +728,6 @@ input[type=checkbox] {
   margin-top:6px;
   overflow-wrap:anywhere;
 }
-.pending-note {
-  display:flex;
-  align-items:center;
-  gap:6px;
-  font-size:.72rem;
-  text-align:left;
-  color:#8c83b9;
-  background:#f4f2fc;
-  border-radius:7px;
-  padding:10px;
-  margin:10px 0;
-}
 .button {
   display:inline-flex;
   align-items:center;
@@ -893,10 +881,6 @@ input[type=checkbox] {
   background:#f2f5fb;
   padding:2px 8px;
   border-radius:5px;
-}
-.memory-kind.pending {
-  color:#9a8db9;
-  background:#f5f1fb;
 }
 .memory-card-top time {
   font-size:.75rem;

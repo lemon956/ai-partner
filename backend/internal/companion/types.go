@@ -35,6 +35,7 @@ type Profile struct {
 	Thinking            string `json:"thinking,omitempty"`
 	EmbeddingDimensions int    `json:"embedding_dimensions,omitempty"`
 	structuredOutput    bool
+	memorySchema        map[string]any
 	Paths               map[string]string `json:"paths,omitempty"`
 	ImageAPI            string            `json:"image_api,omitempty"`
 	ImageSize           string            `json:"image_size,omitempty"`
@@ -96,7 +97,17 @@ type Settings struct {
 	Memory                  MemoryPolicy            `json:"memory"`
 }
 
-// MemoryPolicy 分开控制历史窗口、提取和召回。扩大历史窗口会增加单轮提示词占用。
+const (
+	chatExtractionTurns = 5
+	labExtractionTurns  = 1
+
+	// 保留上一个整理周期和正在进行的周期。当前提问已落库，需另留一条，
+	// 否则按偶数条消息裁剪会截掉最早一轮的用户消息，只留下助手回答。
+	chatHistoryTurns    = 2 * chatExtractionTurns
+	chatHistoryMessages = 2*chatHistoryTurns + 1
+)
+
+// MemoryPolicy 中保留周期和窗口字段，供客户端、旧配置与历史评测报告读取。
 type MemoryPolicy struct {
 	RetrievalStrategy  string  `json:"retrieval_strategy,omitempty"`
 	QueryRewrite       bool    `json:"query_rewrite,omitempty"`
@@ -125,7 +136,7 @@ func DefaultSettings() Settings {
 			"自然地交流，避免夸张奉承和机械总结。不编造共同经历；记忆不足时坦诚询问。" +
 			"尊重对方的自主选择与现实生活，保持合适的互动边界。",
 		ChatProfileID: "default", MemoryProfileID: "default",
-		Memory: MemoryPolicy{Enabled: true, MaxRecalled: 6, HistoryMessages: 24, ContextCharacters: 18000, ExtractionInterval: 4, SummaryEnabled: true, MinimumConfidence: .75, DecayBeta: .6, EventStabilityDays: 90, RecallThreshold: .12, ContextTokens: 20000},
+		Memory: MemoryPolicy{Enabled: true, MaxRecalled: 6, HistoryMessages: chatHistoryMessages, ContextCharacters: 18000, ExtractionInterval: chatExtractionTurns, SummaryEnabled: true, MinimumConfidence: .75, DecayBeta: .6, EventStabilityDays: 90, RecallThreshold: .12, ContextTokens: 20000},
 		Profiles: []Profile{{Enabled: true, ContextWindow: 32768, EmbeddingVersion: "1", ID: "default", Name: "默认连接", Adapter: "compatible", Capabilities: []string{"chat"}, ResponseFormat: "mp3",
 			APIKeyEnv: "PARTNER_MODEL_API_KEY", Temperature: 0.7, MaxOutputTokens: 2048}},
 	}
@@ -162,14 +173,18 @@ func (s *Settings) Validate() error {
 	if err := s.Tools.Validate(); err != nil {
 		return err
 	}
+	// 正式配置统一归一化，旧客户端或 YAML 传入的数值不能缩短上下文或改变整理频率。
+	// 评测只在取得正式配置的副本之后改用逐轮提取。
+	s.Memory.ExtractionInterval = chatExtractionTurns
+	s.Memory.HistoryMessages = chatHistoryMessages
 	if err := s.Memory.Validate(); err != nil {
 		return err
 	}
 	if err := s.resolveEndpoints(); err != nil {
 		return err
 	}
-	if s.Memory.MaxRecalled < 1 || s.Memory.MaxRecalled > 30 || s.Memory.HistoryMessages < 2 || s.Memory.HistoryMessages > 100 || s.Memory.ContextCharacters < 1000 || s.Memory.ContextCharacters > 100000 {
-		return fmt.Errorf("记忆召回须为 1–30 条，历史消息须为 2–100 条，上下文字符预算须为 1000–100000")
+	if s.Memory.MaxRecalled < 1 || s.Memory.MaxRecalled > 30 || s.Memory.ContextCharacters < 1000 || s.Memory.ContextCharacters > 100000 {
+		return fmt.Errorf("记忆召回须为 1–30 条，上下文字符预算须为 1000–100000")
 	}
 	s.CompanionName, s.UserName, s.Persona = strings.TrimSpace(s.CompanionName), strings.TrimSpace(s.UserName), strings.TrimSpace(s.Persona)
 	if !validLength(s.CompanionName, 1, 48) || !validLength(s.UserName, 0, 48) || !validLength(s.Persona, 1, 10000) {
@@ -193,7 +208,7 @@ func (s Settings) validateRoleBindings() error {
 	if err := s.validateGlobalRouting(); err != nil {
 		return err
 	}
-	if s.profileID("chat") == "" || s.profileID("memory") == "" {
+	if (s.profileID("chat") == "" && !s.unassignedGlobal("chat")) || (s.profileID("memory") == "" && !s.unassignedGlobal("memory")) {
 		return fmt.Errorf("对话和记忆用途必须绑定已有模型")
 	}
 	for _, role := range modelRoles {
@@ -245,7 +260,7 @@ func (s Settings) configuredID(role string) string {
 		return b.RouterID
 	}
 	if b, ok := s.Bindings[role]; ok && b.ModelID == "" {
-		if role == "summary" {
+		if role == "information" || role == "summary" {
 			return s.configuredID("memory")
 		}
 		if role == "tools" {
@@ -260,6 +275,8 @@ func (s Settings) configuredID(role string) string {
 		return s.configuredID("chat")
 	case "chat":
 		return s.ChatProfileID
+	case "information":
+		return s.configuredID("memory")
 	case "memory":
 		return s.MemoryProfileID
 	case "vision":
@@ -303,7 +320,7 @@ func (s Settings) configuredProfile(role string) (Profile, error) {
 				if role == "tools" {
 					fallback = "chat"
 				}
-				if role == "summary" && id == s.configuredID("memory") {
+				if (role == "information" || role == "summary") && id == s.configuredID("memory") {
 					fallback = "memory"
 				}
 				if fallback != "" {

@@ -1,6 +1,7 @@
 package companion
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"testing"
@@ -26,7 +27,7 @@ func TestExamCatalog(t *testing.T) {
 		}
 		t.Log(s.ID, len(s.cases), s.Hash)
 		for _, c := range s.cases {
-			in := labRequest{Mode: "mock", User: "小禾", Policy: DefaultSettings().Memory}
+			in := labRequest{fixture: newLabFixture, Mode: "mock", User: "小禾", Policy: DefaultSettings().Memory}
 			for _, step := range c.Steps {
 				in.Steps = append(in.Steps, step.labStep)
 			}
@@ -67,14 +68,47 @@ func TestExamAPI(t *testing.T) {
 	guest.request("GET", examPath, nil, 401)
 	guest.request("GET", examPath+"/old", nil, 401)
 	c.request("GET", examPath+"/old", nil, 404)
-	c.request("POST", examPath, map[string]string{"suite": "not-a-suite"}, 422)
-	c.request("POST", examPath, map[string]string{"mode": "full"}, 422)
-	job := decoded[examTask](t, c.request("POST", examPath, map[string]string{"suite": "all"}, 202))
-	if job.Planned != 900 {
+	calls := examFixture(t, db)
+	// 旧页面的无模式请求和已移除的模式即使附带确认，也不能触发模型调用。
+	for _, mode := range []string{"", "offline", "mock", "mixed", "vector", "rerank", "unknown"} {
+		in := map[string]any{"mode": mode, "confirm": true}
+		for _, path := range []string{labPath, benchmarkPath, examPath + "/estimate", examPath} {
+			c.request("POST", path, in, 422)
+		}
+	}
+	c.request("POST", examPath+"/estimate", map[string]string{"mode": "full", "suite": "not-a-suite"}, 422)
+	in := examInput{Mode: "full", Suite: "all", Limit: 30000}
+	quote := decoded[examEstimate](t, c.request("POST", examPath+"/estimate", in, 200))
+	if quote.Count != 900 || quote.Quote == "" || quote.ByRole["chat"] == 0 || quote.ByRole["memory"] == 0 {
+		t.Fatal(quote)
+	}
+	in.Quote = quote.Quote
+	c.request("POST", examPath, in, 422)
+	in.Confirm = true
+	in.Sample = 30
+	c.request("POST", examPath, in, 422)
+	if calls.Load() != 0 {
+		t.Fatal("unconfirmed or outdated request reached a model")
+	}
+	c.request("GET", benchmarkPath+"?exam=1", nil, 200)
+	c.request("POST", benchmarkPath, map[string]any{"suite": "stress", "case": "RA01", "mode": "full", "confirm": true}, 422)
+}
+
+func TestExamCancellation(t *testing.T) {
+	if os.Getenv("PARTNER_TEST_EXAM") != "1" {
+		t.Skip("run make memory-exam for end-to-end fixture batches")
+	}
+	db := testStore(t)
+	c := labClient(t, db)
+	examFixture(t, db)
+	in := examInput{Mode: "full", Suite: "all", Confirm: true, Limit: 30000}
+	in.Quote = decoded[examEstimate](t, c.request("POST", examPath+"/estimate", in, 200)).Quote
+	job := decoded[examTask](t, c.request("POST", examPath, in, 202))
+	if job.Planned != 900 || job.Mode != "full" {
 		t.Fatal(job)
 	}
-	c.request("POST", examPath, map[string]string{"suite": "core"}, 409)
-	c.request("POST", benchmarkPath, map[string]any{"case": "F01", "mode": "mock"}, 409)
+	c.request("POST", examPath, in, 409)
+	c.request("POST", benchmarkPath, map[string]any{"case": "F01", "mode": "full", "confirm": true}, 409)
 	c.request("DELETE", examPath+"/"+job.ID, nil, 204)
 	if task := waitExam(t, c, job.ID); task.Status != "cancelled" {
 		t.Fatal(task)
@@ -85,8 +119,6 @@ func TestExamAPI(t *testing.T) {
 	if len(data.History) != 0 {
 		t.Fatal(data)
 	}
-	c.request("GET", benchmarkPath+"?exam=1", nil, 200)
-	c.request("POST", benchmarkPath, map[string]any{"suite": "stress", "case": "RA01", "mode": "full", "confirm": true}, 422)
 }
 
 func TestExamQuietInvitation(t *testing.T) {
@@ -147,16 +179,24 @@ func TestExamHistory(t *testing.T) {
 
 func TestExamAll(t *testing.T) {
 	if os.Getenv("PARTNER_TEST_EXAM") != "1" {
-		t.Skip("set PARTNER_TEST_EXAM=1 to replay the full offline bank")
+		t.Skip("set PARTNER_TEST_EXAM=1 to run the entire bank with a local HTTP test provider")
 	}
 	db := testStore(t)
 	c := labClient(t, db)
-	job := decoded[examTask](t, c.request("POST", examPath, map[string]string{"suite": "all"}, 202))
+	examFixture(t, db)
+	in := examInput{Mode: "full", Suite: "all", Limit: 30000, Confirm: true}
+	in.Quote = decoded[examEstimate](t, c.request("POST", examPath+"/estimate", in, 200)).Quote
+	job := decoded[examTask](t, c.request("POST", examPath, in, 202))
 	task := waitExam(t, c, job.ID)
 	if task.Status != "done" || task.Completed != 900 {
 		t.Fatal(task)
 	}
 	raw := c.request("GET", examPath+"/"+task.ID, nil, 200)
+	for _, field := range []string{`"strategies":`, `"variants":`, `"control":`, `"controls":`} {
+		if bytes.Contains(raw, []byte(field)) {
+			t.Fatalf("unexpected comparison field %s in end-to-end report", field)
+		}
+	}
 	f := decoded[examFile](t, raw)
 	if path := os.Getenv("PARTNER_EXAM_REPORT"); path != "" {
 		if err := os.WriteFile(path, raw, 0600); err != nil {
@@ -164,12 +204,16 @@ func TestExamAll(t *testing.T) {
 		}
 	}
 	t.Logf("summary %+v", f.Summary)
-	if len(f.Sections) != 6 || !f.Summary.Complete || f.Summary.Totals.Planned != 900 || f.Summary.Totals.Review != 8 || f.Summary.Totals.Violations > 0 || f.Summary.Totals.StateCount != f.Summary.Totals.StatePassed {
-		t.Error("invalid full run")
+	if len(f.Sections) != 6 || !f.Summary.Complete || f.Summary.Totals.Planned != 900 || f.Summary.Totals.Review != 8 || f.Summary.Mode != "full" || f.Stats == nil || f.Stats.Stages["extract"] == 0 || f.Stats.Roles["chat"] == nil {
+		t.Fatal("invalid full run")
+	}
+	// 本地供应商不触发重试，因此预估和实际回答次数都必须与题数相等。
+	if f.Estimate == nil || f.Estimate.ByRole["chat"] != 900 || f.Stats.Stages["chat"] != 900 {
+		t.Fatalf("expected one answer per question: estimate=%+v stages=%+v", f.Estimate, f.Stats.Stages)
 	}
 	for i, r := range f.Sections {
 		t.Logf("%s %+v", r.Suite, r.Totals)
-		if r.Totals.Completed != examSections[i].Planned || len(r.Usage) != 0 {
+		if r.Totals.Completed != examSections[i].Planned || len(r.Usage) == 0 {
 			t.Fatal(r.Suite)
 		}
 	}

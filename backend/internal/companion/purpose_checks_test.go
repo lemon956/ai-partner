@@ -63,6 +63,8 @@ func purposeFixtureRemote(t *testing.T) *httptest.Server {
 
 func purposeFixtureText(ctx context.Context, p Profile, messages []ModelMessage, emit func(string) error) error {
 	switch messages[0].Content {
+	case memoryIntentPrompt:
+		return emit(`{"action":"remember","confidence":1,"information":[{"category":"饮品偏好","quote":"我更喜欢无糖茶"}]}`)
 	case automaticMemoryPrompt:
 		return emit(`{"explicit_intent":true,"operations":[{"action":"upsert","key":"user.drink","content":"用户更喜欢无糖茶","kind":"preference","source_message_ids":["purpose-user"],"confidence":0.98,"importance":0.6}]}`)
 	case conversationSummaryPrompt:
@@ -117,7 +119,7 @@ func TestPurposeSamplesUseActualBindingsWithoutPersonalWrites(t *testing.T) {
 		return purposeFixtureText(ctx, p, m, emit)
 	}))
 	app.VoiceProvider = purposeVoice{asr: &purposeASR{final: true}}
-	for _, role := range []string{"chat", "memory", "summary", "tools", "vision", "image", "stt", "tts", "embedding", "rerank", "realtime_stt", "realtime_tts", "realtime"} {
+	for _, role := range []string{"chat", "information", "memory", "summary", "tools", "vision", "image", "stt", "tts", "embedding", "rerank", "realtime_stt", "realtime_tts", "realtime"} {
 		t.Run(role, func(t *testing.T) {
 			payload := map[string]any{"verification_key": purposeStatuses(t, client)[role].VerificationKey}
 			if role == "stt" || role == "realtime_stt" || role == "realtime" {

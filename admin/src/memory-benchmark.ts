@@ -1,6 +1,6 @@
 import type {Mode,Policy,Report,RetrievalTrace} from './memory-lab.ts';
 
-export interface HistoryStep { day:number;text:string;marker?:string;fresh?:boolean }
+export interface HistoryStep { day:number;text:string;marker?:string;fresh?:boolean;bot?:string }
 export interface Probe {
   day:number;text:string;bot?:string;rubric:string;noise?:number;challenge?:boolean;unknown?:boolean;
   same?:boolean;need?:number[];avoid?:number[];short?:number[];
@@ -21,16 +21,19 @@ export function suiteCases(bank:Catalog,suite:Suite){
   });
 }
 export const questionCount=(cases:CaseInfo[])=>cases.reduce((n,c)=>n+c.probes.length,0);
-export const manualCount=(cases:CaseInfo[])=>cases.reduce((n,c)=>n+c.probes.filter(p=>!p.need?.length&&!p.short?.length&&!p.avoid?.length).length,0);
+export const unscoredCount=(cases:CaseInfo[])=>cases.reduce((n,c)=>n+c.probes.filter(p=>!p.need?.length&&!p.short?.length&&!p.avoid?.length).length,0);
+export type Verdict='pass'|'fail'|'na';
 export interface ProbeResult {
+  judgment?:{write?:Verdict;recall?:Verdict;answer:Verdict;reason:string};
+  merged?:number[];
   trace?:RetrievalTrace;
-  variants?:Record<string,{status:string;duration_ms:number;embedding:string}>;
   id:string;probe:Probe;status:'pass'|'fail'|'review';ranks?:number[];leaks?:number[];short_miss?:number[];
   top:{content?:string;sources:number[]|null;scope:string;decision:string;confidence:number;decay:number}[];
-  reply?:string;control?:string
+  reply?:string
 }
 type ScenarioResult=Omit<CaseInfo,'probes'>&{
-  error?:string;states:{turn:number;expected:string;observed:string[];passed:boolean}[];results:ProbeResult[];
+  decisions?:import('./memory-decisions.ts').FactTrace[];summary_errors?:string[];
+  error?:string;judge_error?:string;states:{turn:number;expected:string;observed:string[];passed:boolean}[];results:ProbeResult[];
 };
 export interface Totals {
   planned:number;completed:number;passed:number;failed:number;review:number;errors:number;
@@ -71,31 +74,6 @@ export function scoreGroups(report:Pick<BenchReport,'suite'|'totals'|'groups'|'c
   }
   const names=new Set([...report.cases.map(c=>c.group),...Object.keys(report.groups)]);
   return [...names].map(name=>({name,rows:report.cases.filter(c=>c.group===name),score:contextScore(report.groups[name])}));
-}
-
-export type Arm='reply'|'control';
-export type Grade='pass'|'fail'|'unclear';
-export type Review={order:Arm[];grades:Partial<Record<Arm,Grade>>};
-// 准备人工复核需要的对照组与记录，原始自动评测结果仍可单独查看。
-export function prepareReview(rows:ProbeResult[],flip:()=>boolean){
-  const result:Record<string,Review>={};
-  for(const row of rows){
-    if(row.reply) result[row.id]={order:!row.control?['reply']:flip()?['reply','control']:['control','reply'],grades:{}};
-  }
-  return result;
-}
-export function reviewStats(reviews:Record<string,Review>){
-  let total=0,rated=0,paired=0,memory=0,control=0,unclear=0,standalone=0;
-  for(const {order,grades} of Object.values(reviews)){
-    for(const arm of order){total++;if(grades[arm])rated++;}
-    if(order.length!==2){standalone++;continue;}
-    if(!grades.reply||!grades.control)continue;
-    if(grades.reply==='unclear'||grades.control==='unclear'){unclear++;continue;}
-    paired++;
-    if(grades.reply==='pass')memory++;
-    if(grades.control==='pass')control++;
-  }
-  return {total,rated,paired,memory,control,unclear,standalone};
 }
 
 export function retrievalSummary(rows:ProbeResult[]){

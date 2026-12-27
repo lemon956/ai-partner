@@ -3,91 +3,18 @@ package companion
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 )
-
-// Each mock is indexed by message ID so repeated text, corrections and
-// delayed periodic extraction all refer to the right piece of evidence.
-type labFixtures map[string]labStep
-
-// 固定样例按场景提供可重复的模型输出，使本地回归主要反映业务逻辑变化。
-func (f labFixtures) Stream(_ context.Context, _ Profile, messages []ModelMessage, emit func(string) error) error {
-	var input struct {
-		ID       string            `json:"request_message_id"`
-		Mode     string            `json:"mode"`
-		Messages []EvidenceMessage `json:"messages"`
-		Known    []Memory          `json:"existing_memories"`
-	}
-	if len(messages) != 2 || json.Unmarshal([]byte(messages[1].Content), &input) != nil {
-		return errors.New("模拟模型输入格式无效")
-	}
-	step := f[input.ID]
-	switch messages[0].Content {
-	case memoryIntentPrompt:
-		action := step.Action
-		if action == "" || action == "periodic" {
-			action = "none"
-		}
-		return emit(string(mustJSON(MemoryIntent{Action: action, Confidence: 1})))
-	case automaticMemoryPrompt:
-		out := MemoryExtraction{ExplicitIntent: input.Mode == "explicit", Operations: []MemoryOperation{}}
-		for _, source := range input.Messages {
-			v, ok := f[source.ID]
-			if !ok || source.Role != "user" {
-				continue
-			}
-			if out.ExplicitIntent {
-				if source.ID != input.ID {
-					continue
-				}
-			} else if v.Action != "periodic" {
-				continue
-			}
-			op := MemoryOperation{Scope: v.Scope, Sensitive: v.Sensitive, Action: "upsert", Key: v.Key, Content: v.Value, Kind: v.Kind, SourceIDs: []string{source.ID}, Confidence: .9, Importance: .6}
-			if v.Confidence > 0 {
-				op.Confidence = v.Confidence
-			}
-			if v.Kind == "episode" {
-				op.Episode = &Episode{Title: boundedText(v.Value, 72), Summary: boundedText(v.Value, 580)}
-			}
-			if v.Action == "forget" || v.Action == "mute" {
-				op.Action = v.Action
-				for _, m := range input.Known {
-					if strings.EqualFold(m.SemanticKey, v.Key) {
-						op.TargetID = m.ID
-						break
-					}
-				}
-				if op.TargetID == "" {
-					continue
-				}
-			}
-			out.Operations = append(out.Operations, op)
-		}
-		return emit(string(mustJSON(out)))
-	case conversationSummaryPrompt:
-		var lines []string
-		for _, m := range input.Messages {
-			if m.Role == "user" {
-				lines = append(lines, m.Content)
-			}
-		}
-		text := []rune(strings.Join(lines, " / "))
-		return emit(string(mustJSON(SummaryResult{Summary: string(text[max(0, len(text)-1800):])})))
-	}
-	return errors.New("未定义模拟模型任务")
-}
 
 type labRunner struct {
 	store        *Store
 	settings     Settings
 	worker       MemoryWorker
 	media        *CompatibleProvider
-	fixtures     labFixtures
+	fixtures     map[string]labStep
 	bot          string
 	conversation string
-	number       int
+	windows      map[string]int
 	lastReply    string
 	previous     []Memory
 }
@@ -98,19 +25,35 @@ func (r *labRunner) turn(ctx context.Context, in labRequest, step labStep, t *la
 	if bot == "" {
 		bot = "a"
 	}
-	if r.conversation == "" || step.Fresh || bot != r.bot {
+	// 标准题库的跨日历史属于同一个机器人窗口。考题的空白短期上下文在 probeConversation 单独构造。
+	singleChat := in.fixture == nil
+	if r.conversation == "" || (step.Fresh && !singleChat) || bot != r.bot {
 		r.bot = bot
-		c, err := r.store.createCompanionConversation(ctx, "chat", "lab_"+bot, nil)
+		var snapshot []byte
+		if singleChat {
+			snapshot = []byte("{}") // 仅使用合成身份，复用正式窗口的幂等创建逻辑。
+		}
+		c, err := r.store.createCompanionConversation(ctx, "chat", "lab_"+bot, snapshot)
 		if err != nil {
 			return err
 		}
-		r.number++
+		if r.windows == nil {
+			r.windows = make(map[string]int)
+		}
+		if r.windows[c.ID] == 0 {
+			r.windows[c.ID] = len(r.windows) + 1
+		}
 		r.conversation = c.ID
 		r.lastReply = ""
 	}
-	t.Conversation = r.number
+	t.Conversation = r.windows[r.conversation]
+	// 仅自定义场景可显式排除本轮短期提示。用于写入的对话仍归原机器人。
+	isolate := singleChat && !in.scriptedHistory && step.Fresh
+	if isolate {
+		r.lastReply = ""
+	}
 	cfg := r.settings
-	if in.Mode == "full" {
+	if !in.scriptedHistory && in.fixture == nil {
 		actor := cfg.Profile("chat")
 		actor.purpose = "lab_user"
 		actor.MaxOutputTokens = min(512, actor.MaxOutputTokens)
@@ -129,7 +72,9 @@ func (r *labRunner) turn(ctx context.Context, in labRequest, step labStep, t *la
 		return err
 	}
 	t.sourceID = user.ID
-	r.fixtures[user.ID] = step
+	if r.fixtures != nil {
+		r.fixtures[user.ID] = step
+	}
 	if step.Distractors > 0 {
 		// This fixture competes at retrieval only. Never enqueue hundreds of real embeddings.
 		_, err = r.store.db.ExecContext(ctx, `INSERT INTO memories(id,content,kind,status,created_at,updated_at,search_tokens,last_confirmed_at)
@@ -142,7 +87,14 @@ func (r *labRunner) turn(ctx context.Context, in labRequest, step labStep, t *la
 	if in.exam != nil {
 		media = nil
 	} // Keep history fixed. Score remote retrieval only on probes.
-	messages, hits, err := BuildContextWithProvider(context.WithValue(ctx, traceKey{}, &t.Trace), r.store, cfg, r.conversation, t.Text, media)
+	contextID := r.conversation
+	if isolate {
+		contextID, err = r.probeConversation(ctx, benchmarkProbe{Text: t.Text, Bot: bot})
+		if err != nil {
+			return err
+		}
+	}
+	messages, hits, err := BuildContextWithProvider(context.WithValue(ctx, traceKey{}, &t.Trace), r.store, cfg, contextID, t.Text, media)
 	if err != nil {
 		return err
 	}
@@ -162,7 +114,7 @@ func (r *labRunner) turn(ctx context.Context, in labRequest, step labStep, t *la
 	}
 	t.check(step)
 	t.Reply = "收到。"
-	if in.Mode == "full" {
+	if !in.scriptedHistory && in.fixture == nil {
 		reply, err := collect(ctx, r.media, cfg.Profile("chat"), messages)
 		if err != nil || strings.TrimSpace(reply) == "" {
 			return ProviderError("陪伴对话生成失败，请检查对话模型与预算")
@@ -247,12 +199,46 @@ func (r *labRunner) drain(ctx context.Context, t *labTurn) error {
 			return nil
 		}
 		t.Jobs = append(t.Jobs, job.Kind)
+		// 仅实验库恢复虚构原话。正式追踪不保存片段，任务提交后原文位置即清除。
+		var excerpts []factRef
+		if job.Kind == "periodic" || job.Kind == "explicit" {
+			messages, e := r.store.memoryJobMessages(ctx, *job)
+			if e != nil {
+				return e
+			}
+			excerpts = indexFacts(messages)
+		}
 		if _, err := r.worker.runMemoryJob(ctx, *job, r.settings); err != nil {
 			return err
 		}
 		var state, reason string
-		if err := r.store.db.QueryRowContext(ctx, "SELECT state,COALESCE(error,'') FROM jobs WHERE id=$1", job.ID).Scan(&state, &reason); err != nil {
+		var facts []byte
+		if err := r.store.db.QueryRowContext(ctx, "SELECT state,COALESCE(error,''),result->'facts' FROM jobs WHERE id=$1", job.ID).Scan(&state, &reason, &facts); err != nil {
 			return err
+		}
+		if len(facts) > 0 {
+			var items []factResult
+			if err := json.Unmarshal(facts, &items); err != nil {
+				return err
+			}
+			t.facts = append(t.facts, items...)
+			for i, r := range items {
+				d := r.trace()
+				if i < len(excerpts) && excerpts[i].ID == r.ID && excerpts[i].Source == r.Source {
+					span := excerpts[i].span
+					// 编号仅在本批次有效，严格按原来源匹配，绝不采纳模型生成的解释。
+					if r.Source == t.sourceID && span.Start >= 0 && span.End <= len(t.Text) {
+						text := []rune(t.Text[span.Start:span.End])
+						d.Excerpt = string(text[:min(len(text), 48)])
+					}
+				}
+				t.Decisions = append(t.Decisions, d)
+			}
+		}
+		// 摘要失败只使本次评测降级，不丢弃已完成的事实与后续召回结果。
+		if job.Kind == "summary" && reason != "" {
+			t.SummaryError = reason
+			continue
 		}
 		// An intent can promote the same job to a pending explicit extraction.
 		if reason != "" {

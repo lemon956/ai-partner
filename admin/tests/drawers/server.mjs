@@ -18,6 +18,7 @@ const snapshot=()=>writeFile(stateFile,JSON.stringify({catalog,writes,library},n
 await snapshot();
 const server=await createServer({configFile:false,root:fixture,cacheDir:path.join(root,'.build/drawer-vite-cache'),plugins:[react(),{name:'fixture-api',configureServer(server){server.middlewares.use(async(req,res,next)=>{const url=new URL(req.url,'http://fixture');if(!url.pathname.startsWith('/api/')&&!url.pathname.startsWith('/__test/'))return next();let text='';for await(const chunk of req)text+=chunk;const body=text?JSON.parse(text):{};let value;
  if(url.pathname==='/api/admin/catalog'){if(req.method==='PUT'){if(body.models.some(m=>m.name==='TEST-保存失败')){res.statusCode=422;value={detail:'合成保存失败，请修改后重试'};writes.push({path:url.pathname,status:422});}else{catalog={...body,revision:catalog.revision+1};writes.push({path:url.pathname,status:200});value=catalog;}}else value=catalog;}
+ else if(url.pathname==='/api/admin/routing/preview')value={roles:{}};
  else if(url.pathname==='/api/admin/service-presets')value=options;
  else if(url.pathname==='/__test/secrets'){writes.push({path:url.pathname,names:body.names});value={ok:true};}
  else if(url.pathname==='/api/admin/volcengine/models/discover')value={discovery_id:'test-discovery',endpoint_id:'test-api',revision:catalog.revision,models:[{id:'discovered-model',name:'TEST-探测模型',domain:'test',status:'ready',capabilities:['chat'],context_window:32000,max_output_tokens:2048,already_added:false,addable:true}],truncated:false};

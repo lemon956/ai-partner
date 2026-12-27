@@ -78,8 +78,6 @@ details[open]>summary .paper-missed {display:none}
   .paper-donut strong {font-size:25px}
 }
 .memory-lab .exam-shelves>details>summary {grid-template-columns:8.25em minmax(0,1fr) auto auto}
-.memory-lab .exam-page .paper-start strong {font-size:21px}
-.memory-lab .exam-page .paper-start>div>button {padding-left:0}
 .exam-page .exam-shelves>details[open]>summary>span {visibility:visible}
 .exam-preview a {color:var(--accent-text);font-size:13px;text-underline-offset:3px}
 .memory-lab .exam-preview {background:#f6f9f5;border-radius:16px;padding:8px 16px 12px;margin:0 0 12px}
@@ -117,11 +115,8 @@ details[open]>summary .paper-missed {display:none}
   .memory-lab .exam-preview {padding:5px}
 }
 
-.exam-models {background:white;border-radius:20px;min-width:0}
-.exam-models>summary {display:flex;align-items:center;gap:12px;cursor:pointer;padding:17px 21px;font-weight:600;color:#275745;list-style:none}
-.exam-models>summary small {margin-left:auto;font-weight:400}
-.exam-models[open]>summary svg {transform:rotate(180deg)}
-.exam-models[open]>summary {border-bottom:1px solid var(--lab-wash)}
+.memory-lab .exam-setup h3 {font-size:20px}
+.memory-lab .exam-setup > p {margin:0}
 .exam-choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:16px}
 .exam-choices label,.exam-choices :is(input,select) {min-width:0;width:100%}
 .exam-estimate,.exam-model-report {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
@@ -131,7 +126,15 @@ details[open]>summary .paper-missed {display:none}
 .exam-model-report table {width:100%;white-space:nowrap}
 .exam-model-report .lab-scroll {min-width:0;overflow:auto}
 @media(max-width:520px){
-  .exam-models>summary {font-size:14px;gap:6px;padding:16px 12px;flex-wrap:wrap}
-  .exam-models>summary small {font-size:11px}
   .exam-estimate {padding:14px}
 }
+
+.exam-options {display:grid;gap:10px}
+.exam-options input[type=checkbox] {flex:none;width:17px;height:17px}
+.exam-model-report td:nth-child(2) {white-space:normal;min-width:10em;max-width:24em}
+.exam-stages summary,.exam-state summary {cursor:pointer;padding-block:6px}
+.exam-state small {overflow-wrap:anywhere}
+.exam-stages>div {display:grid;align-items:center;grid-template-columns:6em 4em 1fr 6em;gap:8px;margin:8px 0;font-variant-numeric:tabular-nums;font-size:.9em}
+.exam-stages .paper-track {background:var(--lab-wash)}
+.exam-stages>div>span:last-child {text-align:right}
+.exam-judgments {padding:16px;background:var(--lab-wash);border-radius:16px}

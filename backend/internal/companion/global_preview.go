@@ -12,6 +12,8 @@ type globalPreview struct {
 	Trace  *routeTrace                `json:"trace,omitempty"`
 }
 type routingOverview struct {
+	Matches    []string `json:"matches"` // 供编辑器选用的模型，包含尚未加入调用顺序的模型。
+	DefaultID  string   `json:"default_id,omitempty"`
 	Mode       string   `json:"mode"`
 	Strategy   string   `json:"strategy,omitempty"`
 	Candidates []string `json:"candidates"`
@@ -59,6 +61,16 @@ func (s *Server) previewGlobalRouting(w http.ResponseWriter, r *http.Request) er
 	observed := map[string]bool{}
 	for _, role := range modelRoles {
 		row := routingOverview{Mode: v.Bindings[role].Mode, Candidates: []string{}, Order: []string{}, Limit: 1}
+		row.Matches = []string{}
+		row.DefaultID = v.configuredID(role)
+		req := requirement(role)
+		for _, m := range v.Profiles {
+			if m.Supports(req.Capability) {
+				if candidate, _ := v.globalCandidate(m, req, v.Bindings[role]); candidate.ID != "" {
+					row.Matches = append(row.Matches, m.ID)
+				}
+			}
+		}
 		if v.useGlobal(role) {
 			plan := v.globalPlan(role)
 			if row.Mode == "" {

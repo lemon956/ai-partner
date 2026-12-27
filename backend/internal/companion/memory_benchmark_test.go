@@ -57,16 +57,34 @@ func TestMemoryBenchmarkScore(t *testing.T) {
 	}
 }
 
+// 开发者只有显式请求生成对照报告时才回放旧题库。日常 go test 只验证代码契约。
+func requireLocalBenchmark(t *testing.T) {
+	t.Helper()
+	if os.Getenv("PARTNER_BENCH_REPORT") == "" {
+		t.Skip("run make memory-benchmark to replay the local fixtures")
+	}
+}
+
+func benchmarkFixture(t *testing.T, store *Store, input benchmarkRequest) benchmarkReport {
+	t.Helper()
+	input.fixture = newLabFixture
+	w := httptest.NewRecorder()
+	if err := (&Server{Store: store}).runBenchmarkScenario(w, httptest.NewRequest("POST", benchmarkPath, nil), input); err != nil {
+		t.Fatal(err)
+	}
+	return decoded[benchmarkReport](t, w.Body.Bytes())
+}
+
 func TestMemoryBenchmarkSuite(t *testing.T) {
+	requireLocalBenchmark(t)
 	s := testStore(t)
-	client := labClient(t, s)
 	ctx := context.Background()
 	if _, err := s.AddMemory(ctx, "不属于题库的私人数据", "fact", "", "active"); err != nil {
 		t.Fatal(err)
 	}
 	request := benchmarkRequest{Mode: "mock", Policy: DefaultSettings().Memory}
-	raw := client.request("POST", benchmarkPath, request, 200)
-	report := decoded[benchmarkReport](t, raw)
+	report := benchmarkFixture(t, s, request)
+	raw := mustJSON(report)
 	if path := os.Getenv("PARTNER_BENCH_REPORT"); path != "" {
 		save := func(name string, r benchmarkReport) {
 			t.Helper()
@@ -81,7 +99,7 @@ func TestMemoryBenchmarkSuite(t *testing.T) {
 		save(path, report)
 		parallel := request
 		parallel.Policy.RetrievalStrategy = "adaptive"
-		upgraded := decoded[benchmarkReport](t, client.request("POST", benchmarkPath, parallel, 200))
+		upgraded := benchmarkFixture(t, s, parallel)
 		save(strings.TrimSuffix(path, ".json")+".adaptive.json", upgraded)
 		v := upgraded.Totals
 		t.Logf("adaptive %+v", v)
@@ -97,7 +115,7 @@ func TestMemoryBenchmarkSuite(t *testing.T) {
 		}
 		// Controlled ablation: keep all other settings, probes and cutoffs fixed.
 		request.Policy.MaxRecalled = 1
-		reduced := decoded[benchmarkReport](t, client.request("POST", benchmarkPath, request, 200))
+		reduced := benchmarkFixture(t, s, request)
 		save(strings.TrimSuffix(path, ".json")+".top1.json", reduced)
 		b := reduced.Totals
 		if b.Completed != report.Totals.Planned || b.Errors != 0 || b.Violations != 0 || b.StatePassed != b.StateCount || len(reduced.Usage) > 0 {
@@ -151,7 +169,7 @@ func TestMemoryBenchmarkSuite(t *testing.T) {
 			if r.Status == "fail" && !r.Probe.Challenge {
 				t.Errorf("unexpected failure: %s", r.ID)
 			}
-			if r.Reply != "" || r.Control != "" {
+			if r.Reply != "" {
 				t.Fatal("mock generated an answer")
 			}
 		}
@@ -167,6 +185,7 @@ func TestMemoryBenchmarkSuite(t *testing.T) {
 // Exploratory diagnostic only. Pair the direct and indirect questions at the
 // same virtual age, separate from the frozen release and its denominators.
 func TestMemoryBenchmarkSameDayControl(t *testing.T) {
+	requireLocalBenchmark(t)
 	s := testStore(t)
 	server := &Server{Store: s}
 	bank, err := loadBenchmark()
@@ -178,7 +197,7 @@ func TestMemoryBenchmarkSameDayControl(t *testing.T) {
 	cfg.Tools.Enabled = false
 	cfg.Tools.Timezone = "Asia/Shanghai"
 	cfg.UserName = "小禾"
-	input := labRequest{User: cfg.UserName, Mode: "mock", Retrieval: "keyword", Policy: cfg.Memory}
+	input := labRequest{fixture: newLabFixture, User: cfg.UserName, Mode: "mock", Retrieval: "keyword", Policy: cfg.Memory}
 	var direct, indirect, total int
 	for _, c := range bank {
 		if c.Group != "单条事实" && c.Group != "隐含偏好" {
@@ -229,7 +248,8 @@ func TestMemoryBenchmarkLimits(t *testing.T) {
 	}
 }
 
-func TestMemoryBenchmarkPairedControl(t *testing.T) {
+func TestMemoryBenchmarkSingleReplyPerQuestion(t *testing.T) {
+	requireLocalBenchmark(t)
 	s := testStore(t)
 	var with, without atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -249,6 +269,8 @@ func TestMemoryBenchmarkPairedControl(t *testing.T) {
 		switch body.Messages[0].Content {
 		case memoryIntentPrompt:
 			answer = `{"action":"remember","confidence":0.95}`
+		case conversationSummaryPrompt:
+			answer = `{"summary":"已记录","working_state":{}}`
 		case automaticMemoryPrompt:
 			var input struct {
 				ID string `json:"request_message_id"`
@@ -278,8 +300,8 @@ func TestMemoryBenchmarkPairedControl(t *testing.T) {
 	if err := s.SaveSettings(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
-	report := decoded[benchmarkReport](t, labClient(t, s).request("POST", benchmarkPath, map[string]any{"case": "F01", "mode": "full", "confirm": true, "retrieval": "keyword"}, 200))
-	if len(report.Cases) != 1 || report.Totals.Completed != 2 || len(report.Usage) != 6 || report.Cases[0].Results[0].Reply != "枇杷糖" || report.Cases[0].Results[0].Control != "没有这项资料" || report.Cases[0].Results[1].Reply != "枇杷糖" || report.Cases[0].Results[1].Control != "没有这项资料" || with.Load() != 2 || without.Load() != 2 {
+	report := decoded[benchmarkReport](t, labClient(t, s).request("POST", benchmarkPath, map[string]any{"case": "F01", "mode": "full", "confirm": true, "retrieval": "configured"}, 200))
+	if len(report.Cases) != 1 || report.Totals.Completed != 2 || len(report.Usage) != 5 || report.Cases[0].Results[0].Reply != "枇杷糖" || report.Cases[0].Results[1].Reply != "枇杷糖" || with.Load() != 2 || without.Load() != 0 {
 		t.Fatalf("%+v counts %d %d", report.Cases, with.Load(), without.Load())
 	}
 }

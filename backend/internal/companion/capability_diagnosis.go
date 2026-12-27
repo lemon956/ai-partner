@@ -22,8 +22,8 @@ type CapabilityDiagnosis struct {
 	CheckedAt   string   `json:"checked_at"`
 }
 
-var diagnosisNames = map[string]string{"video_understanding": "视频理解", "video": "视频生成", "chat": "文字对话", "vision": "图片理解", "image": "图片生成", "stt": "录音转文字", "tts": "文字转语音", "audio_generation": "音频生成", "realtime": "实时通话", "memory": "长期记忆", "embedding": "记忆向量检索", "rerank": "召回重排", "summary": "会话摘要", "search": "网络搜索", "calendar": "日历与设备同步", "notification": "页面外推送", "mcp": "外部工具扩展", "clock": "当前时间", "external": "其他外部能力"}
-var diagnosisOrder = []string{"video_understanding", "video", "chat", "vision", "image", "stt", "tts", "audio_generation", "realtime", "memory", "embedding", "rerank", "summary", "search", "calendar", "notification", "mcp", "clock", "external"}
+var diagnosisNames = map[string]string{"video_understanding": "视频理解", "video": "视频生成", "chat": "文字对话", "vision": "图片理解", "image": "图片生成", "stt": "录音转文字", "tts": "文字转语音", "audio_generation": "音频生成", "realtime": "实时通话", "information": "信息提取与意图判断", "memory": "长期记忆", "embedding": "记忆向量检索", "rerank": "召回重排", "summary": "会话摘要", "search": "网络搜索", "calendar": "日历与设备同步", "notification": "页面外推送", "mcp": "外部工具扩展", "clock": "当前时间", "external": "其他外部能力"}
+var diagnosisOrder = []string{"video_understanding", "video", "chat", "vision", "image", "stt", "tts", "audio_generation", "realtime", "information", "memory", "embedding", "rerank", "summary", "search", "calendar", "notification", "mcp", "clock", "external"}
 
 // 对照用途开关、模型绑定和外部依赖逐项诊断，供对话提示和状态接口共用。
 func (s *Server) diagnoseCapabilities(ctx context.Context, settings Settings, names []string, platform string) ([]CapabilityDiagnosis, error) {
@@ -88,7 +88,7 @@ func (s *Server) diagnoseCapabilities(ctx context.Context, settings Settings, na
 			}
 		}
 		switch name {
-		case "memory":
+		case "information", "memory":
 			if !settings.Memory.Enabled {
 				add("settings.memory.enabled", "在后台记忆设置中启用自动记忆。")
 			}

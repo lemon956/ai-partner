@@ -1,3 +1,4 @@
+"""手动复核历史评测脚本的统计结果，仅由开发者在本地运行。"""
 import json
 import unittest
 from memory_benchmark import BANK, compare, summarize

@@ -1,7 +1,7 @@
 import type {CapabilityStatus} from '../../shared/usage.ts';
 export const overviewGroups=[
  {id:'chat',name:'日常对话',description:'文字聊天与上下文',roles:['chat']},
- {id:'memory',name:'记忆',description:'长期记忆、摘要与检索',roles:['memory','summary','embedding','rerank']},
+ {id:'memory',name:'记忆',description:'长期记忆、摘要与检索',roles:['information','memory','summary','embedding','rerank']},
  {id:'voice',name:'语音与音频',description:'语音消息、声音创作与实时电话',roles:['realtime','stt','tts','audio_generation','realtime_stt','realtime_tts']},
  {id:'image',name:'图片',description:'理解图片与生成图片',roles:['vision','image']},
  {id:'video',name:'视频',description:'原视频理解与异步生成',roles:['video_understanding','video']},
@@ -15,7 +15,7 @@ export function overviewIssues(statuses:Record<string,CapabilityStatus>){
 export type OverviewTarget='apis'|'bindings'|'models'|'usage'|'memory'|'tools'|'voice';
 // 按问题所属的配置位置确定跳转页面，便于从未通过的功能直接定位到编辑入口。
 export function overviewTarget(role:string,status:CapabilityStatus):OverviewTarget{
- if(status.state==='disabled')return role==='memory'||role==='summary'?'memory':role==='tools'?'tools':'models';
+ if(status.state==='disabled')return role==='information'||role==='memory'||role==='summary'?'memory':role==='tools'?'tools':'models';
  if(status.state==='needs_key')return 'apis';
  if(!status.model_id||status.state==='unconfigured')return 'bindings';
  return 'models';

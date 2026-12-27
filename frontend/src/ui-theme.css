@@ -189,7 +189,6 @@ label { color: var(--text-secondary); font-size: 14px; }
 .short-memory { border: 1px solid var(--border); padding: 13px; margin-top: 22px; border-radius: var(--radius-md); background: var(--bg-inset); color: var(--text-secondary); font-size: 12px; }
 .short-memory summary { cursor: pointer; font-weight: 550; }
 .short-memory p { line-height: 1.85; }
-.pending-note { background: var(--warning-bg); color: var(--warning-text); }
 .memory-panel-dialog { width: min(420px, calc(100vw - 32px)); }
 .memory-panel-dialog .memory-panel-content { min-height: 350px; }
 
@@ -210,7 +209,6 @@ label { color: var(--text-secondary); font-size: 14px; }
 .memory-card-top { gap: 8px; margin-bottom: 16px; }
 .memory-card-top time { color: var(--text-muted); font-size: 11px; margin-left: auto; }
 .memory-kind { color: var(--accent-text); background: var(--accent-soft); border-radius: var(--radius-sm); font-size: 11px; padding: 3px 8px; }
-.memory-kind.pending { color: var(--warning-text); background: var(--warning-bg); }
 .memory-core { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-size: 11px; }
 .memory-card > p { color: var(--text-primary); font-size: 16px; line-height: 1.85; margin-bottom: 20px; }
 .memory-details { margin-top: auto; }

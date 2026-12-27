@@ -186,7 +186,7 @@ func catalogFromSettings(s Settings) ModelCatalog {
 		if b, ok := s.Bindings[role]; ok {
 			c.Bindings[role] = b
 		} else {
-			if s.routerBinding(role).RouterID != "" {
+			if role == "information" || s.routerBinding(role).RouterID != "" {
 				c.Bindings[role] = ModelBinding{}
 			} else {
 				c.Bindings[role] = ModelBinding{ModelID: s.configuredID(role)}
@@ -515,6 +515,7 @@ func (p *MemoryPolicy) UnmarshalJSON(data []byte) error {
 	if err := d.Decode(&v); err != nil {
 		return err
 	}
+	// 同一结构也用于已归档的评测，保留当时的实际轮数。正式设置由 Settings.Validate 统一覆盖。
 	*p = MemoryPolicy(v)
 	return nil
 }
@@ -525,7 +526,7 @@ func (p *MemoryPolicy) Validate() error {
 		return fmt.Errorf("记忆召回策略无效")
 	}
 	if p.ExtractionInterval == 0 {
-		p.ExtractionInterval = 4
+		p.ExtractionInterval = chatExtractionTurns
 	}
 	if p.ContextTokens == 0 {
 		p.ContextTokens = 20000
@@ -539,8 +540,8 @@ func (p *MemoryPolicy) Validate() error {
 	if p.MinimumConfidence == 0 {
 		p.MinimumConfidence = .75
 	}
-	if p.ExtractionInterval < 3 || p.ExtractionInterval > 5 || p.ContextTokens < 512 || p.ContextTokens > 100000 || !finite(p.DecayBeta) || p.DecayBeta <= 0 || p.DecayBeta > 3 || !finite(p.EventStabilityDays) || p.EventStabilityDays < 1 || p.EventStabilityDays > 36500 || !finite(p.MinimumConfidence) || p.MinimumConfidence < .5 || p.MinimumConfidence > 1 || !finite(p.RecallThreshold) || p.RecallThreshold < 0 || p.RecallThreshold > 1 {
-		return errors.New("记忆周期须为 3–5 轮，请检查预算、置信度与衰减参数")
+	if (p.ExtractionInterval != 1 && (p.ExtractionInterval < 3 || p.ExtractionInterval > 5)) || p.ContextTokens < 512 || p.ContextTokens > 100000 || !finite(p.DecayBeta) || p.DecayBeta <= 0 || p.DecayBeta > 3 || !finite(p.EventStabilityDays) || p.EventStabilityDays < 1 || p.EventStabilityDays > 36500 || !finite(p.MinimumConfidence) || p.MinimumConfidence < .5 || p.MinimumConfidence > 1 || !finite(p.RecallThreshold) || p.RecallThreshold < 0 || p.RecallThreshold > 1 {
+		return errors.New("请检查记忆整理周期、上下文预算、置信度与衰减参数")
 	}
 	return nil
 }

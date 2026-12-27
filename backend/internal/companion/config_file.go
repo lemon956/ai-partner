@@ -192,9 +192,16 @@ func encodeDocument(document FileDocument) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var object any
+	var object map[string]any
 	if err := json.Unmarshal(raw, &object); err != nil {
 		return nil, err
+	}
+	// 旧文件仍可读取，重新导出时省去由程序统一计算的窗口参数。
+	if settings, ok := object["settings"].(map[string]any); ok {
+		if memory, ok := settings["memory"].(map[string]any); ok {
+			delete(memory, "extraction_interval")
+			delete(memory, "history_messages")
+		}
 	}
 	var output bytes.Buffer
 	encoder := yaml.NewEncoder(&output)

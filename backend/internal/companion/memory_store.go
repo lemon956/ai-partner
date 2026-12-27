@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const memoryColumns = `m.id,m.content,m.kind,m.status,m.source_message_id,m.created_at,m.updated_at,s.content,s.conversation_id,
+const memoryColumns = `m.id,m.content,m.kind,m.status,m.source_message_id,m.created_at,m.updated_at,COALESCE(s.memory_excerpt,s.content),s.conversation_id,
  m.semantic_key,m.confidence,m.importance,m.stability_days,m.pinned,m.last_confirmed_at,m.occurred_at,m.valid_from,m.valid_to,m.version,m.scope,m.companion_id,m.use_policy,m.sensitive,m.episode,COALESCE((SELECT e.status FROM life_events e WHERE e.id=m.id AND e.memory_version=m.version),m.event_status)`
 
 func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
@@ -33,9 +33,14 @@ func enqueuePeriodic(ctx context.Context, tx *sql.Tx, conversationID string, int
 	if err := tx.QueryRowContext(ctx, "SELECT memory_checkpoint FROM conversations WHERE id=$1 FOR UPDATE", conversationID).Scan(&checkpoint); err != nil {
 		return false, err
 	}
+	// 已完成的静默、遗忘和跳过请求也占一轮。计数与提取权限分开，不把指令正文交给周期任务。
 	var count, unresolved int
 	var end int64
-	if err := tx.QueryRowContext(ctx, `SELECT count(*),COALESCE(max(sequence),0),count(*) FILTER (WHERE memory_intent_pending) FROM (SELECT sequence,memory_intent_pending FROM messages WHERE conversation_id=$1 AND role='user' AND turn_completed AND sequence>$2 ORDER BY sequence LIMIT $3) pending`, conversationID, checkpoint, interval).Scan(&count, &end, &unresolved); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*),COALESCE(max(sequence),0),count(*) FILTER (WHERE memory_intent_pending) FROM (SELECT sequence,memory_intent_pending FROM messages m WHERE conversation_id=$1 AND role='user' AND turn_completed AND sequence>$2
+ AND (memory_allowed=1 OR EXISTS (SELECT 1 FROM jobs j WHERE j.source_message_id=m.id AND j.state='completed'
+  AND ((j.kind='intent' AND j.result->>'outcome'='skip') OR (j.kind='explicit' AND j.payload->>'action' IN ('forget','mute')
+  AND j.result->>'outcome' IN ('applied','needs_clarification')))))
+ ORDER BY sequence LIMIT $3) pending`, conversationID, checkpoint, interval).Scan(&count, &end, &unresolved); err != nil {
 		return false, err
 	}
 	// 轮数不足或窗口中仍有待判断的消息时先等待，避免显式的遗忘指令晚于批量入库。
@@ -120,11 +125,14 @@ func (s *Store) ConversationMemoryState(ctx context.Context, id string) (Convers
 }
 
 type EvidenceMessage struct {
-	ID        string `json:"id"`
-	Role      string `json:"role"`
-	Content   string `json:"content"`
-	CreatedAt string `json:"created_at"`
-	Sequence  int64  `json:"sequence"`
+	ID          string            `json:"id"`
+	Role        string            `json:"role"`
+	Content     string            `json:"content"`
+	CreatedAt   string            `json:"created_at"`
+	Sequence    int64             `json:"sequence"`
+	Information []turnInformation `json:"information,omitempty"`
+	retry       bool
+	pending     bool // 仅服务端认定可操作的、尚未被整理的用户原话
 }
 
 func (s *Store) memoryJobMessages(ctx context.Context, job Job) ([]EvidenceMessage, error) {
@@ -147,11 +155,18 @@ func (s *Store) memoryJobMessagesFor(ctx context.Context, job Job, summary bool)
 		}
 		start--
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT m.id,m.role,m.content,m.created_at,m.sequence FROM messages m
- LEFT JOIN messages u ON u.id=m.turn_user_id WHERE m.conversation_id=$1 AND m.sequence>$2 AND m.sequence<=$3
- AND NOT m.memory_hidden AND m.status IN ('completed','interrupted') AND m.content<>''
+	rows, err := s.db.QueryContext(ctx, `SELECT m.id,m.role,COALESCE(m.memory_excerpt,m.content),m.created_at,m.sequence,
+ CASE WHEN NOT $5 AND m.role='user' AND m.memory_excerpt IS NULL AND ($4='periodic' OR ($4='explicit' AND m.id=$6)) THEN CASE WHEN $4='periodic' THEN COALESCE(m.memory_retry,m.memory_information) ELSE m.memory_information END END,
+ ($4='periodic' AND NOT $5 AND m.memory_retry IS NOT NULL),
+ ($4='explicit' AND m.sequence<$3 AND `+pendingEligibleSQL+`) FROM messages m
+ LEFT JOIN messages u ON u.id=m.turn_user_id WHERE m.conversation_id=$1 AND (m.sequence>$2 OR ($4='periodic' AND NOT $5 AND m.memory_retry IS NOT NULL AND m.memory_excerpt IS NULL)) AND m.sequence<=$3
+ AND NOT m.memory_hidden AND m.status IN ('completed','interrupted') AND COALESCE(m.memory_excerpt,m.content)<>''
 	 AND ((m.role='user' AND (m.memory_allowed=1 OR ($5 AND EXISTS(SELECT 1 FROM jobs j WHERE j.source_message_id=m.id AND j.kind='intent' AND j.state='completed' AND j.result->>'outcome'='skip'))) AND ($4='intent' OR ($4='explicit' AND m.sequence=$3) OR NOT m.memory_intent_pending)) OR (m.role='assistant' AND (u.memory_allowed=1 OR ($5 AND EXISTS(SELECT 1 FROM jobs j WHERE j.source_message_id=u.id AND j.kind='intent' AND j.state='completed' AND j.result->>'outcome'='skip'))) AND ($4='intent' OR NOT u.memory_intent_pending)))
-	 AND ($4 IN ('explicit','intent') OR (m.role='user' AND m.turn_completed) OR (m.role='assistant' AND u.turn_completed)) ORDER BY m.sequence`, job.ConversationID, start, job.EndSequence, job.Kind, summary)
+	 AND ($4 IN ('explicit','intent') OR (m.role='user' AND m.turn_completed) OR (m.role='assistant' AND u.turn_completed))
+	 AND ($5 OR $4<>'periodic' OR m.memory_retry IS NOT NULL OR NOT EXISTS (
+	  SELECT 1 FROM jobs handled WHERE handled.source_message_id=COALESCE(m.turn_user_id,m.id)
+	  AND handled.kind='explicit' AND handled.state='completed' AND handled.result->>'outcome' IN ('applied','needs_clarification')
+	 )) ORDER BY m.sequence`, job.ConversationID, start, job.EndSequence, job.Kind, summary, job.SourceMessageID)
 	if err != nil {
 		return nil, err
 	}
@@ -160,10 +175,12 @@ func (s *Store) memoryJobMessagesFor(ctx context.Context, job Job, summary bool)
 	for rows.Next() {
 		var m EvidenceMessage
 		var at time.Time
-		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &at, &m.Sequence); err != nil {
+		var information []byte
+		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &at, &m.Sequence, &information, &m.retry, &m.pending); err != nil {
 			return nil, err
 		}
 		m.CreatedAt = stamp(at)
+		m.Information = turnInformationFor(m.Content, information)
 		// Assistant text only supplies referents; user evidence is never truncated.
 		if m.Role == "assistant" && len([]rune(m.Content)) > 600 {
 			m.Content = string([]rune(m.Content)[:600]) + "[回复节选]"
@@ -175,24 +192,30 @@ func (s *Store) memoryJobMessagesFor(ctx context.Context, job Job, summary bool)
 
 // MemoryOperation 描述一次候选变更。指向已有事实时还要核对目标标识、所属角色和证据来源。
 type MemoryOperation struct {
-	Hints       MemoryHints `json:"hints,omitempty"`
-	Scope       string      `json:"scope,omitempty"`
-	Sensitive   bool        `json:"sensitive,omitempty"`
-	Episode     *Episode    `json:"episode,omitempty"`
-	EventStatus string      `json:"event_status,omitempty"`
-	Action      string      `json:"action"`
-	TargetID    string      `json:"target_id,omitempty"`
-	Key         string      `json:"key"`
-	Content     string      `json:"content"`
-	Kind        string      `json:"kind"`
-	SourceIDs   []string    `json:"source_message_ids"`
-	Confidence  float64     `json:"confidence"`
-	Importance  float64     `json:"importance"`
-	OccurredAt  *string     `json:"occurred_at,omitempty"`
-	ValidFrom   *string     `json:"valid_from,omitempty"`
-	ValidTo     *string     `json:"valid_to,omitempty"`
+	invalid     bool
+	FactIDs     []string          `json:"fact_ids,omitempty"`
+	pending     *pendingStatement // 只能由本轮候选表解析，模型不能指定数据库标识或改写原文。
+	Hints       MemoryHints       `json:"hints,omitempty"`
+	Scope       string            `json:"scope,omitempty"`
+	Sensitive   bool              `json:"sensitive,omitempty"`
+	Episode     *Episode          `json:"episode,omitempty"`
+	EventStatus string            `json:"event_status,omitempty"`
+	Action      string            `json:"action"`
+	TargetID    string            `json:"target_id,omitempty"`
+	Key         string            `json:"key"`
+	Content     string            `json:"content"`
+	Kind        string            `json:"kind"`
+	SourceIDs   []string          `json:"source_message_ids"`
+	Confidence  float64           `json:"confidence"`
+	Importance  float64           `json:"importance"`
+	OccurredAt  *string           `json:"occurred_at,omitempty"`
+	ValidFrom   *string           `json:"valid_from,omitempty"`
+	ValidTo     *string           `json:"valid_to,omitempty"`
 }
 type MemoryExtraction struct {
+	enqueueSummary bool
+	facts          []factResult
+	Decisions      []factDecision    `json:"decisions,omitempty"`
 	ExplicitIntent bool              `json:"explicit_intent"`
 	Operations     []MemoryOperation `json:"operations"`
 }
@@ -203,6 +226,9 @@ type SummaryResult struct {
 
 // 先校验整批模型输出，再进入写事务，避免只应用一半更新就遇到无效字段。
 func validateExtraction(output MemoryExtraction, messages []EvidenceMessage) error {
+	if output.Operations == nil {
+		return errors.New("记忆输出缺少 operations 数组")
+	}
 	if len(output.Operations) > 12 {
 		return errors.New("记忆操作超过上限")
 	}
@@ -283,6 +309,11 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 			if err := finishMemoryJob(ctx, tx, job.ID, 0, "invalidated"); err != nil {
 				return err
 			}
+			if job.Kind == "periodic" && policy.Enabled {
+				// 遗忘使正在推理的结果失效，重新从仍然允许的来源生成，不能等下一条消息来唤醒。
+				_, err := enqueuePeriodic(ctx, tx, job.ConversationID, policy.ExtractionInterval)
+				return err
+			}
 			return releaseExplicitIntent(ctx, tx, job, policy)
 		}
 		var exists bool
@@ -299,9 +330,26 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 		restricted := []string{}
 		// 将本次提取与先前确认的用户意图关联，限制模型能够执行的变更范围。
 		intent := memoryJobIntent(job)
+		var selected []*pendingStatement
 		for _, op := range output.Operations {
+			if op.pending != nil {
+				selected = append(selected, op.pending)
+			}
+		}
+		// 和后面的目标写入共用事务。即使第一个片段已处理，第二个失败也要全部回滚。
+		if len(selected) > 0 {
+			if job.Kind != "explicit" || !output.ExplicitIntent || !policy.Enabled {
+				return errPendingChanged
+			}
+			if err := consumePending(ctx, tx, job, selected); err != nil {
+				return err
+			}
+		}
+		pendingApplied := 0
+		applyOne := func(op MemoryOperation) error {
 			if op.Confidence < policy.MinimumConfidence {
-				continue
+				output.mark(op, "deferred")
+				return nil
 			}
 			var maxSeq int64
 			var latestAt time.Time
@@ -310,7 +358,10 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 				var seq int64
 				var at time.Time
 				var allowed int
-				err := tx.QueryRowContext(ctx, "SELECT sequence,created_at,memory_allowed FROM messages WHERE id=$1 AND role='user' AND conversation_id=$2 FOR UPDATE", id, job.ConversationID).Scan(&seq, &at, &allowed)
+				err := tx.QueryRowContext(ctx, "SELECT sequence,created_at,memory_allowed FROM messages WHERE id=$1 AND role='user' AND conversation_id=$2 AND NOT memory_hidden FOR UPDATE", id, job.ConversationID).Scan(&seq, &at, &allowed)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
 				if err != nil || allowed == 0 {
 					sourceID = ""
 					break
@@ -320,7 +371,8 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 				}
 			}
 			if sourceID == "" {
-				continue
+				output.mark(op, "source_unavailable")
+				return nil
 			}
 			historical := false
 			if op.ValidTo != nil {
@@ -339,10 +391,36 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 				}
 			}
 			if job.Kind == "explicit" && (!output.ExplicitIntent || memoryJobIntent(job) == "" || ((intent == "forget" || intent == "mute") && op.Action != intent)) {
-				continue
+				output.mark(op, "unauthorized")
+				return nil
+			}
+			if op.pending != nil {
+				if sourceID != job.SourceMessageID || op.TargetID != "" {
+					return errPendingChanged
+				}
+				switch {
+				case intent == "forget" && op.Action == "forget":
+					// 没有入库的片段只需从后续上下文排除，不创建再删除，也不碰其他记忆。
+					pendingApplied++
+					changed++
+					output.mark(op, "applied")
+					return nil
+				case intent == "mute" && op.Action == "mute":
+					// 静默保存只能使用被选中的原话，不采用模型填充的内容、提示或关联。
+					scope := op.Scope
+					if scope == "" {
+						scope = "personal"
+					}
+					op = MemoryOperation{Action: "upsert", Key: "pending." + identifier(), Kind: "fact", Content: op.pending.Text,
+						Scope: scope, Sensitive: op.Sensitive, Confidence: op.Confidence, Importance: .7, SourceIDs: op.SourceIDs, pending: op.pending}
+				case intent == "update" && op.Action == "upsert":
+				default:
+					return errPendingChanged
+				}
 			}
 			if op.Action == "upsert" && op.Scope == "session" {
-				continue
+				output.mark(op, "temporary")
+				return nil
 			}
 			if op.Action == "upsert" {
 				var seen bool
@@ -350,12 +428,14 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 					return err
 				}
 				if seen {
-					continue
+					output.mark(op, "duplicate")
+					return nil
 				}
 			}
 			if op.Action == "forget" || op.Action == "mute" {
 				if job.Kind != "explicit" || memoryJobIntent(job) != op.Action {
-					continue
+					output.mark(op, "unauthorized")
+					return nil
 				}
 				if _, _, err := bindOperation(ctx, tx, &op, bot); err != nil {
 					return err
@@ -372,11 +452,15 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 					}
 					changed += n
 				}
-				continue
+				output.mark(op, "applied")
+				return nil
 			}
 			owner, usePolicy, err := bindOperation(ctx, tx, &op, bot)
 			if err != nil {
 				return err
+			}
+			if op.pending != nil && intent == "mute" {
+				usePolicy = "quiet"
 			}
 			// 周期任务重新表述旧事实时，不能扩大原始证据允许使用的机器人范围。
 			// A periodic rephrasing must not republish evidence confined to a single bot.
@@ -386,7 +470,8 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 					return err
 				}
 				if blocked {
-					continue
+					output.mark(op, "protected")
+					return nil
 				}
 			}
 			var existingID, existingContent string
@@ -394,11 +479,16 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 			var existingPinned bool
 			var existingImportance float64
 			var existingSensitive bool
-			var existingUse string
-			query := `SELECT id,content,last_source_sequence,pinned,importance,sensitive,use_policy FROM memories WHERE status='active' AND scope=$4 AND companion_id=$5 AND (semantic_key=$1 OR content=$2 OR ($3<>'' AND id=$3)) ORDER BY (id=$3) DESC,(semantic_key=$1) DESC,last_source_sequence DESC LIMIT 1 FOR UPDATE`
-			err = tx.QueryRowContext(ctx, query, strings.ToLower(strings.TrimSpace(op.Key)), strings.TrimSpace(op.Content), op.TargetID, op.Scope, owner).Scan(&existingID, &existingContent, &lastSeq, &existingPinned, &existingImportance, &existingSensitive, &existingUse)
+			var existingUse, priorEventStatus string
+			query := `SELECT id,content,last_source_sequence,pinned,importance,sensitive,use_policy,
+			COALESCE((SELECT e.status FROM life_events e WHERE e.id=memories.id AND e.memory_version=memories.version), event_status) FROM memories WHERE status='active' AND scope=$4 AND companion_id=$5 AND (semantic_key=$1 OR content=$2 OR ($3<>'' AND id=$3)) ORDER BY (id=$3) DESC,(semantic_key=$1) DESC,last_source_sequence DESC LIMIT 1 FOR UPDATE`
+			err = tx.QueryRowContext(ctx, query, strings.ToLower(strings.TrimSpace(op.Key)), strings.TrimSpace(op.Content), op.TargetID, op.Scope, owner).Scan(&existingID, &existingContent, &lastSeq, &existingPinned, &existingImportance, &existingSensitive, &existingUse, &priorEventStatus)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
+			}
+			if op.pending != nil && existingID != "" {
+				// 片段授权只能处理未入库原话，不能借同名语义键间接覆盖其他记忆。
+				return errPendingChanged
 			}
 			if existingSensitive {
 				op.Sensitive = true
@@ -407,14 +497,20 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 				usePolicy = "quiet"
 			}
 			if existingID != "" && lastSeq > maxSeq {
-				continue
+				output.mark(op, "stale")
+				return nil
+			}
+			// 事件详情变化不能顺便把“已结束”重置成进行中。明确状态变动也要留存旧版本。
+			stateChanged := op.Kind == "event" && op.EventStatus != "" && op.EventStatus != priorEventStatus
+			if op.Kind == "event" && op.EventStatus == "" && !historical {
+				op.EventStatus = priorEventStatus
 			}
 			id := existingID
 			if historical && existingContent != strings.TrimSpace(op.Content) {
 				existingID = ""
 				id = ""
 			}
-			if existingID != "" && existingContent == strings.TrimSpace(op.Content) && !historical {
+			if existingID != "" && existingContent == strings.TrimSpace(op.Content) && !historical && !stateChanged {
 				// 重试产生的重复来源不算再次确认。只有新证据才能提高稳定性，避免反复读取强化错误记忆。
 				// A duplicate source does not rehearse itself. Only genuinely new evidence refreshes stability.
 				var novel bool
@@ -463,7 +559,13 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 				}
 				changed++
 			}
-			if op.Sensitive || op.Scope == "private" || usePolicy == "quiet" {
+			if op.pending != nil {
+				pendingApplied++
+				// 这是新建的记录，权限已随 INSERT 写入。原消息只移除选中的片段。
+				if op.Sensitive || op.Scope == "private" || usePolicy == "quiet" {
+					restricted = append(restricted, job.SourceMessageID)
+				}
+			} else if op.Sensitive || op.Scope == "private" || usePolicy == "quiet" {
 				restricted = append(restricted, op.SourceIDs...)
 				tighten := visibilityChange{}
 				if op.Sensitive {
@@ -486,30 +588,87 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 					return err
 				}
 			}
+
+			output.mark(op, "applied")
+			return nil
+		}
+		// 只有彼此独立的普通事实允许局部回滚。遗忘、静默、片段替换和关系收紧仍为整体事务。
+		independent := len(output.facts) > 0 && len(selected) == 0 && intent != "forget" && intent != "mute"
+		for _, op := range output.Operations {
+			if op.Sensitive || op.Scope == "private" || op.Episode != nil {
+				independent = false
+			}
+		}
+		for _, op := range output.Operations {
+			if !independent {
+				if err := applyOne(op); err != nil {
+					return err
+				}
+				continue
+			}
+			before, n := changed, len(restricted)
+			if _, err := tx.ExecContext(ctx, "SAVEPOINT memory_item"); err != nil {
+				return err
+			}
+			if err := applyOne(op); err != nil {
+				if !itemFailure(err) {
+					return err
+				}
+				if _, err = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT memory_item"); err != nil {
+					return err
+				}
+				changed, restricted = before, restricted[:n]
+				output.mark(op, "write_failed")
+			}
+			if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT memory_item"); err != nil {
+				return err
+			}
+		}
+		if pendingApplied != len(selected) {
+			return errPendingChanged
 		}
 		if job.Kind == "explicit" && (intent == "forget" || intent == "mute") {
-			if err := hideMessages(ctx, tx, []string{job.SourceMessageID}); err != nil {
-				return err
-			}
-			if err := invalidateMemoryDerivations(ctx, tx); err != nil {
-				return err
-			}
+			restricted = append(restricted, job.SourceMessageID)
 		}
 		if len(restricted) > 0 {
 			if err := hideMessages(ctx, tx, restricted); err != nil {
 				return err
 			}
 			summary = nil
+		}
+		if pendingApplied > 0 && pendingApplied == len(output.Operations) {
+			// 待整理来源位于检查点之后，旧摘要中没有它。仅取消可能已读到该原话的
+			// 在途周期任务，释放任务键后由 releaseExplicitIntent 重新排队。
+			ids := make([]string, 0, len(selected))
+			for _, p := range selected {
+				ids = append(ids, p.Message)
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE jobs j SET state='completed',error=NULL,job_key=NULL,
+ result='{"outcome":"invalidated","changed":0}',updated_at=now()
+ WHERE j.conversation_id=$1 AND j.kind='periodic' AND j.state='running'
+ AND EXISTS (SELECT 1 FROM messages m WHERE m.id=ANY($2) AND m.sequence>j.start_sequence AND m.sequence<=j.end_sequence)`, job.ConversationID, ids); err != nil {
+				return err
+			}
+		} else if len(restricted) > 0 && changed > 0 {
 			if err := invalidateMemoryDerivations(ctx, tx); err != nil {
 				return err
 			}
 		}
 		if job.Kind == "periodic" {
+			if output.enqueueSummary && len(restricted) == 0 {
+				if err := enqueueSummary(ctx, tx, job); err != nil {
+					return err
+				}
+			}
 			if summary != nil {
 				raw, _ := json.Marshal(summary.State)
 				if _, err := tx.ExecContext(ctx, `UPDATE conversations SET summary=$2,working_state=$3,summary_through=$4 WHERE id=$1 AND summary_through<=$4`, job.ConversationID, summary.Summary, string(raw), job.EndSequence); err != nil {
 					return err
 				}
+			}
+			// 只在提交实际批次时清除中间结果，失败重试仍能读取同一份标注。
+			if _, err := tx.ExecContext(ctx, `UPDATE messages SET memory_information=NULL,memory_retry=NULL WHERE conversation_id=$1 AND sequence<=$2 AND (memory_information IS NOT NULL OR memory_retry IS NOT NULL)`, job.ConversationID, job.EndSequence); err != nil {
+				return err
 			}
 			if _, err := tx.ExecContext(ctx, "UPDATE conversations SET memory_checkpoint=GREATEST(memory_checkpoint,$2) WHERE id=$1", job.ConversationID, job.EndSequence); err != nil {
 				return err
@@ -519,7 +678,14 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 			}
 		}
 		// 事实和相关索引处理完毕后再结束任务，让进度推进和内容写入同生效。
-		if err := finishMemoryJob(ctx, tx, job.ID, changed, "applied"); err != nil {
+		outcome := "applied"
+		if job.Kind == "explicit" && changed == 0 && (intent == "update" || intent == "mute" || intent == "forget") {
+			outcome = "needs_clarification"
+		}
+		if err := finishMemoryJob(ctx, tx, job.ID, changed, outcome); err != nil {
+			return err
+		}
+		if err := output.storeResults(ctx, tx, job, len(restricted) > 0); err != nil {
 			return err
 		}
 		if job.Kind == "explicit" {
@@ -531,14 +697,17 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
 		}
 		return nil
 	})
-	return changed, err
+	if err != nil {
+		return 0, err
+	}
+	return changed, nil
 }
 
 func releaseExplicitIntent(ctx context.Context, tx *sql.Tx, job Job, policy MemoryPolicy) error {
 	if job.Kind != "explicit" {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE messages SET memory_intent_pending=FALSE WHERE id=$1", job.SourceMessageID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE messages SET memory_intent_pending=FALSE,memory_information=NULL WHERE id=$1", job.SourceMessageID); err != nil {
 		return err
 	}
 	if policy.Enabled {
@@ -564,5 +733,5 @@ func (s *Store) JobStatus(ctx context.Context, id string) (map[string]any, error
 	}
 	var detail any
 	_ = json.Unmarshal(result, &detail)
-	return map[string]any{"id": id, "state": state, "kind": kind, "result": detail, "error": message.String, "attempts": attempts}, nil
+	return map[string]any{"id": id, "state": state, "kind": kind, "result": detail, "detail": memoryJobDetail(kind, state, result), "error": message.String, "attempts": attempts}, nil
 }

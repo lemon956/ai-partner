@@ -82,7 +82,7 @@ func hideMessages(ctx context.Context, tx *sql.Tx, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE messages SET memory_hidden=true,memory_allowed=0 WHERE id=ANY($1) OR turn_user_id=ANY($1)`, ids)
+	_, err := tx.ExecContext(ctx, `UPDATE messages SET memory_hidden=true,memory_allowed=0,memory_information=NULL,memory_retry=NULL WHERE id=ANY($1) OR turn_user_id=ANY($1)`, ids)
 	return err
 }
 

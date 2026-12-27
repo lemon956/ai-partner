@@ -130,9 +130,9 @@ func runGenerationProtocol(ctx context.Context, p *CompatibleProvider, profile P
 	if profile.structuredOutput {
 		switch protocol {
 		case "openai.chat_completions", "volc.video_understanding":
-			payload["response_format"] = map[string]string{"type": "json_object"}
+			payload["response_format"] = profile.memoryResponseFormat(false)
 		case "openai.responses":
-			payload["text"] = map[string]any{"format": map[string]string{"type": "json_object"}}
+			payload["text"] = map[string]any{"format": profile.memoryResponseFormat(true)}
 		case "gemini.generate_content":
 			payload["generationConfig"].(map[string]any)["responseMimeType"] = "application/json"
 		case "ollama.chat":

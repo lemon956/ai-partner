@@ -69,7 +69,6 @@ type routeInput struct {
 type routeCandidate struct {
 	routeMember
 	state routeState
-	score float64
 }
 type routeAttemptKey struct{}
 type routeAttempt struct {
@@ -321,6 +320,12 @@ func (p *CompatibleProvider) rank(ctx context.Context, plan *routePlan, in route
 			break
 		}
 	}
+	// 条件/语义规则的其他目标没有得到本次请求的授权，不能作为隐式备用模型。
+	if plan.global != nil && len(o.Rules) > 0 {
+		group = slices.DeleteFunc(group, func(c routeCandidate) bool {
+			return c.Member != preferred && c.Member != plan.defaultMember
+		})
+	}
 	if o.MaxCost > 0 {
 		group = slices.DeleteFunc(group, func(c routeCandidate) bool {
 			if spent+routePrice(c.RouteTarget) > o.MaxCost {
@@ -340,11 +345,8 @@ func (p *CompatibleProvider) rank(ctx context.Context, plan *routePlan, in route
 	} else if o.Strategy == "weighted" && !in.simulated {
 		seed = rand.Uint64()
 	}
-	if plan.global != nil {
-		if o.Strategy != "priority" {
-			plan.rankGlobal(group, in)
-		}
-	} else {
+	// 全局路由已经按用户指定的顺序组装，运行态只跳过不可用的成员。
+	if plan.global == nil {
 		switch o.Strategy {
 		case "round_robin":
 			offset = int((seed - 1) % uint64(len(group)))
@@ -523,8 +525,16 @@ func routeCall[T any](ctx context.Context, p *CompatibleProvider, v Profile, in 
 				sub, cancel = context.WithTimeout(sub, time.Duration(op.AttemptMS)*time.Millisecond)
 			}
 			profile := c.profile
+			profile.memorySchema = v.memorySchema
 			profile.purpose = v.purpose
-			if v.structuredOutput != plan.base.structuredOutput {
+			// 每轮信息提取根据当前原文长度分配预算，路由到实际成员时仍应遵守该上限。
+			if v.purpose == "information" && v.MaxOutputTokens > 0 {
+				profile.MaxOutputTokens = min(profile.MaxOutputTokens, v.MaxOutputTokens)
+				if v.Thinking == "disabled" {
+					profile.Thinking = "disabled"
+				}
+			}
+			if v.memorySchema != nil || v.structuredOutput != plan.base.structuredOutput {
 				profile.structuredOutput = v.structuredOutput
 			}
 			if v.Temperature != plan.base.Temperature {

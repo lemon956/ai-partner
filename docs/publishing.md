@@ -25,10 +25,10 @@
 
 | 工作流 | 检查内容 |
 | --- | --- |
-| [Partner CI](https://github.com/lemon956/ai-partner/actions/workflows/ci.yml) | Go 静态检查、编译、竞态检测、临时 PostgreSQL 与 pgvector 集成测试、离线记忆评测 |
+| [Partner CI](https://github.com/lemon956/ai-partner/actions/workflows/ci.yml) | Go 静态检查、编译、竞态检测、临时 PostgreSQL 与 pgvector 集成测试 |
 | Partner CI | Web 客户端和管理后台分别安装锁定依赖、运行测试、检查类型并生成生产构建 |
 | Partner CI | 鸿蒙客户端和设备交互测试、未签名 HAP 编译、包内权限和资源校验 |
-| Partner CI | 部署与评测脚本测试、两份 Compose 配置检查、AMD64 镜像启动和鉴权测试、ARM64 交叉构建 |
+| Partner CI | 脚本单元测试、两份 Compose 配置检查、AMD64 镜像启动和鉴权测试、ARM64 交叉构建 |
 | [Android APK](https://github.com/lemon956/ai-partner/actions/workflows/android.yml) | 单元测试、Robolectric、Release 编译、lint、清单和离线形象资源检查 |
 | [Partner documentation](https://github.com/lemon956/ai-partner/actions/workflows/pages.yml) | PR 及影响文档的主分支改动会检查命令示例并构建站点，只有主分支可以部署 |
 

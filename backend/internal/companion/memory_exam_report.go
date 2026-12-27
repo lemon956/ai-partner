@@ -55,54 +55,29 @@ type examComparison struct {
 	Slower     bool        `json:"slower"`
 }
 type examFile struct {
-	Estimate    *examEstimate              `json:"estimate,omitempty"`
-	Stats       *examStats                 `json:"stats,omitempty"`
-	Limit       int                        `json:"limit,omitempty"`
-	Budget      float64                    `json:"budget,omitempty"`
-	Strategies  map[string]*strategyTotals `json:"strategies,omitempty"`
-	EmbeddingOK int                        `json:"embedding_ok"`
-	RerankOK    int                        `json:"rerank_ok"`
-	Unavailable int                        `json:"unavailable"`
-	Summary     examSummary                `json:"summary"`
-	Sections    []benchmarkReport          `json:"sections"`
-	Comparison  *examComparison            `json:"comparison,omitempty"`
+	Estimate    *examEstimate     `json:"estimate,omitempty"`
+	Stats       *examStats        `json:"stats,omitempty"`
+	Limit       int               `json:"limit,omitempty"`
+	Budget      float64           `json:"budget,omitempty"`
+	EmbeddingOK int               `json:"embedding_ok"`
+	RerankOK    int               `json:"rerank_ok"`
+	Unavailable int               `json:"unavailable"`
+	Summary     examSummary       `json:"summary"`
+	Sections    []benchmarkReport `json:"sections"`
+	Comparison  *examComparison   `json:"comparison,omitempty"`
 }
 
 // 按题集和检查项汇总本次结果，保留明细用于回看失败证据。
 func (f *examFile) summarize() {
 	f.EmbeddingOK, f.RerankOK, f.Unavailable = 0, 0, 0
-	f.Strategies = nil
 	var totals benchTotals
 	var timings []int64
 	for _, r := range f.Sections {
 		totals.Planned += r.Totals.Planned
 		for _, c := range r.Cases {
 			totals.add(c)
+			f.Unavailable += len(c.SummaryErrors)
 			for _, q := range c.Results {
-				altUnavailable := false
-				for name, variant := range q.Variants {
-					altUnavailable = altUnavailable || variant.Embedding == "unavailable"
-					if f.Strategies == nil {
-						f.Strategies = map[string]*strategyTotals{}
-					}
-					v := f.Strategies[name]
-					if v == nil {
-						v = &strategyTotals{}
-						f.Strategies[name] = v
-					}
-					if variant.Status == "pass" {
-						v.Passed++
-						if q.Status == "fail" {
-							v.Lost++
-						}
-					}
-					if variant.Status == "fail" {
-						v.Failed++
-						if q.Status == "pass" {
-							v.Gained++
-						}
-					}
-				}
 				if q.Trace != nil {
 					if q.Trace.Embedding == "ok" {
 						f.EmbeddingOK++
@@ -110,7 +85,7 @@ func (f *examFile) summarize() {
 					if q.Trace.Rerank == "ok" {
 						f.RerankOK++
 					}
-					if altUnavailable || q.Trace.Embedding == "unavailable" || q.Trace.Rerank == "unavailable" || q.Trace.Rewrite == "unavailable" {
+					if q.Trace.Embedding == "unavailable" || q.Trace.Rerank == "unavailable" || q.Trace.Rewrite == "unavailable" {
 						f.Unavailable++
 					}
 					timings = append(timings, q.Trace.Duration)
@@ -122,7 +97,9 @@ func (f *examFile) summarize() {
 	if n := len(timings); n > 0 {
 		f.Summary.Latency = timings[(95*n-1)/100]
 	}
-	f.Summary.Degraded = f.Stats != nil && (f.Unavailable > 0 || f.EmbeddingOK == 0)
+	// 正式配置允许仅用关键词检索。只有原计划启用向量、实际从未匹配才属于降级。
+	expectVector := f.Estimate == nil || f.Estimate.Models["embedding"] != ""
+	f.Summary.Degraded = f.Stats != nil && (f.Unavailable > 0 || (expectVector && f.EmbeddingOK == 0))
 	f.Summary.Totals = totals
 	f.Summary.Complete = totals.Planned > 0 && totals.Errors == 0 && totals.Completed == totals.Planned && totals.Completed == totals.Passed+totals.Failed+totals.Review
 }
@@ -168,7 +145,7 @@ func (f *examFile) compare(prev *examFile) {
 	f.Comparison = diff
 }
 
-// Store only the server-built offline report. A later run cannot change a
+// Store only the server-built report. A later run cannot change a
 // historical comparison, even when the previous report ages out.
 func (s *Store) saveExam(ctx context.Context, f *examFile) error {
 	m := f.Summary

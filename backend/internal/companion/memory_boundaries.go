@@ -91,7 +91,7 @@ func bindOperation(ctx context.Context, tx *sql.Tx, op *MemoryOperation, bot str
 	policy := "normal"
 	// A model may omit the target when rephrasing a previous private fact.
 	// Do not publish it by falling back to the default personal scope.
-	if op.Action == "upsert" && op.TargetID == "" && (op.Scope == "" || op.Scope == "personal") && op.Kind != "episode" {
+	if op.pending == nil && op.Action == "upsert" && op.TargetID == "" && (op.Scope == "" || op.Scope == "personal") && op.Kind != "episode" {
 		var target string
 		err := tx.QueryRowContext(ctx, `SELECT id FROM memories WHERE semantic_key=$1 AND companion_id=$2 AND status='active'
  AND NOT EXISTS (SELECT 1 FROM memories WHERE scope='personal' AND semantic_key=$1 AND status='active')
@@ -102,9 +102,10 @@ func bindOperation(ctx context.Context, tx *sql.Tx, op *MemoryOperation, bot str
 		op.TargetID = target
 	}
 	if op.TargetID != "" {
-		var scope string
+		var scope, stableKey string
 		var sensitive bool
-		err := tx.QueryRowContext(ctx, `SELECT scope,sensitive,use_policy FROM memories WHERE id=$1 AND status='active' AND (scope='personal' OR companion_id=$2)`, op.TargetID, bot).Scan(&scope, &sensitive, &policy)
+		// 更新对象在推理期间可能已被其他请求修订。只锁定仍可见的当前版本，绝不向后猜测删除目标。
+		err := tx.QueryRowContext(ctx, `SELECT scope,sensitive,use_policy,semantic_key FROM memories WHERE id=$1 AND status='active' AND (scope='personal' OR companion_id=$2) FOR UPDATE`, op.TargetID, bot).Scan(&scope, &sensitive, &policy, &stableKey)
 		if err != nil {
 			return "", "", err
 		}
@@ -114,6 +115,10 @@ func bindOperation(ctx context.Context, tx *sql.Tx, op *MemoryOperation, bot str
 				return "", "", err
 			}
 			scope = "private"
+		}
+		// 同一属性即使被模型换了措辞或重命名，也沿用数据库中的版本链。
+		if op.Action == "upsert" && stableKey != "" {
+			op.Key = stableKey
 		}
 		op.Scope = scope
 		op.Sensitive = op.Sensitive || sensitive
@@ -137,7 +142,7 @@ func bindOperation(ctx context.Context, tx *sql.Tx, op *MemoryOperation, bot str
 			var use string
 			err := tx.QueryRowContext(ctx, `SELECT sensitive,use_policy FROM memories WHERE id=$1 AND status='active' AND (scope='personal' OR (companion_id=$2 AND (scope<>'private' OR $3='private')))`, id, owner, op.Scope).Scan(&sensitive, &use)
 			if err != nil || id == op.TargetID {
-				return "", "", errors.New("经历引用不可见或循环的记忆")
+				return "", "", errRelatedMemory
 			}
 			op.Sensitive = op.Sensitive || sensitive
 			if use == "quiet" {
