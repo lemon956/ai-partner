@@ -174,7 +174,7 @@ func TestMemoryExamSharesPolicyAndWindowOnly(t *testing.T) {
 	if err != nil || liveConfig.Memory.ExtractionInterval != 5 || liveConfig.Memory.HistoryMessages != 21 {
 		t.Fatal("lab must not alter the live cadence or window", liveConfig.Memory, err)
 	}
-	if p.MaxRecalled != 3 || p.ExtractionInterval != 1 || p.HistoryMessages != liveConfig.Memory.HistoryMessages || p.RetrievalStrategy != "classic" || p.SummaryEnabled || p.QueryRewrite || job.estimate.ByRole["summary"] != 0 || job.config.Persona == "正式人设" {
+	if p.MaxRecalled != 3 || p.ExtractionInterval != 1 || p.HistoryMessages != liveConfig.Memory.HistoryMessages || p.RetrievalStrategy != unifiedRecall || liveConfig.Memory.RetrievalStrategy != unifiedRecall || p.SummaryEnabled || p.QueryRewrite || job.estimate.ByRole["summary"] != 0 || job.config.Persona == "正式人设" {
 		t.Fatalf("policy or identity leaked: %+v", p)
 	}
 	lab, err := db.newLabStore(ctx, realClock{})

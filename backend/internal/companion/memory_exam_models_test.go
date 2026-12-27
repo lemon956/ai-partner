@@ -254,3 +254,46 @@ func TestExamDegradedRetrievalDoesNotSetBaseline(t *testing.T) {
 		}
 	}
 }
+
+// 费用预估按预期写入计数。检索复用同一个查询向量，只有问题改写需要二次编码。
+func TestExamRecallEnhancementEstimate(t *testing.T) {
+	ctx := context.Background()
+	db := testStore(t)
+	calls := examFixture(t, db)
+	s := &Server{Store: db}
+	cfg, err := db.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	estimate := func(scene, facet, rewrite bool) examEstimate {
+		t.Helper()
+		cfg.Memory.EnhancedVectors = false
+		cfg.Memory.ExtraVectors, cfg.Memory.SemanticFacets, cfg.Memory.QueryRewrite = scene, facet, rewrite
+		if err := db.SaveSettings(ctx, cfg); err != nil {
+			t.Fatal(err)
+		}
+		run, err := s.prepareExam(ctx, examInput{Mode: "full", Suite: "core", Sample: 30}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run.estimate
+	}
+	base := estimate(false, false, false)
+	scene := estimate(true, false, false)
+	facet := estimate(false, true, false)
+	both := estimate(true, true, false)
+	extra := scene.ByRole["embedding"] - base.ByRole["embedding"]
+	if extra <= 0 || facet.ByRole["embedding"] != base.ByRole["embedding"]+extra || both.ByRole["embedding"] != base.ByRole["embedding"]+extra || both.ByRole["memory"] != base.ByRole["memory"] {
+		t.Fatal(base.ByRole, scene.ByRole, facet.ByRole, both.ByRole)
+	}
+	rewrite := estimate(false, false, true)
+	if rewrite.ByRole["information"] != base.ByRole["information"]+base.Count || rewrite.ByRole["memory"] != base.ByRole["memory"]+base.Count || rewrite.ByRole["embedding"] != base.ByRole["embedding"]+(maxRecallTargets-1)*base.Count {
+		t.Fatal(rewrite.ByRole)
+	}
+	cfg.EmbeddingProfileID = ""
+	cfg.Bindings = map[string]ModelBinding{"embedding": {Mode: "off"}}
+	textOnly := estimate(false, false, true)
+	if textOnly.ByRole["memory"] != rewrite.ByRole["memory"] || textOnly.ByRole["embedding"] != 0 || calls.Load() != 0 {
+		t.Fatal(textOnly.ByRole, calls.Load())
+	}
+}

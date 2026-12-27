@@ -155,6 +155,8 @@ func (w *MemoryWorker) runOnce(ctx context.Context, queue string) (bool, error) 
 
 // Run 分开处理显式记忆请求与周期性后台任务，减少大批量提取对用户即时指令的影响。
 func (w *MemoryWorker) Run(ctx context.Context) {
+	w.Store.intentRunning.Store(true)
+	defer w.Store.intentRunning.Store(false)
 	done := make(chan struct{})
 	go func() { defer close(done); w.runQueue(ctx, "explicit") }()
 	w.runQueue(ctx, "background")
@@ -219,20 +221,11 @@ func buildContextWithCapabilities(ctx context.Context, store *Store, settings Se
 	if err != nil {
 		return nil, nil, err
 	}
-	recallQuery := query
-	if settings.Memory.SummaryEnabled && state.State.Topic != "" {
-		refs := []string{"这件事", "那件事", "这个", "那个", "继续", "接着", "怎么办"}
-		if settings.Memory.strategy() == "adaptive" || settings.Memory.strategy() == "contextual" {
-			refs = append(refs, "那边呢", "还有别的", "之前说的", "刚才说的", "怎么选", "按刚才的", "那我呢", "换一个", "再推荐")
-		}
-		for _, term := range refs {
-			if strings.Contains(query, term) {
-				recallQuery += "\n当前会话话题：" + state.State.Topic
-				break
-			}
-		}
+	if turn := semanticFor(ctx); turn != nil && settings.Memory.SummaryEnabled {
+		turn.summary = boundedText(state.Summary, 480)
 	}
-	memories, err := store.RecallRanked(ctx, settings, conversationID, recallQuery, provider)
+	// 原话是唯一的访问依据。指代消解交给本轮信息提取，不直接拼接旧话题。
+	memories, err := store.RecallRanked(ctx, settings, conversationID, query, provider)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -281,6 +274,9 @@ func buildContextWithCapabilities(ctx context.Context, store *Store, settings Se
 	footer := "\n用户通过自然语言要求保存、修正或遗忘个人信息时，后台会判断语义并处理；未经实际成功状态不要声称已保存。当前未启用搜索、日历和定时提醒工具，不得声称已搜索、已创建日程或会在未来主动通知。"
 	if settings.Tools.Enabled {
 		footer = "\n个人记忆由后台语义判断并维护，未经成功状态不要声称已保存。本轮搜索、时间、提醒和日历操作以追加的真实工具执行记录为准；不得声称执行了未成功的操作。设备日历排队不是写入成功，提醒安排不等于通知已送达。"
+	}
+	if turn := semanticFor(ctx); turn != nil && turn.clarify {
+		footer += "本轮指代仍不明确，先自然地询问用户具体指哪件事，不要猜测或把相似经历当作答案。"
 	}
 	footer += "如用户要求彻底删除原文，请引导用户在记忆详情中预览删除范围并本人确认，聊天不能直接删除原文。"
 	summaryAddon := ""

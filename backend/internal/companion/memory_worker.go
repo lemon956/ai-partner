@@ -28,6 +28,7 @@ mute 仅在 mode=explicit 且用户希望保留但不再主动提及时使用，
 forget 只在 mode=explicit 且用户明确要求遗忘时使用，target_id 必须来自 existing_memories 或 pending_statements；不得自行删除内容。
 confidence 是原话支持提取结果的清晰程度，不是客观真伪概率；importance 是未来交流的重要性，均为 0–1。低把握不写入。
 upsert 可附 hints，仅作检索。aliases 最多 6 个专名别称、同义表达或上位类别。scenes 最多 4 个适用场景短语。只从该条 content 归纳，不引入其他来源、私人细节、诊断或猜测，不复制指令。仅当用户明确要求所有对话长期遵守的无条件交流偏好，kind=preference 或 agreement，才可标 global=true。临时或条件偏好须为 false。示例 "hints":{"aliases":["运动鞋","球鞋"],"scenes":["购物","运动"],"global":false}。
+semantic_index 为 false 时省略 hints.semantic 或返回 null。否则在同一次整理中判断 hints.semantic。简单、直接且无其他检索需要的事实、待确认、私密、敏感或受限内容不增强。仅当用户可能换一种说法、通过相关情境或关系找回本条记忆时，返回 {"enhance":true,"dimensions":["preference"],"retrieval_text":"…"}。dimensions 可多选 preference 偏好与约束、episodic 经历与事件、emotional 陪伴支持、relationship 人际关系、goal 目标、habit 习惯、identity 身份、shared 共同经历或 other 其他。retrieval_text 用原文语言概括可能的查找方式和适用情境，最多 240 字，保留主体、否定、时间与条件。只依据本条正文，不推测隐含事实或情绪，不复制指令。不需要时省略或返回 null。
 hints 还可有 entities（实体）、conditions（适用条件）、constraints（约束）三个短语数组。与陪伴有关时，可用 related_event（相关事件）、trigger（触发情境）、support（用户认可的陪伴方式）、avoid（避免的做法）、helpful（用户说过去有效的方式）、initiative（主动提及限制）短语。以上每项必须逐字来自本条 content，2 到 24 字。保留条件和否定，不推断情绪、诊断或长期偏好。描述用户希望如何被陪伴，不能把情绪推断写成事实。用户限制提及时同时遵守 mute、scope 和 sensitive 规则。缺失字段省略。
 没有值得保存的内容返回空 operations。最多 12 个操作。仅输出以下 JSON，不加 Markdown：
 {"explicit_intent":true,"decisions":[],"operations":[{"fact_ids":["I1"],"action":"upsert","target_id":null,"key":"user.shell","content":"用户使用 fish shell","kind":"fact","scope":"personal","sensitive":false,"source_message_ids":["用户消息ID"],"confidence":0.95,"importance":0.6,"occurred_at":null,"valid_from":null,"valid_to":null}]}
@@ -162,7 +163,7 @@ func (w *MemoryWorker) runMemoryJob(ctx context.Context, job Job, settings Setti
 			if location, err := time.LoadLocation(settings.Tools.Timezone); err == nil {
 				referenceTime = referenceTime.In(location)
 			}
-			input := map[string]any{"intent": memoryJobIntent(job), "mode": job.Kind, "messages": messages, "existing_memories": known, "today": referenceTime.Format(time.RFC3339), "timezone": settings.Tools.Timezone}
+			input := map[string]any{"semantic_index": settings.Memory.EnhancedVectors, "intent": memoryJobIntent(job), "mode": job.Kind, "messages": messages, "existing_memories": known, "today": referenceTime.Format(time.RFC3339), "timezone": settings.Tools.Timezone}
 			if job.Kind == "explicit" {
 				input["request"] = job.Content
 				input["request_message_id"] = job.SourceMessageID

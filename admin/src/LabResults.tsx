@@ -48,7 +48,7 @@ function Comparison({report,other}:{report:Report;other:Report}){
     const s=stats(r);
     return {
       实验:title(r),模型:r.models.memory||'未记录',检索:retrievals[r.input.retrieval as keyof typeof retrievals],
-      召回策略:strategies[p.retrieval_strategy||'adaptive'],额外场景向量:p.extra_vectors?'开':'关',整理周期:p.extraction_interval+' 轮',置信度下限:p.minimum_confidence,召回下限:p.recall_threshold,召回条数:p.max_recalled,
+      召回策略:strategies[p.retrieval_strategy||'adaptive'],...(p.enhanced_vectors===undefined?{场景向量:p.extra_vectors?'开':'关',专用向量:p.semantic_facets?'开':'关'}:{增强语义向量:p.enhanced_vectors?'开':'关'}),语义深度理解:p.query_rewrite?'开':'关',整理周期:p.extraction_interval+' 轮',置信度下限:p.minimum_confidence,召回下限:p.recall_threshold,召回条数:p.max_recalled,
       稳定期:p.event_stability_days+' 天',衰减系数:p.decay_beta,消息数:p.history_messages,原文预算:p.context_tokens,写入:p.enabled?'开':'关',摘要:p.summary_enabled?'开':'关',
       通过:s.passed+'/'+s.checked,前五命中:s.hits+'/'+s.targets,中断:s.errors,Token:s.tokens,估算费用:s.cost,
     };

@@ -222,3 +222,17 @@
   .profile-photo { flex-direction:column; text-align:center; padding:20px 12px; gap:16px; }
   .profile-photo-actions { justify-content:center; }
 }
+
+/* 记忆开关按使用场景分组，费用说明和对应开关保持在同一行。 */
+#admin-section-memory .admin-section-heading h3 { font-size: 1rem; font-weight: 550; color: var(--text-primary); }
+.memory-options { padding-left: 33px; }
+.memory-options .admin-checkbox { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; }
+.memory-options .admin-checkbox + .admin-checkbox { border-top: 1px solid var(--border); }
+.memory-options .admin-checkbox:first-child { padding-top: 0; }
+.memory-options .admin-checkbox input { accent-color: var(--accent-text); }
+.memory-options .memory-cost { width: 15em; text-wrap: balance; font-size: .8125rem; line-height: 1.65; color: var(--accent-text); }
+@media (max-width: 1030px) {
+  .memory-options { padding-left: 0; }
+  .memory-options .admin-checkbox { grid-template-columns: auto minmax(0, 1fr); }
+  .memory-options .memory-cost { grid-column: 2; width: auto; text-wrap: wrap; }
+}

@@ -12,6 +12,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -80,10 +82,12 @@ var summaryJobSchema string
 
 // Store 封装 PostgreSQL 连接及持久化操作。涉及多条记录的一致性由事务保证。
 type Store struct {
-	pricing      func(context.Context, *ConfigManager, *Settings)
-	db           *sql.DB
-	Clock        Clock
-	vectorSchema string // quoted namespace when the connection excludes application schemas
+	intentWaiters sync.Map // 本进程内按用户消息 ID 交付一次即时召回判断
+	intentRunning atomic.Bool
+	pricing       func(context.Context, *ConfigManager, *Settings)
+	db            *sql.DB
+	Clock         Clock
+	vectorSchema  string // quoted namespace when the connection excludes application schemas
 }
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000000-07:00") }
@@ -811,6 +815,10 @@ func (s *Store) beginTurn(ctx context.Context, id, content string, remember bool
 	// 提交事务后工作线程可能立即领取任务，需要提前绑定用户消息与来源链路。
 	// Bind before the jobs transaction becomes visible to the worker.
 	bindAgentTrace(ctx, "message:", user.ID)
+	if t := semanticFor(ctx); t != nil && t.ready != nil && user.MemoryAllowed == 1 && policy != nil {
+		t.messageID = user.ID
+		s.intentWaiters.Store(user.ID, t.ready)
+	}
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		for _, message := range []*Message{&user, &assistant} {
 			media := message.Images
@@ -989,15 +997,22 @@ func (s *Store) searchMemories(ctx context.Context, query, status string, at *ti
 		}
 		args = append(args, strings.Join(terms, " | "))
 		clauses = append(clauses, fmt.Sprintf("m.search_document @@ to_tsquery('simple',$%d)", len(args)))
-		args = append(args, strings.Join(tokens, " "))
-		order = fmt.Sprintf("(SELECT count(*) FROM unnest(string_to_array($%d,' ')) AS q(term) WHERE q.term = ANY(string_to_array(m.search_tokens,' '))) DESC,", len(args)) + order
+		if at == nil {
+			args = append(args, strings.Join(tokens, " "))
+			order = fmt.Sprintf("(SELECT count(*) FROM unnest(string_to_array($%d,' ')) AS q(term) WHERE q.term = ANY(string_to_array(m.search_tokens,' '))) DESC,", len(args)) + order
+		}
 	}
 	where := ""
 	if len(clauses) > 0 {
 		where = " WHERE " + strings.Join(clauses, " AND ")
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+memoryColumns+` FROM memories m LEFT JOIN messages s ON s.id=m.source_message_id`+where+
-		" ORDER BY "+order+" LIMIT 200", args...)
+	// 记忆列表、主动开场和写入查重仍限制读取量。按问题召回时交给统一排序，
+	// 不提前按关键词命中条数截断，也不在数据库里重复计算一遍词频排序。
+	suffix := " ORDER BY " + order + " LIMIT 200"
+	if at != nil && query != "" {
+		suffix = ""
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+memoryColumns+` FROM memories m LEFT JOIN messages s ON s.id=m.source_message_id`+where+suffix, args...)
 	if err != nil {
 		return nil, err
 	}

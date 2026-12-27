@@ -16,7 +16,7 @@ const labels:Record<string,string>={
  facts:'逐条处理',operations:'操作数',result:'执行结果',vector_index:'已有向量',dimensions:'向量维度',first_text_ms:'首段文字 (ms)',first_audio_ms:'首段音频 (ms)',acked:'已确认字节'
 }
 const terms:Record<string,string>={
- restart:'服务重启',priority:'按优先级',latency:'低延迟优先',cost:'低成本优先',balanced:'均衡',adaptive:'自适应',classic:'经典',contextual:'上下文增强',
+ restart:'服务重启',priority:'按优先级',latency:'低延迟优先',cost:'低成本优先',balanced:'均衡',unified:'统一召回',adaptive:'自适应',classic:'经典',contextual:'上下文增强',
  chat:'日常对话',information:'信息提取',memory:'记忆提取',intent:'信息提取与意图判断',periodic:'周期提取',explicit:'主动更新',embedding:'向量化',summary:'会话摘要',tools:'工具规划',
  ok:'成功',success:'成功',completed:'已完成',failed:'失败',pending:'待处理',submitted:'已提交',unconfirmed:'回执未确认',interrupted:'已打断',cancelled:'已取消',empty:'没有结果',
  unavailable:'服务不可用',rate_limit:'触发限流',timeout:'超时',invalid:'响应无效',rejected:'请求被拒绝',requests:'请求次数'

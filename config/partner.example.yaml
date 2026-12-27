@@ -207,12 +207,9 @@ settings:
     minimum_confidence: 0.75
     max_recalled: 6
     recall_threshold: 0.12
-    # classic / expanded / contextual / adaptive
-    retrieval_strategy: adaptive
-    # Enabling this may bill a second embedding for eligible memories, including existing records.
-    extra_vectors: false
-    semantic_facets: false # 为符合条件的偏好、约定与事件额外生成一个专用向量
-    query_rewrite: false # 自适应召回较弱或遇到复合条件时请求记忆模型和向量模型
+    # 所有检索结果合并去重后统一排序。两项语义增强均按需调用，可能增加费用。
+    enhanced_vectors: true # 整理模型按需生成检索线索，复用记忆向量化模型，最多额外索引一次
+    query_rewrite: true # 语义深度理解，复用信息提取判断指代和多事件，只有复杂问题追加记忆模型请求
     event_stability_days: 90
     decay_beta: 0.6
     context_characters: 18000

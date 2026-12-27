@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowUpRight,BookOpen,ChevronDown,Download,History,LoaderCircle,Play,SlidersHorizontal} from 'lucide-react';
 import {api} from './api';
 import Trace from './RetrievalTrace';
+import {strategies} from './memory-lab';
 import {contextScore,type Catalog,suiteCases} from './memory-benchmark';
 import {Preview} from './MemoryBenchmark';
 import {ExamModels,ModelResults} from './ExamModels';
@@ -132,7 +133,7 @@ function ExamReport({file,sections,back}:{file:ExamFile;sections:ExamSection[];b
     <details className="paper-extras">
       <summary>运行指标与完整数据</summary>
       <p>记忆状态通过 {t.state_passed} / {t.state_count} 项 · 禁用信息出现 {t.violations} 题 · 检索 P95 {m.p95_ms} ms</p>
-      <p>{m.protocol} · 构建 {m.build||'未知'} · 自适应召回 · {file.sections[0]?.policy.max_recalled} 条召回上限</p>
+      <p>{m.protocol} · 构建 {m.build||'未知'} · {strategies[file.sections[0]?.policy.retrieval_strategy||'adaptive']} · {file.sections[0]?.policy.max_recalled} 条召回上限</p>
       {d&&<p>对照报告　{dateOf(d.previous.started)} · 构建 {d.previous.build||'未知'} · 检索 P95 {d.previous.p95_ms} ms</p>}
       <p>题库 SHA-256　{m.dataset_sha256}</p>
       <button type="button" onClick={()=>save(file,sections,true)}><Download size={15}/>下载逐题 JSON</button>

@@ -69,7 +69,6 @@ func TestMemoryBenchmarkPaperRuns(t *testing.T) {
 			continue
 		}
 		input := benchmarkRequest{Mode: "mock", Suite: s.ID, Policy: DefaultSettings().Memory}
-		input.Policy.RetrievalStrategy = "adaptive"
 		out := benchmarkFixture(t, store, input)
 		t.Logf("%s %+v", s.ID, out.Totals)
 		if out.Suite != s.ID || out.Protocol != s.Protocol || out.Hash != s.Hash || len(out.Cases) != len(s.CaseIDs) || out.Totals.Errors != 0 || out.Totals.Planned != out.Totals.Completed || out.Totals.Completed != out.Totals.Passed+out.Totals.Failed+out.Totals.Review || len(out.Usage) > 0 || out.Totals.StatePassed != out.Totals.StateCount {

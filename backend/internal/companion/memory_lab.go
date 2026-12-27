@@ -100,10 +100,6 @@ func (in *labRequest) validate() error {
 	case in.fixture != nil:
 		in.Model = ""
 		in.Retrieval = "keyword"
-		// 保留开发者手动复跑原始用例时的关键词基准。
-		if in.Policy.RetrievalStrategy == "" {
-			in.Policy.RetrievalStrategy = "classic"
-		}
 	case in.Mode == "full":
 		limit = 12
 		if !in.Policy.Enabled {

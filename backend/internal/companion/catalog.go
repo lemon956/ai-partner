@@ -510,6 +510,10 @@ func (s Settings) applyBinding(role string, b ModelBinding) Profile {
 func (p *MemoryPolicy) UnmarshalJSON(data []byte) error {
 	type plain MemoryPolicy
 	v := plain(DefaultSettings().Memory)
+	// 未写入策略名的历史报告沿用当时的默认值。只有活动配置会在 Validate 时升级。
+	v.RetrievalStrategy = ""
+	// 旧版本省略值为 false 的字段。仅全新安装使用开启默认值。
+	v.EnhancedVectors, v.QueryRewrite = false, false
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&v); err != nil {
@@ -519,12 +523,23 @@ func (p *MemoryPolicy) UnmarshalJSON(data []byte) error {
 	*p = MemoryPolicy(v)
 	return nil
 }
+
+const unifiedRecall = "unified"
+
 func (p *MemoryPolicy) Validate() error {
 	switch p.RetrievalStrategy {
-	case "", "classic", "expanded", "contextual", "adaptive":
+	case "classic":
+		// 旧策略会忽略这些开关。迁移时保留原有的实际调用范围，避免首次启动就触发付费补算。
+		p.ExtraVectors, p.SemanticFacets, p.QueryRewrite, p.EnhancedVectors = false, false, false, false
+	case "expanded", "contextual":
+		p.QueryRewrite = false
+	case "", "adaptive", unifiedRecall:
 	default:
 		return fmt.Errorf("记忆召回策略无效")
 	}
+	p.EnhancedVectors = p.EnhancedVectors || p.SemanticFacets || p.ExtraVectors
+	p.SemanticFacets, p.ExtraVectors = false, false
+	p.RetrievalStrategy = unifiedRecall
 	if p.ExtractionInterval == 0 {
 		p.ExtractionInterval = chatExtractionTurns
 	}

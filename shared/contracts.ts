@@ -85,7 +85,7 @@ export type Settings = {robots?:RobotProfile[];protocol_compatibilities?:Protoco
   chat_profile_id: string; memory_profile_id: string;
  vision_profile_id: string; stt_profile_id: string; tts_profile_id: string; embedding_profile_id: string; profiles: ModelProfile[];
   key_status?: Record<string, boolean>;
-  memory: { retrieval_strategy?:'classic'|'expanded'|'contextual'|'adaptive';extra_vectors?:boolean;semantic_facets?:boolean;query_rewrite?:boolean;enabled: boolean; max_recalled: number; history_messages: number; context_characters: number;
+  memory: { retrieval_strategy?:'unified'|'classic'|'expanded'|'contextual'|'adaptive';enhanced_vectors?:boolean;extra_vectors?:boolean;semantic_facets?:boolean;query_rewrite?:boolean;enabled: boolean; max_recalled: number; history_messages: number; context_characters: number;
     extraction_interval: number; summary_enabled: boolean; minimum_confidence: number; decay_beta: number;
     event_stability_days: number; recall_threshold: number; context_tokens: number };
 };

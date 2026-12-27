@@ -21,6 +21,7 @@ type Episode struct {
 }
 
 type memoryAudience struct {
+	call      bool
 	bot       string
 	proactive bool
 }
@@ -30,7 +31,7 @@ const proactiveFilter = `m.use_policy='normal' AND NOT m.sensitive AND m.scope<>
 // 查询会话所属机器人，作为共享个人事实与角色私有信息的可见性边界。
 func (s *Store) memoryAudience(ctx context.Context, id string) (*memoryAudience, error) {
 	a := &memoryAudience{}
-	err := s.db.QueryRowContext(ctx, "SELECT companion_id FROM conversations WHERE id=$1", id).Scan(&a.bot)
+	err := s.db.QueryRowContext(ctx, "SELECT companion_id,kind='call' FROM conversations WHERE id=$1", id).Scan(&a.bot, &a.call)
 	return a, err
 }
 

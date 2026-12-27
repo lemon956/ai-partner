@@ -12,23 +12,22 @@ import (
 // canonical text, user evidence, a model prompt, or another memory.
 // MemoryHints 用结构化线索补充事实正文，便于用户换一种说法时仍能找到同一段经历。
 type MemoryHints struct {
-	Entities     []string `json:"entities,omitempty"`
-	Conditions   []string `json:"conditions,omitempty"`
-	Constraints  []string `json:"constraints,omitempty"`
-	RelatedEvent string   `json:"related_event,omitempty"`
-	Trigger      string   `json:"trigger,omitempty"`
-	Support      string   `json:"support,omitempty"`
-	Avoid        string   `json:"avoid,omitempty"`
-	Helpful      string   `json:"helpful,omitempty"`
-	Initiative   string   `json:"initiative,omitempty"`
-	Aliases      []string `json:"aliases,omitempty"`
-	Scenes       []string `json:"scenes,omitempty"`
-	Global       bool     `json:"global,omitempty"`
+	Semantic     *semanticHint `json:"semantic,omitempty"`
+	Entities     []string      `json:"entities,omitempty"`
+	Conditions   []string      `json:"conditions,omitempty"`
+	Constraints  []string      `json:"constraints,omitempty"`
+	RelatedEvent string        `json:"related_event,omitempty"`
+	Trigger      string        `json:"trigger,omitempty"`
+	Support      string        `json:"support,omitempty"`
+	Avoid        string        `json:"avoid,omitempty"`
+	Helpful      string        `json:"helpful,omitempty"`
+	Initiative   string        `json:"initiative,omitempty"`
+	Aliases      []string      `json:"aliases,omitempty"`
+	Scenes       []string      `json:"scenes,omitempty"`
+	Global       bool          `json:"global,omitempty"`
 }
 
-// Conservative offline seeds for manual entries, migrations and outages.
-// Equivalent names can retrieve facts. Broader situations can only activate
-// a relevant preference, agreement or open event, never arbitrary facts.
+// 本地别名只用于名称匹配。情境线索来自每条记忆自己的模型输出。
 var relatedNames = [][]string{
 	{"猫咪", "家猫", "小猫", "橘猫", "狸花猫", "布偶猫", "猫猫", "喵星人", "喵喵"},
 	{"小狗", "狗狗", "爱犬", "金毛", "柯基", "汪星人", "柴犬", "汪汪"},
@@ -52,26 +51,6 @@ var relatedNames = [][]string{
 	{"穿衣", "穿搭", "衣服", "服装", "衣物", "衣着"},
 	{"长笛", "横笛", "flute"},
 }
-var situationTerms = [][]string{
-	{"出行", "交通", "路线", "参观", "游览", "步行", "换乘", "乘车", "地铁", "导航", "行程", "无障碍", "楼梯", "电梯", "景点", "旅行攻略", "出游", "出差", "远行", "交通方式", "台阶", "坐车", "高铁", "大巴", "动车", "转机", "直飞"},
-	{"情绪倾诉", "想说两句", "听我说", "听我讲", "不想说话", "倾听", "倾诉", "心情", "烦躁", "没力气", "撑不住", "精疲力尽", "筋疲力尽", "太累", "好累", "很累", "疲惫", "委屈", "焦虑", "沮丧", "压力大", "难受", "心累", "发泄", "安慰"},
-	{"饮品", "奶茶", "饮料", "下午茶", "喝点", "咖啡", "甜度", "无糖", "少糖", "点杯", "果汁", "茶饮", "一杯", "喝茶", "茶叶", "咖啡因", "喝东西"},
-	{"用餐", "吃饭", "餐厅", "早餐", "午餐", "晚餐", "外卖", "点菜", "菜谱", "忌口", "不吃", "过敏", "做饭", "聚餐", "点餐", "调味", "厨房", "晚饭", "午饭", "早饭", "餐馆"},
-	{"运动", "锻炼", "晨跑", "慢跑", "健身", "跑步", "游泳", "球场", "训练", "骑车", "骑行"},
-	{"住宿", "住店", "酒店", "宾馆", "民宿", "订房", "过夜", "住处", "客房", "空房", "旅馆"},
-	{"学习", "新知识", "学会", "弄懂", "入门", "上课", "备考", "复习", "考试", "作业", "课程", "读书计划"},
-	{"求职", "招聘", "面试", "投简历", "找工作", "入职", "应聘", "拒信", "录取", "实习"},
-	{"购物", "选购", "下单", "挑选", "买东西", "网购"},
-	{"休息", "睡觉", "入睡", "睡眠", "睡前", "临睡", "躺下", "作息", "熬夜", "起床"},
-	{"社交", "聚会", "派对", "聚一聚", "聚餐", "和朋友相处"},
-	{"交通订票", "订票", "车票", "机票", "坐车", "列车", "高铁", "座位", "车厢"},
-	{"现场表演", "演出", "上台", "登台", "下台", "谢幕", "排练", "舞台"},
-	{"学习评价", "分数", "考试", "成绩", "挂科", "考场", "查分"},
-	{"迁居", "搬家", "搬迁", "新居", "打包行李", "搬东西"},
-	{"陪伴反馈", "怎么陪", "希望你怎么", "支持方式", "怎么安慰", "如何安慰"},
-	{"放松", "放松", "解压", "舒缓", "减压", "缓解压力"},
-	{"交流方式", "聊天方式", "回复风格", "说话方式", "如何称呼", "叫我", "称呼我"},
-}
 
 func hasAny(text string, terms ...string) bool {
 	for _, term := range terms {
@@ -86,7 +65,9 @@ func cleanCues(values []string, limit int) []string {
 	out := []string{}
 	for _, v := range values {
 		v = strings.ToLower(strings.TrimSpace(v))
-		if !validLength(v, 2, 24) || strings.IndexFunc(v, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != ' ' && r != '-' }) >= 0 || slices.Contains(out, v) {
+		if !validLength(v, 2, 24) || strings.IndexFunc(v, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsDigit(r) && r != ' ' && r != '-'
+		}) >= 0 || slices.Contains(out, v) {
 			continue
 		}
 		out = append(out, v)
@@ -96,18 +77,10 @@ func cleanCues(values []string, limit int) []string {
 	}
 	return out
 }
-func cueTerms(tag string, text string, groups [][]string) []string {
-	terms := []string{}
-	for _, g := range groups {
-		if hasAny(text, g...) {
-			terms = append(terms, tag+g[0])
-		}
-	}
-	return terms
-}
 
 // 将线索整理为可索引的检索词，保留不同类型线索的用途。
 func hintIndex(text, kind string, h MemoryHints) ([]string, []string, bool, string) {
+	tags, extra := h.Semantic.index(text)
 	text = strings.ToLower(text)
 	aliases := cleanCues(h.Aliases, 6)
 	scenes := cleanCues(h.Scenes, 4)
@@ -121,8 +94,15 @@ func hintIndex(text, kind string, h MemoryHints) ([]string, []string, bool, stri
 			scenes = append(scenes, v)
 		}
 	}
-	names := cueTerms("name:", strings.Join(append([]string{text}, aliases...), " "), relatedNames)
-	domains := cueTerms("scene:", strings.Join(append([]string{text}, scenes...), " "), situationTerms)
+	names := []string{}
+	nameText := strings.Join(append([]string{text}, aliases...), " ")
+	for _, group := range relatedNames {
+		if hasAny(nameText, group...) {
+			names = append(names, "name:"+group[0])
+		}
+	}
+	// 不根据正文推断场景。保留本条记忆自己的情境短语、条件及语义标签。
+	domains := make([]string, 0, len(scenes)+len(tags)+len(structured))
 	for _, v := range aliases {
 		names = append(names, "term:"+v)
 	}
@@ -135,18 +115,7 @@ func hintIndex(text, kind string, h MemoryHints) ([]string, []string, bool, stri
 		hasAny(text, "回复", "聊天", "说话", "称呼", "叫我", "回答", "交流", "对话", "语气") &&
 		(hasAny(text, "每次", "一律", "总是", "始终", "所有对话", "平时都", "一直用") || h.Global && hasAny(text, "以后", "长期", "默认", "平时", "通常")) &&
 		!hasAny(text, "如果", "的时候", "时请", "只在", "今天", "这次", "暂时", "除非", "当我", "本次", "情绪", "难受", "疲惫", "心情")
-	// Auxiliary vector input is derived only from the current fact. The
-	// source text remains the only text available for answering.
-	terms := append(aliases, scenes...)
-	for _, d := range domains {
-		if v, ok := strings.CutPrefix(d, "scene:"); ok && !slices.Contains(terms, v) {
-			terms = append(terms, v)
-		}
-	}
-	extra := ""
-	if len(terms) > 0 {
-		extra = "适用场景与同义表达：" + strings.Join(terms, "、") + "。" + boundedText(text, 240)
-	}
+	domains = append(domains, tags...)
 	return names, append(domains, structured...), anchor, extra
 }
 
@@ -212,13 +181,24 @@ func walkHintRows(ctx context.Context, tx *sql.Tx, missing bool) error {
 // Short exact phrases are matched as a whole. Do not let a single shared
 // bigram (such as 我点) turn a long generated alias into a hit.
 // 从当前问题生成与写入端可匹配的线索，保持查询和索引的规范化规则一致。
-func queryCues(text string, withScenes bool) ([]string, []string) {
-	text = strings.ToLower(text)
-	terms := cueTerms("name:", text, relatedNames)
-	scenes := []string{}
-	if withScenes {
-		scenes = cueTerms("scene:", text, situationTerms)
+func queryCues(text string) ([]string, []string, map[string]string) {
+	// 别名按实际出现在问题中的词计算匹配度。历史 scene: 标签不参与匹配。
+	evidence := make(map[string]string)
+	names := []string{}
+	for _, group := range relatedNames {
+		var matched []string
+		for _, term := range group {
+			if strings.Contains(text, term) {
+				matched = append(matched, term)
+			}
+		}
+		if len(matched) > 0 {
+			key := "name:" + group[0]
+			names = append(names, key)
+			evidence[key] = strings.Join(matched, " ")
+		}
 	}
+	terms := []string{}
 	short := boundedText(text, 256)
 	words := strings.Fields(short)
 	for i := range words {
@@ -245,19 +225,9 @@ func queryCues(text string, withScenes bool) ([]string, []string) {
 			}
 		}
 	}
-	if withScenes {
-		for _, t := range terms {
-			if strings.HasPrefix(t, "term:") {
-				scenes = append(scenes, t)
-			}
-		}
+	for _, t := range terms {
+		evidence[t] = strings.TrimPrefix(t, "term:")
 	}
-	return terms, scenes
-}
-
-func (p MemoryPolicy) strategy() string {
-	if p.RetrievalStrategy == "" {
-		return "adaptive"
-	}
-	return p.RetrievalStrategy
+	// 只有逐字匹配的短语能命中情境线索，别名组仅匹配 aliases 列。
+	return append(names, terms...), terms, evidence
 }

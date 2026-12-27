@@ -11,13 +11,14 @@ export type LabInput=LabUser&{
   mode:Mode;model:string;retrieval:string;policy:Policy;steps:Step[];confirm:boolean;
 };
 export type Hit={id:string;scope?:string;decision?:string;content:string;keyword:number|null;vector:number|null;rerank:number|null;relevance:number;confidence:number;decay:number;score:number};
-export const strategies={classic:'基础检索',expanded:'同义扩展',contextual:'场景匹配',adaptive:'自适应召回'} as const;
+// 旧名称仅用于呈现升级前保存的报告。
+export const strategies={unified:'统一召回',classic:'基础检索',expanded:'同义扩展',contextual:'场景匹配',adaptive:'自适应召回'} as const;
 export type Strategy=keyof typeof strategies;
 // 检索轨迹描述候选来源、排序和最终是否进入提示词，便于定位问题发生在哪个阶段。
 export type RetrievalTrace={
-  strategy:Strategy;lanes:Record<string,number>;weights?:Record<string,number>;dropped:Record<string,number>;
-  embedding:string;rerank:string;rewrite?:string;merged:number;delivered:number;duration_ms:number;
-  candidates?:{id:string;sources?:number[];scores:Record<string,number>;rrf:number;rerank?:number;score:number;reason:string}[];
+  strategy:Strategy;lanes:Record<string,number>;dropped:Record<string,number>;
+  embedding:string;rerank:string;rewrite?:string;semantic_reason?:'none'|'lookup'|'reference'|'complex'|'multi'|'context';merged:number;delivered:number;duration_ms:number;
+  candidates?:{id:string;sources?:number[];scores:Record<string,number>;rerank?:number;score:number;reason:string}[];
 };
 export type Turn={
   decisions?:import('./memory-decisions.ts').FactTrace[];summary_error?:string;

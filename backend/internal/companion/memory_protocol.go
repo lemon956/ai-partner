@@ -232,6 +232,10 @@ func memorySchema(t reflect.Type, key string, targets, sources, factIDs []string
 	}
 	v := map[string]any{"type": "string"}
 	switch key {
+	case "dimensions":
+		v["enum"] = semanticDimensions
+	case "mode":
+		v["enum"] = recallModes
 	case "fact_ids", "fact_id":
 		if len(factIDs) > 0 {
 			v["enum"] = factIDs
@@ -264,7 +268,7 @@ func memorySchema(t reflect.Type, key string, targets, sources, factIDs []string
 
 func responseSchema(output, input any) map[string]any {
 	switch output.(type) {
-	case *MemoryExtraction, *MemoryIntent, *SummaryResult, *examAnswerBatch:
+	case *MemoryExtraction, *MemoryIntent, *SummaryResult, *examAnswerBatch, *semanticResult:
 	default:
 		return nil
 	}

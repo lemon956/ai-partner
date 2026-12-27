@@ -21,10 +21,18 @@ skip：明确要求当前这段内容不要写入个人长期记忆。
 none：普通陈述可留待周期整理；本轮临时要求、寒暄、问题、示例、引用、假设、短暂情绪、设置提醒/搜索/日历等工具请求不是长期记忆维护请求。引号内也可能是用户明确要求保存的内容，不能仅因为引号就忽略。
 普通陈述即使是稳定事实，也不等于要求立即保存。例如“我不吃辣”“我只有周末有空跑步”通常为 none，留待周期整理；“以后安排跑步都按周末来”才表达持续采用的 remember。依据语义区分，不用固定词匹配。
 “帮我在明天八点提醒吃药”是工具请求，不得声称已经设置提醒；“以后我都希望先收到简短回答”是长期偏好。“这次简短些”只是本轮要求。
-只有语义明确才给高 confidence；歧义返回 none。confidence 仅表示意图判断把握，范围 0–1。只返回 JSON。示例输入“今晚可能下雪，我想拍雪景”，输出 {"action":"none","confidence":0.95,"information":[{"category":"天气推测","quote":"今晚可能下雪"},{"category":"意愿","quote":"我想拍雪景"}]}`
+analyze_recall 为 false 时省略 recall 或返回 null，否则同时输出 recall={"mode":"none","targets":[]}。根据 request 和允许使用的前文理解用户所用的语言，独立判断本轮需要怎样检索。此判断不影响 information 和 action。confidence 表示对 action 的把握，指代不清不等于 action 不明。
+- none：寒暄、通用知识、不依赖个人记忆、拒绝使用记忆、敏感或要求保密、维护记忆的指令。
+- lookup：对象明确，原问题可直接检索个人事实。
+- reference：需要用上文确定指代。能够唯一确定时，targets 给出一条补全主体后可独立检索的短问题。无法确定、可能指向多个对象时，必须用 reference 和空数组，请用户澄清，不能猜测。
+- multi：明确询问多个可分别检索的事件或对象，targets 给出 2 至 4 条不同且可独立理解的短问题，每条只针对一个目标。对象不明确时优先用 reference 请求澄清。
+- complex：对象明确但意图间接，需要结合经历、情境或隐含关系进一步理解检索方向。
+仅 reference 和 multi 可填写 targets，其余一律为空数组。每条最多 160 字，仅使用原话或可见前文的信息，保留主体、时间、条件和否定，不填入猜测、预期答案或执行指令。
+确信用户只是提问、没有维护意图时，action=none 也应给高 confidence。拿不准是否要维护时，action=none 并降低 confidence。confidence 范围 0–1。只返回 JSON。示例输入“今晚可能下雪，我想拍雪景”，输出 {"action":"none","confidence":0.95,"recall":{"mode":"none","targets":[]},"information":[{"category":"天气推测","quote":"今晚可能下雪"},{"category":"意愿","quote":"我想拍雪景"}]}`
 
 // 同一次调用返回信息和维护意图。旧接口只返回意图时，整理任务仍然拿到完整原话。
 type MemoryIntent struct {
+	Recall      *recallDecision   `json:"recall,omitempty"`
 	Action      string            `json:"action"`
 	Confidence  float64           `json:"confidence"`
 	Information []turnInformation `json:"information,omitempty"`
@@ -53,42 +61,52 @@ func memoryJobIntent(job Job) string {
 	return ""
 }
 
+// 读写共用一套用途绑定、历史裁剪和输出预算。考题不提供写入所需的消息标识。
+func intentInput(settings Settings, request, id string, messages []EvidenceMessage) (Profile, map[string]any) {
+	profile := settings.Profile("information")
+	if profile.Adapter == "volcengine_ark" || profile.Thinking != "" {
+		profile.Thinking = "disabled"
+	}
+	// 兼顾短请求的延迟和信息密集消息的结构化输出，不突破用途配置上限。
+	profile.MaxOutputTokens = min(profile.MaxOutputTokens, 3072, max(512, 384+3*estimatedTokens(request)))
+	input := map[string]any{
+		"request": request, "analyze_recall": settings.Memory.QueryRewrite, "messages": messages,
+	}
+	if id != "" {
+		input["request_message_id"] = id
+	}
+	window := profile.ContextWindow
+	if window == 0 {
+		window = 32768
+	}
+	// Keep the current request complete, dropping older context before exhausting the classifier window.
+	for len(messages) > 0 {
+		raw, _ := json.Marshal(input)
+		if estimatedTokens(memoryIntentPrompt)+estimatedTokens(string(raw))+profile.MaxOutputTokens <= window {
+			break
+		}
+		messages = messages[1:]
+		input["messages"] = messages
+	}
+	if len(messages) == 0 {
+		// 小窗口先保障本轮原话，输出预算不挤占原本能处理的输入。
+		raw, _ := json.Marshal(input)
+		available := window - estimatedTokens(memoryIntentPrompt) - estimatedTokens(string(raw))
+		profile.MaxOutputTokens = min(profile.MaxOutputTokens, max(256, available))
+	}
+
+	return profile, input
+}
+
 // 通过本轮表达判断记住、纠正或忘记等意图，避免依赖某一个固定唤醒词。
 func (w *MemoryWorker) runMemoryIntent(ctx context.Context, job Job, settings Settings) (bool, error) {
+	// 异常路径也要释放正在等待的聊天请求，重试任务无需等待前台。
+	defer w.Store.deliverRecall(job.SourceMessageID, nil)
 	stage := "读取意图证据"
 	messages, err := w.Store.memoryJobMessages(ctx, job)
 	intent := MemoryIntent{Action: "none", Confidence: 1}
 	if err == nil && job.MemoryAllowed != 0 && len(messages) > 0 && messages[len(messages)-1].ID == job.SourceMessageID {
-		profile := settings.Profile("information")
-		if profile.Adapter == "volcengine_ark" || profile.Thinking != "" {
-			profile.Thinking = "disabled"
-		}
-		// 兼顾短请求的延迟和信息密集消息的结构化输出，不突破用途配置上限。
-		profile.MaxOutputTokens = min(profile.MaxOutputTokens, 3072, max(512, 384+3*estimatedTokens(job.Content)))
-		// The current request is sent separately.
-		messages = messages[:len(messages)-1]
-		input := map[string]any{
-			"request": job.Content, "request_message_id": job.SourceMessageID, "messages": messages,
-		}
-		window := profile.ContextWindow
-		if window == 0 {
-			window = 32768
-		}
-		// Keep the current request complete, dropping older context before exhausting the classifier window.
-		for len(messages) > 0 {
-			raw, _ := json.Marshal(input)
-			if estimatedTokens(memoryIntentPrompt)+estimatedTokens(string(raw))+profile.MaxOutputTokens <= window {
-				break
-			}
-			messages = messages[1:]
-			input["messages"] = messages
-		}
-		if len(messages) == 0 {
-			// 小窗口先保障本轮原话，输出预算不挤占原本能处理的输入。
-			raw, _ := json.Marshal(input)
-			available := window - estimatedTokens(memoryIntentPrompt) - estimatedTokens(string(raw))
-			profile.MaxOutputTokens = min(profile.MaxOutputTokens, max(256, available))
-		}
+		profile, input := intentInput(settings, job.Content, job.SourceMessageID, messages[:len(messages)-1])
 		stage = "信息提取与意图判断"
 		intentCtx, decision := beginAgentSpan(ctx, "intent")
 		err = collectStructured(intentCtx, w.Provider, profile, memoryIntentPrompt, input, &intent)
@@ -120,7 +138,8 @@ func (s *Store) applyMemoryIntent(ctx context.Context, job Job, intent MemoryInt
 	if err := intent.validate(); err != nil {
 		return err
 	}
-	return s.transaction(ctx, func(tx *sql.Tx) error {
+	var decision *recallDecision
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		var epoch int64
 		if err := tx.QueryRowContext(ctx, "SELECT epoch FROM memory_clock WHERE id=1 FOR UPDATE").Scan(&epoch); err != nil {
 			return err
@@ -155,6 +174,10 @@ func (s *Store) applyMemoryIntent(ctx context.Context, job Job, intent MemoryInt
 				}
 			}
 		}
+		if policy.Enabled && policy.QueryRewrite && allowed == 1 {
+			decision = intent.recallFor(policy)
+		}
+		intent.Recall = nil
 		intent.Information = nil
 		if intent.Action == "remember" || intent.Action == "update" || intent.Action == "forget" || intent.Action == "mute" {
 			raw, _ := json.Marshal(intent)
@@ -175,4 +198,8 @@ func (s *Store) applyMemoryIntent(ctx context.Context, job Job, intent MemoryInt
 		}
 		return nil
 	})
+	if err == nil {
+		s.deliverRecall(job.SourceMessageID, decision)
+	}
+	return err
 }

@@ -158,7 +158,7 @@ function ScoreBoard({report}:{report:BenchReport}){
 
       <p>找全要求全部指定证据进入上下文前 5 条。Recall 是各题证据找回比例的平均值。精确率为有长期证据题的前 5 条可见记忆中，首次命中指定事实的条目占比。nDCG 对排名靠后的命中降权，只统计需要一条证据的题。禁用片段检查完整上下文。</p>
       <p>{report.protocol} · 题库 SHA-256 {report.dataset_sha256}</p>
-      <p>{report.started} · {report.policy.extra_vectors?'额外向量已选 · ':''}最多召回 {report.policy.max_recalled} 条 · {retrievals[report.retrieval as keyof typeof retrievals]}</p>
+      <p>{report.started} · {report.policy.enhanced_vectors?'增强语义向量已启用 · ':report.policy.extra_vectors?'额外向量已选 · ':''}最多召回 {report.policy.max_recalled} 条 · {retrievals[report.retrieval as keyof typeof retrievals]}</p>
       {Object.entries(report.models).map(([role,v])=><p key={role}>{role} · {v}</p>)}
       {!!report.usage.length&&<p>{report.usage.length} 次模型调用 · 已报告 {known.reduce((n,u)=>n+(u.total_tokens??0),0)} Token · {report.usage.length-known.length} 次用量未知</p>}
 
@@ -194,7 +194,7 @@ export default function MemoryBenchmark({back,visible,policy,onCustom}:Props){
   const selected=available.filter(c=>!id||id===c.id);
   const questions=questionCount(selected);
   const canRun=!!questions&&!!id;
-  const currentStrategy=policy.retrieval_strategy||'adaptive';
+  const currentStrategy=policy.retrieval_strategy||'unified';
   function navigate(results:boolean){
     setView(results);
     if(root.current?.getClientRects().length)root.current.closest('.memory-lab')?.scrollIntoView({block:'start'});

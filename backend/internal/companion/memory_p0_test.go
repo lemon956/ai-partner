@@ -271,7 +271,14 @@ func TestMemoryP0RestrictionsNeverEscape(t *testing.T) {
 	if hits, err := s.RecallRanked(ctx, DefaultSettings(), a.ID, query, nil); err != nil || len(hits) != 1 {
 		t.Fatal("owner query", hits, err)
 	}
-	if hits, err := s.RecallRanked(ctx, DefaultSettings(), a.ID, "说说这个？\n当前会话话题：蓝鲸代号", nil); err != nil || len(hits) > 0 {
+	if _, err := s.db.Exec("UPDATE conversations SET working_state='{\"topic\":\"蓝鲸代号\"}' WHERE id=$1", a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddMemory(ctx, "公开活动在南站", "fact", "", "active"); err != nil {
+		t.Fatal(err)
+	}
+	plan := &recallDecision{Mode: "reference", Targets: []string{query}}
+	if _, hits, err := BuildContextWithProvider(withDecision(ctx, plan), s, DefaultSettings(), a.ID, "说说这个？", NewCompatibleProvider()); err != nil || len(hits) > 0 {
 		t.Fatal("summary bypass", hits, err)
 	}
 	client.request("PATCH", "/api/memories/"+m.ID+"/visibility", map[string]any{"scope": "personal", "sensitive": false}, 200)
@@ -288,8 +295,9 @@ func TestMemoryP0RestrictionsNeverEscape(t *testing.T) {
 	if err == nil {
 		t.Fatal("forged target accepted")
 	}
-	if all, _ := s.Memories(ctx, "", "active"); len(all) != 1 {
-		t.Fatal("cross-bot deletion")
+	all, err := s.Memories(ctx, "", "active")
+	if err != nil || len(all) != 2 || (all[0].ID != m.ID && all[1].ID != m.ID) {
+		t.Fatal("cross-bot deletion", all, err)
 	}
 }
 

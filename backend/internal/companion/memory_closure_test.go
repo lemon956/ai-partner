@@ -510,7 +510,7 @@ func TestMemoryClosureHybridAndFaults(t *testing.T) {
 				found := false
 				for _, m := range ms {
 					if seen[m.ID] {
-						t.Fatal("RRF duplicated candidate")
+						t.Fatal("merged recall duplicated candidate")
 					}
 					seen[m.ID] = true
 					found = found || m.ID == a.ID

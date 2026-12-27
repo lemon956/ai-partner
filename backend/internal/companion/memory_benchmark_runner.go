@@ -305,6 +305,10 @@ func (run *labRunner) probeConversation(ctx context.Context, p benchmarkProbe) (
 	return id, nil
 }
 func (run *labRunner) benchmarkContext(ctx context.Context, id string, p benchmarkProbe) ([]ModelMessage, []Memory, error) {
+	// 考题没有写入任务。只读判断与正式聊天使用同一信息提取协议。
+	if run.media != nil && run.settings.Memory.QueryRewrite {
+		ctx = context.WithValue(ctx, semanticKey{}, &semanticTurn{probe: true})
+	}
 	messages, hits, err := BuildContextWithProvider(ctx, run.store, run.settings, id, p.Text, run.media)
 	if err != nil {
 		return nil, nil, err

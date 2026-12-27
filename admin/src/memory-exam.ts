@@ -9,7 +9,7 @@ export function reportLabel(mode?:RecordedMode){
   return '旧版报告 · '+(previous[mode??'offline']??'历史评测');
 }
 export const roleNames:Record<string,string>={router_classifier:'路由决策',information:'信息提取',memory:'记忆',summary:'摘要',embedding:'向量',rerank:'重排',chat:'回答'};
-export const stageNames:Record<string,string>={judge:'AI 评分',intent:'信息提取与意图判断',extract:'记忆整理',summary:'摘要',rewrite:'查询改写',rewrite_vector:'改写向量',index:'正文索引',context_vector:'场景索引',constraint_vector:'约束索引',support_vector:'陪伴索引',event_vector:'事件索引',embedding:'查询向量',rerank:'重排',chat:'生成回答',control:'旧版对照回答'};
+export const stageNames:Record<string,string>={judge:'AI 评分',intent:'信息提取与意图判断',extract:'记忆整理',summary:'摘要',rewrite:'语义深度理解',rewrite_vector:'补充查询向量',index:'正文索引',enhanced_vector:'增强语义索引',context_vector:'场景索引',constraint_vector:'约束索引',support_vector:'陪伴索引',event_vector:'事件索引',embedding:'查询向量',rerank:'重排',chat:'生成回答',control:'旧版对照回答'};
 export interface Estimate {
   history_turns?:number;judges?:number;
   count:number;requests:number;by_role:Record<string,number>;models:Record<string,string>;cost:number|null;currency:string;quote:string;

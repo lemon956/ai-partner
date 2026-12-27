@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
-import {StrategyField} from './RetrievalTrace';
+import MemorySettings from './MemorySettings';
 import { FlaskConical, BookOpen, Check, ChevronDown, CircleHelp, Database, Download, Feather, FileCode2,
   Activity, UserRound, GitBranch, KeyRound, LoaderCircle, Plug, RefreshCw, Server, ShieldCheck } from 'lucide-react';
 import { api, downloadConfig, type AdminConfig, type Settings } from './api';
@@ -265,18 +265,7 @@ export default function AdminPanel({ saved }: { saved: (value: Settings) => void
         </Suspense>}
       </section>
       <section role="tabpanel" aria-labelledby="admin-tab-memory" id="admin-section-memory" hidden={tab !== 'memory'}>
-        <div className="admin-section-heading"><BookOpen size={21} /><div><h2>记忆策略</h2><p>自动维护长期记忆，按周期生成短期摘要与会话状态；你随时可以修正或忘记。</p></div></div>
-        <p className="settings-explainer">短期记忆帮助接上当前话题，长期记忆保存你希望被记住的事情。下面的默认值可以直接使用。</p>
-        <label className="admin-checkbox"><input type="checkbox" checked={draft.settings.memory.enabled} onChange={e=>updateSettings({memory:{...draft.settings.memory,enabled:e.target.checked}})}/><span><strong>自动整理长期记忆</strong><small>每 5 轮整理一次，近期上下文最多保留 10 轮问答。明确要求记住、更正或遗忘时立即处理。</small></span></label>
-        <StrategyField value={draft.settings.memory.retrieval_strategy||'adaptive'} onChange={v=>updateSettings({memory:{...draft.settings.memory,retrieval_strategy:v}})}/>
-        <label className="admin-checkbox"><input type="checkbox" disabled={draft.settings.memory.retrieval_strategy==='classic'} checked={!!draft.settings.memory.extra_vectors} onChange={e=>updateSettings({memory:{...draft.settings.memory,extra_vectors:e.target.checked}})}/><span><strong>额外场景向量</strong><small>需绑定向量模型。启用后也会为符合条件的已有记忆补算，每条会增加一次向量请求，可能产生费用。基础检索不使用。</small></span></label>
-        <label className="admin-checkbox"><input type="checkbox" disabled={draft.settings.memory.retrieval_strategy==='classic'} checked={!!draft.settings.memory.semantic_facets} onChange={e=>updateSettings({memory:{...draft.settings.memory,semantic_facets:e.target.checked}})}/><span><strong>偏好、事件与陪伴向量</strong><small>根据记忆类型补充一个专用向量。符合条件的新旧记忆每条额外请求一次，可能产生费用。</small></span></label>
-        <label className="admin-checkbox"><input type="checkbox" disabled={!!draft.settings.memory.retrieval_strategy&&draft.settings.memory.retrieval_strategy!=='adaptive'} checked={!!draft.settings.memory.query_rewrite} onChange={e=>updateSettings({memory:{...draft.settings.memory,query_rewrite:e.target.checked}})}/><span><strong>用模型理解复杂问法</strong><small>仅自适应召回使用。弱匹配或多条件时将本轮问题交给记忆模型提取线索，最多额外调用一次记忆模型和一次向量模型。</small></span></label>
-        <label className="admin-checkbox"><input type="checkbox" checked={draft.settings.memory.summary_enabled} onChange={e=>updateSettings({memory:{...draft.settings.memory,summary_enabled:e.target.checked}})}/><span><strong>为长对话维护摘要</strong><small>在对话变长时保留当前目标、限制和未完成的话题。</small></span></label>
-        <details className="advanced-fields"><summary>高级：短期上下文与长期召回</summary><p className="hint">更大的上下文通常会增加模型用量。遗忘曲线只影响召回优先级，不会把事实自动变得不可信。</p>
-        {([['context_tokens','上下文预算（估算 Token）',512,100000,512],['context_characters','原文字符预算',1000,100000,1000],['max_recalled','最多召回多少条长期记忆',1,30,1],['minimum_confidence','自动保存所需的最低把握',.5,1,.05],['recall_threshold','召回所需的最低匹配度',0,1,.01],['event_stability_days','事件记忆初始稳定天数',1,36500,1],['decay_beta','时间衰减曲线指数',.05,3,.05]] as const).map(([key,label,min,max,step])=><label key={key}>{label}<input type="number" min={min} max={max} step={step} value={draft.settings.memory[key]} onChange={e=>updateSettings({memory:{...draft.settings.memory,[key]:Number(e.target.value)}})}/></label>)}
-        </details>
-        <div className="admin-footnote"><ShieldCheck size={18}/><p>在聊天客户端的记忆页查看、修正或忘记具体内容；记忆使用的模型在功能模型页选择。</p></div>
+        <MemorySettings value={draft.settings.memory} onChange={memory => updateSettings({memory})} />
       </section>
 
       <section role="tabpanel" aria-labelledby="admin-tab-system" id="admin-section-system" hidden={tab !== 'system'}>

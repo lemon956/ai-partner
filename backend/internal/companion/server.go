@@ -898,6 +898,11 @@ func (s *Server) chatTurn(w http.ResponseWriter, r *http.Request, input chatTurn
 		}
 		assistant, err = s.Store.BeginAssistantTurn(ctx, id)
 	} else {
+		if turnPolicy.Enabled && turnPolicy.QueryRewrite && input.Content != "" && s.Store.intentRunning.Load() {
+			var release func()
+			ctx, release = s.Store.watchRecall(ctx)
+			defer release()
+		}
 		user, assistant, err = s.Store.beginTurn(ctx, id, input.Content, turnPolicy.Enabled, input.Images, &turnPolicy, audio, files)
 	}
 	receive.finish(err, spanFields{"chars": len([]rune(input.Content)), "images": len(input.Images), "files": len(files), "queued": user.MemoryJobID != ""})

@@ -41,11 +41,6 @@ func TestMemoryFusionHintsLifecycle(t *testing.T) {
 		t.Fatal("missing or leaking generated terms", hits, err, trace)
 	}
 	id := hits[0].ID
-	cfg.Memory.RetrievalStrategy = "classic"
-	if v, e := s.RecallRanked(ctx, cfg, c.ID, q, nil); e != nil || len(v) != 0 {
-		t.Fatal("baseline changed", v, e)
-	}
-	cfg.Memory.RetrievalStrategy = "expanded"
 	if v, e := s.RecallRanked(ctx, cfg, c.ID, "concept board", nil); e != nil || len(v) != 1 {
 		t.Fatal("alias miss", v, e)
 	}
@@ -64,6 +59,51 @@ func TestMemoryFusionHintsLifecycle(t *testing.T) {
 	}
 }
 
+// 模拟整理模型给单条记忆返回的线索，不依赖系统级词表。
+func addPreferenceWithCues(t *testing.T, s *Store, fact string, cues ...string) *Memory {
+	t.Helper()
+	ctx := context.Background()
+	m, err := s.AddMemory(ctx, fact, "preference", "", "active")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.transaction(ctx, func(tx *sql.Tx) error {
+		return saveHints(ctx, tx, m.ID, m.Content, m.Kind, MemoryHints{Scenes: cues})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestMemorySceneCuesArePerRecord(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	c, err := s.CreateConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 旧版会把住宿、酒店和民宿都映射为同一标签。新写入和旧库存都不应再按它命中。
+	plain, err := s.AddMemory(ctx, "住宿时希望房间朝南", "preference", "", "active")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var empty bool
+	if err = s.db.QueryRowContext(ctx, "SELECT cardinality(scenes)=0 FROM memory_hints WHERE memory_id=$1", plain.ID).Scan(&empty); err != nil || !empty {
+		t.Fatal(empty, err)
+	}
+	if _, err = s.db.ExecContext(ctx, "UPDATE memory_hints SET scenes=ARRAY['scene:住宿'] WHERE memory_id=$1", plain.ID); err != nil {
+		t.Fatal(err)
+	}
+	m := addPreferenceWithCues(t, s, "住酒店优先选安静的房间", "民宿", "guest house")
+	for _, q := range []string{"帮我挑家民宿", "Find a guest house"} {
+		tr := &retrievalTrace{}
+		hits, err := s.RecallRanked(context.WithValue(ctx, traceKey{}, tr), DefaultSettings(), c.ID, q, nil)
+		if err != nil || len(hits) != 1 || hits[0].ID != m.ID || tr.Lanes["scene"] != 1 {
+			t.Fatalf("%s: %v %+v %+v", q, err, hits, tr)
+		}
+	}
+}
+
 func TestMemoryFusionNewScenarios(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
@@ -72,11 +112,11 @@ func TestMemoryFusionNewScenarios(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := DefaultSettings()
-	// Competing preferences from unrelated situations, in the same store.
-	for _, fact := range []string{"住宿要安静的房间", "锻炼优先低强度", "用餐时偏爱素食", "学习时先讲例子", "找工作时只考虑远程岗位", "睡前希望听白噪声"} {
-		if _, err := s.AddMemory(ctx, fact, "preference", "", "active"); err != nil {
-			t.Fatal(err)
-		}
+	for _, pair := range [][2]string{
+		{"住宿要安静的房间", "民宿"}, {"锻炼优先低强度", "健身"}, {"用餐时偏爱素食", "午餐"},
+		{"学习时先讲例子", "复习"}, {"找工作时只考虑远程岗位", "面试"}, {"睡前希望听白噪声", "入睡"},
+	} {
+		addPreferenceWithCues(t, s, pair[0], pair[1])
 	}
 	for _, p := range [][2]string{
 		{"在海边挑家民宿吧", "安静"}, {"明天的健身内容怎么安排", "低强度"}, {"午餐有什么建议", "素食"},
@@ -89,10 +129,7 @@ func TestMemoryFusionNewScenarios(t *testing.T) {
 			t.Errorf("%s %+v %v %+v", p[0], v, e, tr)
 		}
 	}
-	cfg.Memory.RetrievalStrategy = "expanded"
-	if v, e := s.RecallRanked(ctx, cfg, c.ID, "今天午餐推荐", nil); e != nil || len(v) > 0 {
-		t.Fatal("scene ran in expansion-only mode", v, e)
-	}
+
 }
 
 func TestMemoryFusionPreferenceAndPrivacy(t *testing.T) {
@@ -114,8 +151,16 @@ func TestMemoryFusionPreferenceAndPrivacy(t *testing.T) {
 		}
 	}
 	hits, e := s.RecallRanked(ctx, cfg, c.ID, "短篇创作", nil)
-	if e != nil || len(hits) != 3 || hits[2].ID != quiet.ID || hits[2].Decision != "implicit" {
+	if e != nil || len(hits) != 3 {
 		t.Fatal(hits, e)
+	}
+	for _, hit := range hits {
+		if hit.ID == quiet.ID {
+			t.Fatal("常用偏好挤占了更相关的正文", hits)
+		}
+	}
+	if v, err := s.RecallRanked(ctx, cfg, c.ID, "介绍黑洞", nil); err != nil || len(v) != 1 || v[0].ID != quiet.ID || v[0].Decision != "implicit" {
+		t.Fatal("适用全部对话的偏好仍可按相关度参与", v, err)
 	}
 	if e = s.transaction(ctx, func(tx *sql.Tx) error {
 		return changeVisibilityTx(ctx, tx, quiet.ID, visibilityChange{UsePolicy: "quiet"})
@@ -154,7 +199,7 @@ func TestMemoryFusionContextVector(t *testing.T) {
 		}
 		calls.Add(1)
 		vector := []float32{1, 0}
-		if strings.HasPrefix(data.Input[0], "适用场景") || strings.Contains(data.Input[0], "远方") {
+		if strings.HasPrefix(data.Input[0], "外出") || strings.Contains(data.Input[0], "远方") {
 			vector = []float32{0, 1}
 		}
 		writeJSON(w, 200, map[string]any{"data": []map[string]any{{"index": 0, "embedding": vector}}})
@@ -176,6 +221,8 @@ func TestMemoryFusionContextVector(t *testing.T) {
 		t.Fatal(e)
 	}
 	c, _ := s.CreateConversation(ctx)
+	addSemanticHint(t, s, m.ID, m.Content, m.Kind, "外出乘车喜欢坐在窗边")
+	cfg.Memory.EnhancedVectors = false
 	step := func() {
 		t.Helper()
 		if err := s.queueEmbeddingJobs(ctx, cfg.Profile("embedding"), cfg.Memory); err != nil {
@@ -193,21 +240,22 @@ func TestMemoryFusionContextVector(t *testing.T) {
 	if j, e := s.ClaimJob(ctx); e != nil || j != nil {
 		t.Fatal("opt-in required", j, e)
 	}
-	cfg.Memory.ExtraVectors = true
+	cfg.Memory.EnhancedVectors = true
 	step()
 	tr := &retrievalTrace{}
 	hits, e := s.RecallRanked(context.WithValue(ctx, traceKey{}, tr), cfg, c.ID, "远方", provider)
-	if e != nil || len(hits) != 1 || tr.Lanes["context_vector"] != 1 || calls.Load() != 3 {
+	if e != nil || len(hits) != 1 || tr.Lanes["enhanced_vector"] != 1 || calls.Load() != 3 {
 		t.Fatal(e, hits, tr, calls.Load())
 	}
-	cfg.Memory.ExtraVectors = false
+	cfg.Memory.EnhancedVectors = false
 	if hits, e := s.RecallRanked(ctx, cfg, c.ID, "远方", provider); e != nil || len(hits) > 0 {
 		t.Fatal("disabled additional vector", hits, e)
 	}
-	cfg.Memory.ExtraVectors = true
+	cfg.Memory.EnhancedVectors = true
 	if _, e = s.ChangeMemory(ctx, m.ID, &MemoryInput{Content: "点饮料要热的", Kind: "preference"}); e != nil {
 		t.Fatal(e)
 	}
+	addSemanticHint(t, s, m.ID, "点饮料要热的", m.Kind, "外出点单的温度偏好")
 	step()
 	if err := s.queueEmbeddingJobs(ctx, cfg.Profile("embedding"), cfg.Memory); err != nil {
 		t.Fatal(err)
@@ -226,22 +274,69 @@ func TestMemoryFusionContextVector(t *testing.T) {
 	}
 }
 
-func TestMemoryFusionShortlistAndAdaptiveWeights(t *testing.T) {
+func TestUnifiedRecallMergesBeforeSorting(t *testing.T) {
+	for _, lanes := range [][2]string{{"keyword", "event"}, {"vector", "scene"}, {"rewrite", "alias"}, {"scene", "keyword"}} {
+		items := map[string]*recallCandidate{}
+		tr := &retrievalTrace{Lanes: map[string]int{}}
+		strong := Memory{ID: "strong", Confidence: 1, Decay: 1}
+		weak := Memory{ID: "weak", Confidence: 1, Decay: 1}
+		mergeCandidate(items, weak, .69, lanes[0], tr)
+		mergeCandidate(items, weak, .69, lanes[1], tr)
+		for _, score := range []float64{.3, .7, .55} {
+			mergeCandidate(items, strong, score, lanes[1], tr)
+		}
+		list := []*recallCandidate{items["weak"], items["strong"]}
+		sortByRecallScore(list)
+		if len(items) != 2 || tr.Lanes[lanes[1]] != 2 || list[0].Memory.ID != "strong" || list[0].Memory.RecallScore != .7 || list[1].Memory.RecallScore != .69 {
+			t.Fatal("重复命中、发现顺序或路径改变了排序", lanes, items, tr)
+		}
+	}
 	var all []*recallCandidate
 	for i := range 60 {
-		all = append(all, &recallCandidate{Memory: Memory{ID: fmt.Sprint(i)}, scores: map[string]float64{"keyword": .8}, Relevance: .8})
+		all = append(all, &recallCandidate{Memory: Memory{ID: fmt.Sprintf("%02d", i), Confidence: 1, Decay: 1}, scores: map[string]float64{"keyword": .8}, Relevance: .8})
 	}
-	extra := &recallCandidate{scores: map[string]float64{"scene": .3}, Relevance: .3}
-	chosen := shortlist(append(all, extra), false)
-	if len(chosen) != 40 {
-		t.Fatal(len(chosen))
+	weak := &recallCandidate{Memory: Memory{ID: "other", Confidence: 1, Decay: 1}, scores: map[string]float64{"scene": .3}, Relevance: .3}
+	all = append([]*recallCandidate{weak}, all...)
+	sortByRecallScore(all)
+	chosen := rerankPool(all)
+	if len(chosen) != 40 || chosen[39].Memory.ID != "39" || len(all) != 61 || all[60] != weak {
+		t.Fatal("不应给任何来源预留位置")
 	}
-	found := false
-	for _, item := range chosen {
-		found = found || item == extra
+}
+
+func TestUnifiedRecallNoSceneQuota(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	c, err := s.CreateConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !found || routeWeights("什么名字", "adaptive")["keyword"] <= routeWeights("安排健身", "adaptive")["keyword"] {
-		t.Fatal("lane starved or weights static")
+	for i := range 9 {
+		addPreferenceWithCues(t, s, fmt.Sprintf("住宿要求第%d项", i), "民宿")
+	}
+	cfg := DefaultSettings()
+	cfg.Memory.MaxRecalled = 8
+	tr := &retrievalTrace{}
+	hits, err := s.RecallRanked(context.WithValue(ctx, traceKey{}, tr), cfg, c.ID, "挑家民宿吧", nil)
+	if err != nil || len(hits) != 8 || tr.Lanes["scene"] != 9 || tr.Merged != 9 || tr.Dropped["limit"] != 1 {
+		t.Fatal(hits, err, tr)
+	}
+}
+
+func TestUnifiedRecallMigrationPreservesEffectiveOptIns(t *testing.T) {
+	for _, tt := range []struct {
+		legacy           string
+		vectors, rewrite bool
+	}{
+		{"classic", false, false}, {"expanded", true, false}, {"contextual", true, false}, {"adaptive", true, true}, {"", true, true}, {unifiedRecall, true, true},
+	} {
+		p := DefaultSettings().Memory
+		p.RetrievalStrategy = tt.legacy
+		p.EnhancedVectors = false
+		p.ExtraVectors, p.SemanticFacets, p.QueryRewrite = true, true, true
+		if err := p.Validate(); err != nil || p.RetrievalStrategy != unifiedRecall || p.ExtraVectors || p.SemanticFacets || p.EnhancedVectors != tt.vectors || p.QueryRewrite != tt.rewrite {
+			t.Fatal(tt, p, err)
+		}
 	}
 	bad := DefaultSettings().Memory
 	bad.RetrievalStrategy = "invalid"
@@ -287,16 +382,13 @@ func TestMemoryFusionLateThresholdAndFallback(t *testing.T) {
 	cfg.Memory.RecallThreshold = .8
 	provider := NewCompatibleProvider()
 	for _, tt := range []struct {
-		strategy       string
 		failed         bool
 		hits, requests int
 		state          string
 	}{
-		{"classic", false, 0, 0, "too_few"},
-		{"adaptive", false, 1, 1, "ok"},
-		{"adaptive", true, 0, 2, "unavailable"},
+		{false, 1, 1, "ok"},
+		{true, 0, 2, "unavailable"},
 	} {
-		cfg.Memory.RetrievalStrategy = tt.strategy
 		fault.Store(tt.failed)
 		tr := &retrievalTrace{}
 		hits, err := s.RecallRanked(context.WithValue(ctx, traceKey{}, tr), cfg, c.ID, "标牌上面刻的文字能告诉我吗", provider)

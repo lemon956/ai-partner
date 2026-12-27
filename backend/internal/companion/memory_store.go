@@ -162,6 +162,9 @@ func (s *Store) memoryJobMessagesFor(ctx context.Context, job Job, summary bool)
  LEFT JOIN messages u ON u.id=m.turn_user_id WHERE m.conversation_id=$1 AND (m.sequence>$2 OR ($4='periodic' AND NOT $5 AND m.memory_retry IS NOT NULL AND m.memory_excerpt IS NULL)) AND m.sequence<=$3
  AND NOT m.memory_hidden AND m.status IN ('completed','interrupted') AND COALESCE(m.memory_excerpt,m.content)<>''
 	 AND ((m.role='user' AND (m.memory_allowed=1 OR ($5 AND EXISTS(SELECT 1 FROM jobs j WHERE j.source_message_id=m.id AND j.kind='intent' AND j.state='completed' AND j.result->>'outcome'='skip'))) AND ($4='intent' OR ($4='explicit' AND m.sequence=$3) OR NOT m.memory_intent_pending)) OR (m.role='assistant' AND (u.memory_allowed=1 OR ($5 AND EXISTS(SELECT 1 FROM jobs j WHERE j.source_message_id=u.id AND j.kind='intent' AND j.state='completed' AND j.result->>'outcome'='skip'))) AND ($4='intent' OR NOT u.memory_intent_pending)))
+	 AND ($4<>'intent' OR m.id=$6 OR EXISTS (
+	  SELECT FROM messages u WHERE u.id=COALESCE(m.turn_user_id,m.id) AND NOT u.memory_hidden AND `+safeSemanticTurn+`
+	 ))
 	 AND ($4 IN ('explicit','intent') OR (m.role='user' AND m.turn_completed) OR (m.role='assistant' AND u.turn_completed))
 	 AND ($5 OR $4<>'periodic' OR m.memory_retry IS NOT NULL OR NOT EXISTS (
 	  SELECT 1 FROM jobs handled WHERE handled.source_message_id=COALESCE(m.turn_user_id,m.id)
@@ -553,6 +556,10 @@ func (s *Store) ApplyMemoryJob(ctx context.Context, job Job, output MemoryExtrac
      VALUES($1,$2,$3,$16,$4,now(),now(),$5,$6,$7,$8,$9,$10,$11,COALESCE($12::timestamptz,$10),$13,$14,NULLIF($15,''),$17,$18,$19,$20,$21,$22)`, id, strings.TrimSpace(op.Content), op.Kind, sourceID, strings.Join(searchTokens(op.Content), " "), strings.ToLower(strings.TrimSpace(op.Key)), op.Confidence, importance, stability, latestAt, op.OccurredAt, op.ValidFrom, op.ValidTo, maxSeq, existingID, status, existingID != "" && existingPinned, op.Scope, owner, usePolicy, op.Sensitive, encodeEpisode(op.Episode))
 				if err != nil {
 					return err
+				}
+				// 禁止将受限事实的派生文本存成可供增强向量使用的线索。
+				if !policy.EnhancedVectors || op.Sensitive || op.Scope == "private" || usePolicy != "normal" || historical {
+					op.Hints.Semantic = nil
 				}
 				if err := saveHints(ctx, tx, id, op.Content, op.Kind, op.Hints); err != nil {
 					return err

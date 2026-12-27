@@ -109,8 +109,10 @@ const (
 
 // MemoryPolicy 中保留周期和窗口字段，供客户端、旧配置与历史评测报告读取。
 type MemoryPolicy struct {
-	RetrievalStrategy  string  `json:"retrieval_strategy,omitempty"`
-	QueryRewrite       bool    `json:"query_rewrite,omitempty"`
+	RetrievalStrategy string `json:"retrieval_strategy,omitempty"`
+	QueryRewrite      bool   `json:"query_rewrite"`
+	EnhancedVectors   bool   `json:"enhanced_vectors"`
+	// 仅兼容旧配置和历史评测。运行时统一为一份增强索引。
 	SemanticFacets     bool    `json:"semantic_facets,omitempty"`
 	ExtraVectors       bool    `json:"extra_vectors,omitempty"`
 	ExtractionInterval int     `json:"extraction_interval"`
@@ -136,7 +138,7 @@ func DefaultSettings() Settings {
 			"自然地交流，避免夸张奉承和机械总结。不编造共同经历；记忆不足时坦诚询问。" +
 			"尊重对方的自主选择与现实生活，保持合适的互动边界。",
 		ChatProfileID: "default", MemoryProfileID: "default",
-		Memory: MemoryPolicy{Enabled: true, MaxRecalled: 6, HistoryMessages: chatHistoryMessages, ContextCharacters: 18000, ExtractionInterval: chatExtractionTurns, SummaryEnabled: true, MinimumConfidence: .75, DecayBeta: .6, EventStabilityDays: 90, RecallThreshold: .12, ContextTokens: 20000},
+		Memory: MemoryPolicy{RetrievalStrategy: unifiedRecall, EnhancedVectors: true, QueryRewrite: true, Enabled: true, MaxRecalled: 6, HistoryMessages: chatHistoryMessages, ContextCharacters: 18000, ExtractionInterval: chatExtractionTurns, SummaryEnabled: true, MinimumConfidence: .75, DecayBeta: .6, EventStabilityDays: 90, RecallThreshold: .12, ContextTokens: 20000},
 		Profiles: []Profile{{Enabled: true, ContextWindow: 32768, EmbeddingVersion: "1", ID: "default", Name: "默认连接", Adapter: "compatible", Capabilities: []string{"chat"}, ResponseFormat: "mp3",
 			APIKeyEnv: "PARTNER_MODEL_API_KEY", Temperature: 0.7, MaxOutputTokens: 2048}},
 	}

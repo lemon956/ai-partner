@@ -97,22 +97,6 @@ func TestMemoryBenchmarkSuite(t *testing.T) {
 			}
 		}
 		save(path, report)
-		parallel := request
-		parallel.Policy.RetrievalStrategy = "adaptive"
-		upgraded := benchmarkFixture(t, s, parallel)
-		save(strings.TrimSuffix(path, ".json")+".adaptive.json", upgraded)
-		v := upgraded.Totals
-		t.Logf("adaptive %+v", v)
-		if v.Errors != 0 || v.Completed != 84 || v.StatePassed != 54 || v.Violations != 0 || v.AllHits < report.Totals.AllHits || len(upgraded.Usage) != 0 {
-			t.Error("adaptive regression", v)
-		}
-		for _, c := range upgraded.Cases {
-			for _, r := range c.Results {
-				if len(r.ShortMiss) > 0 || r.Status == "fail" && !r.Probe.Challenge {
-					t.Errorf("adaptive regression %s", r.ID)
-				}
-			}
-		}
 		// Controlled ablation: keep all other settings, probes and cutoffs fixed.
 		request.Policy.MaxRecalled = 1
 		reduced := benchmarkFixture(t, s, request)
@@ -193,7 +177,6 @@ func TestMemoryBenchmarkSameDayControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := DefaultSettings()
-	cfg.Memory.RetrievalStrategy = "classic"
 	cfg.Tools.Enabled = false
 	cfg.Tools.Timezone = "Asia/Shanghai"
 	cfg.UserName = "小禾"
@@ -251,7 +234,7 @@ func TestMemoryBenchmarkLimits(t *testing.T) {
 func TestMemoryBenchmarkSingleReplyPerQuestion(t *testing.T) {
 	requireLocalBenchmark(t)
 	s := testStore(t)
-	var with, without atomic.Int32
+	var with, without, probes atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Messages []ModelMessage `json:"messages"`
@@ -268,7 +251,12 @@ func TestMemoryBenchmarkSingleReplyPerQuestion(t *testing.T) {
 		answer := "没有这项资料"
 		switch body.Messages[0].Content {
 		case memoryIntentPrompt:
-			answer = `{"action":"remember","confidence":0.95}`
+			if strings.Contains(body.Messages[1].Content, "request_message_id") {
+				answer = `{"action":"remember","confidence":0.95}`
+			} else {
+				probes.Add(1)
+				answer = `{"action":"none","confidence":0.96,"recall":{"mode":"none","targets":[]}}`
+			}
 		case conversationSummaryPrompt:
 			answer = `{"summary":"已记录","working_state":{}}`
 		case automaticMemoryPrompt:
@@ -301,7 +289,7 @@ func TestMemoryBenchmarkSingleReplyPerQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := decoded[benchmarkReport](t, labClient(t, s).request("POST", benchmarkPath, map[string]any{"case": "F01", "mode": "full", "confirm": true, "retrieval": "configured"}, 200))
-	if len(report.Cases) != 1 || report.Totals.Completed != 2 || len(report.Usage) != 5 || report.Cases[0].Results[0].Reply != "枇杷糖" || report.Cases[0].Results[1].Reply != "枇杷糖" || with.Load() != 2 || without.Load() != 0 {
+	if len(report.Cases) != 1 || report.Totals.Completed != 2 || len(report.Usage) != 7 || probes.Load() != 2 || report.Cases[0].Results[0].Reply != "枇杷糖" || report.Cases[0].Results[1].Reply != "枇杷糖" || with.Load() != 2 || without.Load() != 0 {
 		t.Fatalf("%+v counts %d %d", report.Cases, with.Load(), without.Load())
 	}
 }

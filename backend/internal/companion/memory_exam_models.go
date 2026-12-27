@@ -155,15 +155,13 @@ func (s *Server) prepareExam(ctx context.Context, input examInput, preview bool)
 				e.Judges++
 			}
 			for _, v := range c.Steps {
-				if v.Value != "" {
+				if v.Value == "" {
+					continue
+				}
+				// 每个预期版本最多一份正文和一份增强索引，实际由整理模型判断。
+				indexed++
+				if cfg.Memory.EnhancedVectors {
 					indexed++
-					if cfg.Memory.strategy() != "classic" && cfg.Memory.ExtraVectors && (v.Kind == "preference" || v.Kind == "agreement" || v.Kind == "event" || v.Kind == "episode") {
-						indexed++
-						_, _, _, extra := hintIndex(v.Value, v.Kind, MemoryHints{})
-						if extra != "" && (v.Kind == "preference" || v.Kind == "agreement") {
-							indexed++
-						}
-					}
 				}
 			}
 		}
@@ -173,14 +171,16 @@ func (s *Server) prepareExam(ctx context.Context, input examInput, preview bool)
 	// 每轮一次信息提取与意图判断，普通提取与明确指令择一。格式校正至多再请求一次。
 	e.ByRole["information"] = steps
 	e.ByRole["memory"] = steps*2 + e.Judges
+	if cfg.Memory.QueryRewrite {
+		// 只读考题没有写入任务，另行预留意图判断和深度理解的请求。
+		e.ByRole["information"] += e.Count
+		e.ByRole["memory"] += e.Count
+	}
 	if cfg.profileID("embedding") != "" {
 		e.ByRole["embedding"] = e.Count + indexed
-		if cfg.Memory.SemanticFacets && cfg.Memory.strategy() != "classic" {
-			e.ByRole["embedding"] += steps * 2
-		}
-		if cfg.Memory.QueryRewrite && cfg.Memory.strategy() != "classic" {
-			e.ByRole["memory"] += e.Count
-			e.ByRole["embedding"] += e.Count
+		if cfg.Memory.QueryRewrite {
+			// 每题的原始预算已含一次向量查询。多事件最多四个目标，复杂问题最多两次。
+			e.ByRole["embedding"] += (maxRecallTargets - 1) * e.Count
 		}
 	}
 	if cfg.profileID("rerank") != "" {
@@ -264,7 +264,7 @@ func (s *Server) prepareExam(ctx context.Context, input examInput, preview bool)
 	if !preview && input.Budget > 0 && !priced {
 		return nil, httpError{422, "缺少同币种的模型报价，暂时只能设置请求次数上限"}
 	}
-	run.signature = fmt.Sprintf("%x", sha256.Sum256(mustJSON([]any{"turn-v6-decisions", cfg.Tools.Timezone, input.Mode, input.Judge, identities, in.Policy})))
+	run.signature = fmt.Sprintf("%x", sha256.Sum256(mustJSON([]any{"turn-v9-intent-recall", cfg.Tools.Timezone, input.Mode, input.Judge, identities, in.Policy})))
 	e.Quote = fmt.Sprintf("%x", sha256.Sum256(mustJSON([]any{run.signature, input.Suite, input.Sample, e, cfg.Usage.Prices, examProtocol})))
 	if !preview && input.Quote != e.Quote {
 		return nil, httpError{422, "请先重新预估，确认当前模型、样本与费用"}

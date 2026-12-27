@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
 	"strings"
 	"time"
 )
@@ -76,27 +75,24 @@ func (s *Store) queueEmbeddingJobs(ctx context.Context, p Profile, policy Memory
  FROM memories m WHERE m.status='active' AND NOT EXISTS(SELECT 1 FROM memory_embeddings e WHERE e.memory_id=m.id AND e.model=$1 AND e.version=$2 AND e.memory_revision=m.version)
  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.job_key='embedding:'||m.id||':'||$1||':'||m.version::text)
  ORDER BY m.updated_at DESC LIMIT 20 ON CONFLICT DO NOTHING`, embeddingNamespace(p), p.EmbeddingVersion)
-	if err == nil && policy.SemanticFacets && policy.strategy() != "classic" {
-		err = s.queueFacets(ctx, p)
-	}
-	if err != nil || !policy.ExtraVectors || policy.strategy() == "classic" {
+	if err != nil || !policy.EnhancedVectors {
 		return err
 	}
-	// 主向量与上下文向量独立排队，后者生成失败时仍可使用已有主向量。
+	// 正文向量与增强向量独立排队，后者生成失败时仍可使用已有主向量。
 	// Separate jobs ensure failed context encoding cannot invalidate a good
 	// primary vector. Job keys also exclude failed rows before applying LIMIT.
 	_, err = s.db.ExecContext(ctx, `INSERT INTO jobs(id,kind,memory_id,epoch,priority,job_key,payload,available_at,created_at)
  SELECT md5(random()::text||clock_timestamp()::text||m.id),'embedding',m.id,(SELECT epoch FROM memory_clock WHERE id=1),-11,
- 'context-vector:'||m.id||':'||$1||':'||m.version::text,jsonb_build_object('namespace',$1::text,'revision',m.version,'context',true),now(),now()
+ 'enhanced-v1:'||m.id||':'||$1||':'||m.version::text,jsonb_build_object('namespace',$1::text,'revision',m.version,'enhanced',true),now(),now()
  FROM memory_embeddings e JOIN memories m ON m.id=e.memory_id JOIN memory_hints h ON h.memory_id=m.id
  WHERE e.model=$1 AND e.version=$2 AND e.memory_revision=m.version AND e.context_vector IS NULL AND `+eligibleExtraVector+`
- AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.job_key='context-vector:'||m.id||':'||$1||':'||m.version::text)
- ORDER BY m.importance DESC,m.updated_at DESC LIMIT 20 ON CONFLICT DO NOTHING`, embeddingNamespace(p), p.EmbeddingVersion)
+ AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.job_key='enhanced-v1:'||m.id||':'||$1||':'||m.version::text)
+ ORDER BY m.updated_at DESC LIMIT 20 ON CONFLICT DO NOTHING`, embeddingNamespace(p), p.EmbeddingVersion)
 	return err
 }
 
 const eligibleExtraVector = `m.status='active' AND m.use_policy='normal' AND NOT m.sensitive AND m.scope<>'private'
- AND h.vector_text<>'' AND m.confidence>=0.8 AND (m.kind IN ('preference','agreement') OR (m.kind IN ('event','episode') AND m.importance>=0.7))`
+ AND h.vector_text<>'' AND m.confidence>=0.8 AND EXISTS (SELECT FROM unnest(h.scenes) x WHERE x LIKE 'semantic:%')`
 
 // 进入数据库前检查向量数据，避免异常值或维度问题传播到相似度计算。
 func vectorJSON(vector []float32) (string, error) {
@@ -132,6 +128,7 @@ func (w *MemoryWorker) runEmbeddingJob(ctx context.Context, job Job, settings Se
 	var payload struct {
 		Namespace string `json:"namespace"`
 		Revision  int    `json:"revision"`
+		Enhanced  bool   `json:"enhanced"`
 		Context   bool   `json:"context"`
 		Facet     string `json:"facet"`
 	}
@@ -144,32 +141,18 @@ func (w *MemoryWorker) runEmbeddingJob(ctx context.Context, job Job, settings Se
 	var content string
 	var revision int
 	lookup := "SELECT content,version FROM memories WHERE id=$1 AND status='active'"
-	if payload.Context {
-		if !settings.Memory.ExtraVectors || settings.Memory.strategy() == "classic" {
+	if payload.Enhanced {
+		if !settings.Memory.EnhancedVectors {
 			_, err := w.Store.db.ExecContext(ctx, "DELETE FROM jobs WHERE id=$1 AND kind='embedding'", job.ID)
 			return err
 		}
 		lookup = "SELECT h.vector_text,m.version FROM memories m JOIN memory_hints h ON h.memory_id=m.id WHERE m.id=$1 AND " + eligibleExtraVector
 	}
-	var err error
-	if payload.Facet != "" {
-		if !settings.Memory.SemanticFacets || settings.Memory.strategy() == "classic" {
-			_, err := w.Store.db.ExecContext(ctx, "DELETE FROM jobs WHERE id=$1 AND kind='embedding'", job.ID)
-			return err
-		}
-		var raw []byte
-		err = w.Store.db.QueryRowContext(ctx, `SELECT m.content,m.version,to_json(h.scenes) FROM memories m JOIN memory_hints h ON m.id=h.memory_id WHERE m.id=$1 AND (`+facetKind+`)=$2 AND `+eligibleFacet, job.MemoryID, payload.Facet).Scan(&content, &revision, &raw)
-		if err == nil {
-			var terms []string
-			if err = json.Unmarshal(raw, &terms); err != nil {
-				return err
-			}
-			content = facetText(payload.Facet, content, terms)
-			payload.Namespace += ":" + payload.Facet
-		}
-	} else {
-		err = w.Store.db.QueryRowContext(ctx, lookup, job.MemoryID).Scan(&content, &revision)
+	// 旧队列的派生任务不可覆盖新版索引或正文。
+	if payload.Context || payload.Facet != "" {
+		return w.Store.CompleteJob(ctx, job.ID, "")
 	}
+	err := w.Store.db.QueryRowContext(ctx, lookup, job.MemoryID).Scan(&content, &revision)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && revision != payload.Revision {
 		return w.Store.CompleteJob(ctx, job.ID, "")
 	}
@@ -181,10 +164,8 @@ func (w *MemoryWorker) runEmbeddingJob(ctx context.Context, job Job, settings Se
 	media := w.media()
 	if media.exam != nil {
 		stage := "index"
-		if payload.Context {
-			stage = "context_vector"
-		} else if payload.Facet != "" {
-			stage = payload.Facet
+		if payload.Enhanced {
+			stage = "enhanced_vector"
 		}
 		ctx = examStage(ctx, stage)
 	}
@@ -197,7 +178,7 @@ func (w *MemoryWorker) runEmbeddingJob(ctx context.Context, job Job, settings Se
 		return w.Store.CompleteJob(context.WithoutCancel(ctx), job.ID, "记忆向量化失败，请检查嵌入模型与输出维度。")
 	}
 	return w.Store.transaction(ctx, func(tx *sql.Tx) error {
-		if payload.Context {
+		if payload.Enhanced {
 			_, err := tx.ExecContext(ctx, w.Store.vectorSQL(`UPDATE memory_embeddings e SET context_vector=$5::vector
       FROM memories m JOIN memory_hints h ON h.memory_id=m.id WHERE m.id=$1 AND e.memory_id=m.id
       AND e.model=$2 AND e.version=$3 AND e.memory_revision=$4 AND m.version=$4 AND h.vector_text=$6 AND `+eligibleExtraVector), job.MemoryID, payload.Namespace, p.EmbeddingVersion, revision, encoded, content)
@@ -206,12 +187,8 @@ func (w *MemoryWorker) runEmbeddingJob(ctx context.Context, job Job, settings Se
 			}
 			return finishMemoryJob(ctx, tx, job.ID, 0, "context_embedded")
 		}
-		guard := ""
-		if payload.Facet != "" {
-			guard = " AND " + eligibleFacet
-		}
 		if _, err := tx.ExecContext(ctx, w.Store.vectorSQL(`INSERT INTO memory_embeddings(memory_id,model,version,dimensions,embedding,memory_revision)
-   SELECT id,$2,$3,$4,$5::vector,version FROM memories m WHERE id=$1 AND version=$6 AND status='active'`+guard+`
+   SELECT id,$2,$3,$4,$5::vector,version FROM memories m WHERE id=$1 AND version=$6 AND status='active'
    ON CONFLICT(memory_id,model,version) DO UPDATE SET dimensions=excluded.dimensions,embedding=excluded.embedding,memory_revision=excluded.memory_revision,context_vector=NULL`), job.MemoryID, payload.Namespace, p.EmbeddingVersion, batch.Dimensions, encoded, revision); err != nil {
 			return err
 		}
@@ -300,18 +277,16 @@ func lexicalRelevance(query, content string) float64 {
 type recallCandidate struct {
 	Memory    Memory
 	Relevance float64
-	Fusion    float64
 	Method    string
 	scores    map[string]float64
 	reason    string
-	reserve   bool
 }
 
 // RecallRanked 是多路召回入口。先限定时间和可见范围，再合并关键词、线索和向量候选，
 // 最后重排、检查使用边界并按语义去重。
 func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversationID, query string, provider *CompatibleProvider) (recalled []Memory, retErr error) {
 	ctx, recall := beginAgentSpan(ctx, "recall")
-	info := spanFields{"strategy": settings.Memory.strategy()}
+	info := spanFields{"strategy": unifiedRecall}
 	defer func() { info["selected"] = len(recalled); recall.finish(retErr, info) }()
 	started := time.Now()
 	at := s.clockNow()
@@ -324,7 +299,6 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 	if err != nil {
 		return nil, err
 	}
-	current, _, _ := strings.Cut(query, "\n当前会话话题：")
 	lexCtx, lex := beginAgentSpan(ctx, "lexical")
 	lexical, err := s.searchMemories(lexCtx, query, status, &at, a)
 	lex.finish(err, spanFields{"hits": len(lexical)})
@@ -332,81 +306,50 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 		return nil, err
 	}
 	candidates := map[string]*recallCandidate{}
-	strategy := settings.Memory.strategy()
-	classic := strategy == "classic"
-	weights := routeWeights(current, strategy)
 	trace := traceFor(ctx)
 	if trace != nil {
-		*trace = retrievalTrace{Strategy: strategy, Embedding: "not_configured", Rerank: "not_configured", Dropped: map[string]int{}, Lanes: map[string]int{}}
-		if !classic {
-			trace.Weights = weights
-		}
+		*trace = retrievalTrace{Strategy: unifiedRecall, Embedding: "not_configured", Rerank: "not_configured", Dropped: map[string]int{}, Lanes: map[string]int{}}
 		defer trace.finish(candidates, started)
 	}
-	type tie struct {
-		lane  string
-		score float64
-	}
-	ties := map[tie]int{}
-	// 同一记忆可以从多条路径进入候选集。以记录标识归并，保留各路径的相关度和名次。
-	add := func(m Memory, relevance float64, rank int, method string) {
-		if !classic && (m.Kind == "preference" || m.Kind == "agreement") && !historical && incompatibleConditions(current, m.Content) ||
-			restrictedMemory(m) && !directMemoryQuestion(current, m) || m.Status == "pending" || m.Status == "archived" && !historical {
+	// 补充线索、改写和向量都不能替用户授予访问权限。用本轮原话检查隐私和条件。
+	add := func(m Memory, relevance float64, method string) {
+		if (m.Kind == "preference" || m.Kind == "agreement") && !historical && incompatibleConditions(query, m.Content) ||
+			restrictedMemory(m) && !directMemoryQuestion(query, m) || m.Status == "pending" || m.Status == "archived" && !historical {
 			if trace != nil {
 				trace.Dropped["boundary"]++
 			}
 			return
 		}
-		v := candidates[m.ID]
-		if v == nil {
-			v = &recallCandidate{Memory: m, scores: map[string]float64{}, reason: "threshold"}
-			candidates[m.ID] = v
-		}
-		if _, ok := v.scores[method]; ok {
-			return
-		}
-		if trace != nil {
-			trace.Lanes[method]++
-		}
-		v.scores[method] = relevance
-		switch method {
-		case "keyword":
-			v.Memory.keywordMatch = &relevance
-		case "vector":
-			v.Memory.vectorSimilarity = m.vectorSimilarity
-		}
-		v.Relevance = math.Max(v.Relevance, relevance)
-		weight := 1.0
-		if !classic {
-			// 相同相关度共享名次，避免数据库返回顺序无意中压过置信度和稳定性。
-			// Equal relevance shares a rank. SQL insertion order must not
-			// overpower stability or confidence for otherwise equal hits.
-			key := tie{method, relevance}
-			if first := ties[key]; first > 0 {
-				rank = first
-			} else {
-				ties[key] = rank
+		mergeCandidate(candidates, m, relevance, method, trace)
+	}
+	for _, m := range lexical {
+		add(m, lexicalRelevance(query, m.Content), "keyword")
+	}
+	if err := s.hintCandidates(ctx, query, a.bot, true, at, add); err != nil {
+		return nil, err
+	}
+	// 原话保留在正文和别名召回中。指代补全或多事件拆分只改变辅助检索及重排的输入。
+	semanticCtx, stopSemantic := context.WithTimeout(ctx, semanticBudget(semanticFor(ctx), a))
+	defer stopSemantic()
+	plan := s.planRecall(semanticCtx, settings, provider, conversationID, query, a, at, candidates)
+	queries, rankQuery := []string{query}, query
+	vectorAdd, includeHistory := addCandidate(add), historical
+	if plan != nil && (plan.Mode == "reference" || plan.Mode == "multi") && len(plan.Targets) > 0 {
+		queries = plan.Targets
+		vectorAdd, includeHistory = auxiliaryMatches(add), false
+		for _, target := range queries {
+			if err := s.searchCue(ctx, a, at, plan.Mode, []string{target}, vectorAdd); err != nil {
+				return nil, err
 			}
-			weight = weights[method]
 		}
-		// 按加权倒数排名融合，各来源的贡献与名次加上平滑常数后的倒数成正比。
-		// 这样无需把关键词匹配度和向量相似度当成同一量纲直接相加。
-		v.Fusion += weight / (60 + float64(rank))
-		if v.Method != "" {
-			v.Method += "+"
-		}
-		v.Method += method
+		rankQuery += "\n" + strings.Join(queries, "\n")
 	}
-	for i, m := range lexical {
-		add(m, lexicalRelevance(query, m.Content), i+1, "keyword")
-	}
-	// 省略主语的追问可借助近期话题补充线索，敏感信息的授权仍以用户原始表达为准。
-	// May incorporate the active topic for elliptical follow-ups. Restricted
-	// memories still require authorization from the unexpanded utterance.
-	if !classic {
-		if err := s.hintCandidates(ctx, query, a.bot, strategy, at, add); err != nil {
-			return nil, err
-		}
+	rerank := settings.Profile("rerank")
+	canRank := provider != nil && rerank.BaseURL != "" && !rerank.missingModelIdentifier()
+	// 有重排模型时，弱相关候选也能交给模型重新判断。其余情况可在数据库侧排除低于统一门槛的向量。
+	vectorFloor := settings.Memory.RecallThreshold
+	if canRank {
+		vectorFloor = 0
 	}
 	embed := settings.Profile("embedding")
 	hasVectors := false
@@ -422,97 +365,85 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 		}
 	}
 	info["vector_index"] = hasVectors
-	if provider != nil && hasVectors && embed.BaseURL != "" && !embed.missingModelIdentifier() {
-		// 查询向量可在兼容的检索路径中复用，减少同一问题的重复编码。
+	if provider != nil && hasVectors {
+		// 多事件按目标独立编码，共享一次超时预算。某个目标失败时保留其他结果和本地匹配。
 		vecCtx, vec := beginAgentSpan(ctx, "vector")
 		callCtx, cancel := context.WithTimeout(vecCtx, 4*time.Second)
-		batch, e := provider.Embed(callCtx, embed, []string{query})
-		cancel()
-		if e == nil && len(batch.Vectors) == 0 {
-			e = ProviderError("向量结果为空")
-		}
-		if e == nil {
-			var encoded string
-			encoded, e = vectorJSON(batch.Vectors[0])
-			if e == nil {
-				if trace != nil {
-					trace.Embedding = "ok"
-				}
-				if err := s.vectorCandidates(vecCtx, embed, encoded, batch.Dimensions, historical, at, a.bot, "vector", add); err != nil {
-					vec.finish(err, nil)
-					return nil, err
-				}
-				if !classic && settings.Memory.SemanticFacets {
-					for _, lane := range []string{"constraint_vector", "support_vector", "event_vector"} {
-						if err := s.vectorCandidates(vecCtx, embed, encoded, batch.Dimensions, historical, at, a.bot, lane, add); err != nil {
-							vec.finish(err, nil)
-							return nil, err
-						}
-					}
-				}
-				if !classic && settings.Memory.ExtraVectors {
-					if err := s.vectorCandidates(vecCtx, embed, encoded, batch.Dimensions, historical, at, a.bot, "context_vector", add); err != nil {
-						vec.finish(err, nil)
-						return nil, err
-					}
-				}
+		var vectorErr error
+		var dim int
+		for _, target := range queries {
+			if callCtx.Err() != nil {
+				vectorErr = callCtx.Err()
+				break
 			}
-		}
-		vec.finish(e, spanFields{"dimensions": batch.Dimensions})
-	}
-	if strategy == "adaptive" {
-		for _, part := range questionParts(current) {
-			matches, err := s.searchMemories(ctx, part, status, &at, a)
-			if err != nil {
+			batch, e := provider.Embed(callCtx, embed, []string{target})
+			if e == nil && len(batch.Vectors) == 0 {
+				e = ProviderError("向量结果为空")
+			}
+			if e != nil {
+				vectorErr = e
+				continue
+			}
+			encoded, e := vectorJSON(batch.Vectors[0])
+			if e != nil {
+				vectorErr = e
+				continue
+			}
+			dim = batch.Dimensions
+			if err := s.matchQueryVector(vecCtx, settings, embed, encoded, dim, includeHistory, at, a.bot, vectorFloor, vectorAdd); err != nil {
+				cancel()
+				vec.finish(err, nil)
 				return nil, err
 			}
-			for i, m := range matches {
-				if !restrictedMemory(m) {
-					add(m, lexicalRelevance(part, m.Content), i+1, "clause")
-				}
-			}
 		}
-		if err := s.expandQuery(ctx, settings, provider, current, a, at, candidates, hasVectors, add); err != nil {
+		cancel()
+		if trace != nil && vectorErr == nil {
+			trace.Embedding = "ok"
+		}
+		vec.finish(vectorErr, spanFields{"dimensions": dim, "queries": len(queries)})
+	}
+	if plan != nil && plan.Mode == "complex" {
+		if err := s.deepRecall(ctx, semanticCtx, settings, provider, conversationID, query, a, at, candidates, hasVectors, vectorFloor, add); err != nil {
 			return nil, err
 		}
 	}
-	rerank := settings.Profile("rerank")
-	canRank := provider != nil && rerank.BaseURL != "" && !rerank.missingModelIdentifier()
 	if trace != nil && canRank {
 		trace.Rerank = "too_few"
 	}
 	list := make([]*recallCandidate, 0, len(candidates))
 	for _, v := range candidates {
-		v.Relevance = math.Min(1, v.Relevance)
-		if v.Relevance >= settings.Memory.RecallThreshold || (!classic && canRank && !restrictedMemory(v.Memory) && v.Relevance > 0) {
+		if v.Relevance >= settings.Memory.RecallThreshold || canRank && !restrictedMemory(v.Memory) && v.scores["anchor"] == 0 {
+			v.Memory.Decay = memoryDecay(v.Memory, settings.Memory, at, historical)
 			list = append(list, v)
 		}
 	}
-	list = shortlist(list, classic)
-	// 先缩小需要重排的候选范围，控制送往外部模型的内容量和调用开销。
-	rankable := make([]*recallCandidate, 0, len(list))
-	for _, candidate := range list {
-		// 受限记忆与仅作锚点的候选不进入外部重排请求，在本地继续按原有信号参与判断。
-		if !restrictedMemory(candidate.Memory) && candidate.scores["anchor"] == 0 {
-			rankable = append(rankable, candidate)
+	sortByRecallScore(list)
+	var rankable []*recallCandidate
+	if canRank {
+		for _, candidate := range list {
+			// 用户限制了使用范围的记忆和通用交流偏好不发送到外部重排服务。
+			if !restrictedMemory(candidate.Memory) && candidate.scores["anchor"] == 0 {
+				rankable = append(rankable, candidate)
+			}
 		}
 	}
-	if canRank && (len(rankable) > 1 || !classic && len(rankable) == 1 && rankable[0].Relevance < settings.Memory.RecallThreshold) {
+	if len(rankable) > 1 || len(rankable) == 1 && rankable[0].Relevance < settings.Memory.RecallThreshold {
+		pool := rerankPool(rankable)
 		if trace != nil {
 			trace.Rerank = "unavailable"
 		}
-		documents := make([]string, len(rankable))
-		for i, v := range rankable {
+		documents := make([]string, len(pool))
+		for i, v := range pool {
 			documents[i] = v.Memory.Content
 		}
 		rankCtx, rank := beginAgentSpan(ctx, "rerank")
 		callCtx, cancel := context.WithTimeout(rankCtx, 4*time.Second)
-		scores, e := provider.Rerank(callCtx, rerank, query, documents)
+		scores, e := provider.Rerank(callCtx, rerank, rankQuery, documents)
 		cancel()
-		if e == nil && len(scores) != len(rankable) {
+		if e == nil && len(scores) != len(pool) {
 			e = ProviderError("重排结果数量不匹配")
 		}
-		rank.finish(e, spanFields{"candidates": len(rankable)})
+		rank.finish(e, spanFields{"candidates": len(pool)})
 		if e == nil {
 			if trace != nil {
 				trace.Rerank = "ok"
@@ -527,38 +458,23 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 					break
 				}
 			}
-			for i, score := range scores {
-				rankable[i].Memory.rerankScore = &score
-				if len(scores) > 1 && uniform && score >= settings.Memory.RecallThreshold {
-					rankable[i].Method += "+rerank_tied"
-				} else {
-					rankable[i].Relevance = score
-					rankable[i].Method += "+rerank"
+			// 只有重排提供了可用的判断才截断。失败或全体同分通过时完整回退本地排序。
+			keepLocal := len(scores) > 1 && uniform && scores[0] >= settings.Memory.RecallThreshold
+			if !keepLocal {
+				for _, v := range rankable[len(pool):] {
+					v.reason = "shortlist"
 				}
 			}
-		}
-	}
-	for _, v := range list {
-		m := &v.Memory
-		m.Relevance = v.Relevance
-		m.Decay = memoryDecay(*m, settings.Memory, at, historical)
-		// 相关度作为乘数，置信度、重要性和时间衰减在其基础上调节顺序。
-		// 即使长期未确认，时间项也只影响本次评分，不会重写数据库中的事实。
-		m.RecallScore = m.Relevance * (.5 + .25*m.Confidence + .15*m.Importance + .1*m.Decay)
-	}
-	sort.SliceStable(list, func(i, j int) bool {
-		return list[i].Memory.RecallScore*list[i].factor(classic) > list[j].Memory.RecallScore*list[j].factor(classic)
-	})
-	// 总条数预算内优先保证问题相关结果，再为合格的通用沟通偏好预留有限位置。
-	// Preserve room for the user's actual question, then for at most two
-	// qualified, unconditional communication preferences. All share one cap.
-	if strategy == "adaptive" && settings.Memory.MaxRecalled > 1 {
-		slots := min(2, settings.Memory.MaxRecalled-1)
-		for _, v := range list {
-			if v.scores["anchor"] > 0 && v.Relevance >= settings.Memory.RecallThreshold && slots > 0 {
-				v.reserve = true
-				slots--
+			for i, score := range scores {
+				pool[i].Memory.rerankScore = &score
+				if keepLocal {
+					pool[i].Method += "+rerank_tied"
+				} else {
+					pool[i].Relevance = score
+					pool[i].Method += "+rerank"
+				}
 			}
+			sortByRecallScore(list)
 		}
 	}
 	recent, err := s.recentUses(ctx, a.bot)
@@ -576,14 +492,11 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 		}
 	}
 	result := []Memory{}
-	reserved := 0
-	for _, v := range list {
-		if v.reserve {
-			reserved++
-		}
-	}
 	seen := map[string]bool{}
 	for _, v := range list {
+		if v.reason == "shortlist" {
+			continue
+		}
 		if v.Relevance < settings.Memory.RecallThreshold {
 			if v.Memory.rerankScore != nil {
 				v.reason = "rerank"
@@ -591,8 +504,8 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 			continue
 		}
 		// 命中相关内容后还要决定能否主动提起、仅用于调整语气或完全忽略。
-		v.Memory.Decision = memoryDecision(v.Memory, current, recent[v.Memory.ID], due[v.Memory.ID])
-		if v.supportOnly() && v.Memory.Decision == "explicit" && !directMemoryQuestion(current, v.Memory) {
+		v.Memory.Decision = memoryDecision(v.Memory, query, recent[v.Memory.ID], due[v.Memory.ID])
+		if v.supportOnly() && v.Memory.Decision == "explicit" && !directMemoryQuestion(query, v.Memory) {
 			v.Memory.Decision = "implicit"
 		}
 		if v.Memory.Decision == "ignore" {
@@ -608,10 +521,7 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 			v.reason = "duplicate"
 			continue
 		}
-		if v.reserve {
-			reserved--
-		}
-		if len(result)+reserved >= settings.Memory.MaxRecalled {
+		if len(result) >= settings.Memory.MaxRecalled {
 			v.reason = "limit"
 			continue
 		}
@@ -632,35 +542,29 @@ func (s *Store) RecallRanked(ctx context.Context, settings Settings, conversatio
 }
 
 // 向量查询需同时限制模型空间、维度、时间和所属机器人，避免跨索引比较或跨角色召回。
-func (s *Store) vectorCandidates(ctx context.Context, embed Profile, encoded string, dim int, historical bool, at time.Time, bot string, lane string, add addCandidate) error {
+func (s *Store) vectorCandidates(ctx context.Context, embed Profile, encoded string, dim int, historical bool, at time.Time, bot string, floor float64, lane string, add addCandidate) error {
 	column, namespace, condition := "e.embedding", embeddingNamespace(embed), ""
-	if lane != "vector" && lane != "context_vector" {
-		namespace += ":" + lane
-		condition = " AND " + eligibleFacet
-	}
-	if lane == "context_vector" {
-		column, lane = "e.context_vector", "context_vector"
-		condition = " AND e.context_vector IS NOT NULL AND NOT m.sensitive AND m.scope<>'private' AND m.use_policy='normal' AND m.status='active'"
+	if lane == "enhanced_vector" {
+		column = "e.context_vector"
+		condition = " AND e.context_vector IS NOT NULL AND EXISTS (SELECT FROM memory_hints h WHERE h.memory_id=m.id AND " + eligibleExtraVector + ")"
 	}
 	rows, err := s.db.QueryContext(ctx, s.vectorSQL(`SELECT `+memoryColumns+`,1-(`+column+` <=> $1::vector) FROM memory_embeddings e JOIN memories m ON m.id=e.memory_id LEFT JOIN messages s ON s.id=m.source_message_id
  WHERE (m.scope='personal' OR m.companion_id=$7) AND e.model=$2 AND e.version=$3 AND e.dimensions=$4 AND e.memory_revision=m.version AND m.status IN ('active','superseded')
- AND ($5 OR (m.status='active' AND (m.valid_from IS NULL OR m.valid_from<=$6) AND (m.valid_to IS NULL OR m.valid_to>$6)))`+condition+` ORDER BY `+column+` <=> $1::vector,m.id LIMIT 40`), encoded, namespace, embed.EmbeddingVersion, dim, historical, at, bot)
+ AND ($5 OR (m.status='active' AND (m.valid_from IS NULL OR m.valid_from<=$6) AND (m.valid_to IS NULL OR m.valid_to>$6)))`+condition+` AND 1-(`+column+` <=> $1::vector) >= $8`), encoded, namespace, embed.EmbeddingVersion, dim, historical, at, bot, floor)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	rank := 0
 	for rows.Next() {
 		var sim float64
 		m, err := scanMemory(memorySimilarityScanner{rows, &sim})
 		if err != nil {
 			return err
 		}
-		rank++
 		if lane == "vector" {
 			m.vectorSimilarity = &sim
 		}
-		add(m, math.Max(0, (sim-.25)/.75), rank, lane)
+		add(m, sim, lane)
 	}
 	return rows.Err()
 }

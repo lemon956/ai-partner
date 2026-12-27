@@ -121,7 +121,7 @@ func TestMemoryFusionLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Memory = DefaultSettings().Memory
-	cfg.Memory.ExtraVectors = true
+	cfg.Memory.EnhancedVectors = true
 	worker := MemoryWorker{Store: s, Provider: client}
 	type question struct{ key, text, want string }
 	var qs []question
@@ -138,6 +138,10 @@ func TestMemoryFusionLive(t *testing.T) {
 			m, err := s.AddMemory(ctx, fact.Value, fact.Kind, "", "active")
 			if err != nil {
 				t.Fatal(err)
+			}
+			// 按虚构事实准备固定线索，保持仅调用向量与重排接口的费用边界。
+			if hint := map[string]string{"I01": "饮料甜度偏好，选无糖", "I02": "疲惫时的沟通方式，只需要倾听", "I03": "出行时尽量避免台阶"}[c.ID]; hint != "" {
+				addSemanticHint(t, s, m.ID, m.Content, m.Kind, hint)
 			}
 			qs = append(qs, question{c.ID, q.Text, m.ID})
 		}
@@ -170,10 +174,10 @@ func TestMemoryFusionLive(t *testing.T) {
 		t.Fatal(primary, aux, err)
 	}
 	for _, q := range qs {
-		for _, arm := range []string{"classic", "adaptive"} {
+		for _, extra := range []bool{false, true} {
 			for _, rerank := range []bool{false, true} {
 				sc := cfg
-				sc.Memory.RetrievalStrategy = arm
+				sc.Memory.EnhancedVectors = extra
 				if !rerank {
 					sc.Bindings = map[string]ModelBinding{"embedding": cfg.Bindings["embedding"], "rerank": {}}
 					sc.RerankProfileID = ""
@@ -193,7 +197,7 @@ func TestMemoryFusionLive(t *testing.T) {
 				if tr.Embedding != "ok" || tr.Rerank == "unavailable" {
 					t.Errorf("failed stage %s/%s", tr.Embedding, tr.Rerank)
 				}
-				t.Log(fmt.Sprintf("%s strategy=%s rerank=%t rank=%d returned=%d embedding=%s reranker=%s latency_ms=%d", q.key, arm, rerank, rank, len(hits), tr.Embedding, tr.Rerank, tr.Duration))
+				t.Log(fmt.Sprintf("%s context_vector=%t rerank=%t rank=%d returned=%d embedding=%s reranker=%s latency_ms=%d", q.key, extra, rerank, rank, len(hits), tr.Embedding, tr.Rerank, tr.Duration))
 			}
 		}
 	}

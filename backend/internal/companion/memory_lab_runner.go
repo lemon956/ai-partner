@@ -67,11 +67,23 @@ func (r *labRunner) turn(ctx context.Context, in labRequest, step labStep, t *la
 		}
 		t.Text = strings.TrimSpace(text)
 	}
+	watch := !in.scriptedHistory && in.exam == nil && in.fixture == nil && cfg.Memory.Enabled && cfg.Memory.QueryRewrite && !isolate
+	if watch {
+		var release func()
+		ctx, release = r.store.watchRecall(ctx)
+		defer release()
+	}
 	user, assistant, err := r.store.BeginMemoryTurn(ctx, r.conversation, t.Text, nil, cfg.Memory)
 	if err != nil {
 		return err
 	}
 	t.sourceID = user.ID
+	// 自定义模拟没有后台工作线程。提前处理一次本轮意图，其他写入仍等回答完成。
+	if watch && user.MemoryJobID != "" {
+		if err := r.drainJobs(ctx, t, user.MemoryJobID); err != nil {
+			return err
+		}
+	}
 	if r.fixtures != nil {
 		r.fixtures[user.ID] = step
 	}
@@ -190,13 +202,23 @@ func (t *labTurn) diff(before, after []Memory) {
 
 // 让本轮产生的后台任务处理到稳定状态，再对可见结果做断言。
 func (r *labRunner) drain(ctx context.Context, t *labTurn) error {
+	return r.drainJobs(ctx, t, "")
+}
+func (r *labRunner) drainJobs(ctx context.Context, t *labTurn, intentID string) error {
 	for range 64 {
-		job, err := r.store.ClaimJob(ctx)
+		queue := ""
+		if intentID != "" {
+			queue = "explicit"
+		}
+		job, err := r.store.claimJobQueue(ctx, queue)
 		if err != nil {
 			return err
 		}
 		if job == nil {
 			return nil
+		}
+		if intentID != "" && (job.ID != intentID || job.Kind != "intent") {
+			return ProviderError("评测意图任务顺序异常")
 		}
 		t.Jobs = append(t.Jobs, job.Kind)
 		// 仅实验库恢复虚构原话。正式追踪不保存片段，任务提交后原文位置即清除。
@@ -247,7 +269,10 @@ func (r *labRunner) drain(ctx context.Context, t *labTurn) error {
 		if state == "failed" {
 			return ProviderError("记忆任务失败")
 		}
-		if r.media != nil && (job.Kind == "periodic" || job.Kind == "explicit" || job.Kind == "embedding" && (r.settings.Memory.ExtraVectors || r.settings.Memory.SemanticFacets)) {
+		if intentID != "" {
+			return nil
+		}
+		if r.media != nil && (job.Kind == "periodic" || job.Kind == "explicit" || job.Kind == "embedding" && r.settings.Memory.EnhancedVectors) {
 			if err := r.store.queueEmbeddingJobs(ctx, r.settings.Profile("embedding"), r.settings.Memory); err != nil {
 				return err
 			}
