@@ -4,9 +4,20 @@ const { safeSharedURI, cleanBase, assertPath, wav, join, StreamEvents, applyMess
 const { tiles, Point, mapBase, maxZoom } = require('../../.build/hmos/test-js/core/MapMath.js')
 const { revealFraction, closeAfterDrag } = require('../../.build/hmos/test-js/pages/DrawerMotion.js')
 const { level, VoiceMeter } = require('../../.build/hmos/test-js/core/Signal.js')
+const { companionDayText } = require('../../.build/hmos/test-js/core/ProfileSummary.js')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const file = name => JSON.parse(readFileSync(resolve(__dirname, '../entry/src/main', name),'utf8'))
+
+test('个人主页按本地自然日展示相伴天数，未聊天或日期异常时隐藏', () => {
+  const today = new Date(2026, 2, 9, 0, 1)
+  assert.equal(companionDayText(today.toISOString(), today), '相伴第 1 天')
+  assert.equal(companionDayText(new Date(2026, 2, 8, 23, 59).toISOString(), today), '相伴第 2 天')
+  assert.equal(companionDayText(new Date(2026, 2, 7, 23, 59).toISOString(), today), '相伴第 3 天')
+  for (const value of ['', 'unknown', '2027-01-01T00:00:00.000000+00:00']) {
+    assert.equal(companionDayText(value, today), '')
+  }
+})
 
 // 地址处理同时覆盖局域网、HTTPS、IPv6 和网关前缀，保证后续接口请求使用相同的服务根路径。
 test('LAN, TLS, IPv6 and gateway prefixes survive normalization', () => {
@@ -316,4 +327,59 @@ test('operation receipt targets only the original turn and never overwrites newe
   assert.equal(msgs[1].content,'已打开地图。')
   assert.equal(msgs[3].content,'新的回复')
   assert.equal(msgs.length,4)
+})
+
+const {usageTotal,usageGroups,usageMoney,usageBars}=require('../../.build/hmos/test-js/core/UsageSummary.js')
+test('同一段日期切换 Token、费用和调用次数时，趋势柱高、标签与渲染键一同更新',()=>{
+  const rows=usageGroups([
+    {key:'2026-12-01',requests:2,total_tokens:800,currency:'CNY',estimated_cost:.1},
+    {key:'2026-12-02',requests:4,total_tokens:200,currency:'CNY',estimated_cost:.4},
+    {key:'2026-12-03',requests:8,total_tokens:400,currency:'CNY',estimated_cost:.2}
+  ])
+  const tokens=usageBars(rows,'tokens'), cost=usageBars(rows,'CNY'), calls=usageBars(rows,'requests')
+  assert.deepEqual(tokens.map(x=>x.ratio),[1,.25,.5])
+  assert.deepEqual(cost.map(x=>x.ratio),[.25,1,.5])
+  assert.deepEqual(calls.map(x=>x.ratio),[.25,.5,1])
+  assert.deepEqual(tokens.map(x=>x.label),['800','200','400'])
+  assert.deepEqual(cost.map(x=>x.label),['¥0.10','¥0.40','¥0.20'])
+  assert.deepEqual(calls.map(x=>x.label),['2','4','8'])
+  assert.equal(new Set([...tokens,...cost,...calls].map(x=>x.key)).size,9)
+  assert.deepEqual(usageBars(rows,'tokens'),tokens)
+})
+test('同一天有多币种时费用趋势分别计算，缺失报价和零费用有不同标签',()=>{
+  const rows=usageGroups([
+    {key:'2026-12-01',requests:4,currency:'CNY',estimated_cost:.2},
+    {key:'2026-12-01',requests:2,currency:'USD',estimated_cost:0},
+    {key:'2026-12-02',requests:3,currency:'CNY',estimated_cost:.1}
+  ])
+  assert.deepEqual(usageBars(rows,'CNY').map(x=>x.ratio),[1,.5])
+  assert.deepEqual(usageBars(rows,'USD').map(x=>[x.label,x.ratio]),[['US$0.00',0],['—',0]])
+  assert.deepEqual(usageBars(rows,'requests').map(x=>x.label),['6','3'])
+})
+test('用量按维度合并，金额缺失的调用仍计入次数和 Token',()=>{
+  const missing={key:'聊天',currency:'',requests:699,total_tokens:979976,unknown_tokens:172,unknown_cost:699,estimated_cost:0}
+  const priced={key:'聊天',currency:'CNY',requests:13,total_tokens:21671,unknown_tokens:3,unknown_cost:0,estimated_cost:.27237}
+  const total=usageTotal([missing,priced])
+  assert.equal(total.requests,712)
+  assert.equal(total.tokens,1001647)
+  assert.equal(total.priced,13)
+  assert.equal(total.fees(),'¥0.2724')
+  assert.deepEqual(total.metrics().map(m=>total.metricName(m)),['Token','费用','调用次数'])
+  const grouped=usageGroups([missing,priced,{...missing,key:'其他'}])
+  assert.equal(grouped.length,2)
+  assert.equal(grouped[0].requests,712)
+  assert.equal(grouped[0].fees(),'¥0.2724')
+  assert.equal(grouped[1].fees(),'—')
+  assert.deepEqual(grouped[1].metrics(),['tokens','requests'])
+})
+test('金额按币种分别展示，实际零费用和无记录分开处理',()=>{
+  const record={key:'2026-12-01',currency:'CNY',requests:1,estimated_cost:0,total_tokens:0,unknown_tokens:1}
+  const row=usageGroups([record,{...record,currency:'USD',estimated_cost:.002}])[0]
+  assert.equal(row.fees(),'¥0.00\nUS$0.002')
+  assert.equal(row.display('tokens'),'—')
+  assert.equal(row.display('USD'),'US$0.002')
+  assert.equal(row.display('requests'),'2')
+  assert.equal(usageMoney(.000002,'USD'),'US$0.000002')
+  assert.deepEqual(usageTotal([{...record,unknown_cost:1}]).metrics(),['requests'])
+  assert.deepEqual(usageTotal([{...record,estimated_cost:null}]).metrics(),['requests'])
 })

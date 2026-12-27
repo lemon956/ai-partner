@@ -22,7 +22,7 @@ export class ClientColors {
     this.ink=sky?$r('app.color.sky_ink'):$r('app.color.ink')
     this.muted=sky?$r('app.color.sky_muted'):$r('app.color.muted')
     this.accent=sky?$r('app.color.sky_accent'):$r('app.color.accent')
-    this.chart=sky?this.accent:$r('app.color.chart')
+    this.chart=$r('app.color.chart')
     this.tint=sky?$r('app.color.sky_tint'):$r('app.color.tint')
     this.paper=sky?$r('app.color.sky_surface'):$r('app.color.surface')
     this.primaryAction=sky?$r('app.color.sky_primary_action'):$r('app.color.primary_action')

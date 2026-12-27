@@ -132,16 +132,56 @@ class UiLayoutTest {
         assertTrue(views(activity.root).none {it.contentDescription=="新建会话"})
         assertEquals("chat",activity.page)
     }
+    @Test fun companionDaysCountLocalDatesIncludingToday() {
+        val zone=java.time.ZoneId.of("America/New_York")
+        val today=java.time.LocalDate.of(2026,3,9)
+        assertEquals(1L,companionDay("2026-03-09T04:00:00.000000+00:00",zone,today))
+        assertEquals(2L,companionDay("2026-03-09T03:59:59Z",zone,today))
+        assertEquals(3L,companionDay("2026-03-08T04:59:59Z",zone,today))
+        listOf("","unknown","2026-03-10T04:00:00Z").forEach {assertNull(companionDay(it,zone,today))}
+    }
     @Test fun personalProfileUsesRealCountsAndAlignedColumns()=activity {host->
         host.navigate("profile")
-        host.showProfile(obj("user_name" to "小栖","first_chat_at" to "2026-11-01T08:00:00Z","messages" to 178,"calls" to 9,"memories" to 23))
+        val first=java.time.LocalDate.now().minusDays(27).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+        host.showProfile(obj("user_name" to "小栖","first_chat_at" to first.toString(),"messages" to 178,"calls" to 9,"memories" to 23))
         capture(host.root,"personal")
         capture(host.root,"personal-narrow",320,700)
         val labels=views(host.body).filterIsInstance<TextView>()
-        assertTrue(labels.any {it.text=="小栖"})
+        val name=labels.single {it.text=="小栖"}
+        assertNotNull(name.compoundDrawablesRelative[2])
+        assertTrue(labels.any {it.text=="相伴第 28 天" && it.visibility==View.VISIBLE})
+        val avatar=views(host.body).single {it.contentDescription=="更换头像"}
+        assertTrue(avatar.isClickable && avatar.width>=host.dp(48))
+        assertTrue(views(avatar).any {it is android.widget.ImageView && it.drawable is Glyph && !it.isClickable})
         val cells=labels.filter {it.text in listOf("178","23","9")}
         assertEquals(3,cells.size)
         assertTrue(cells.all { it.width>0 && kotlin.math.abs(it.width-cells.first().width)<=1 })
+        val longName="很长的昵称".repeat(9)
+        host.showProfile(obj("user_name" to longName,"messages" to 0,"memories" to 0,"calls" to 0))
+        capture(host.root,"personal-first-use",320,700)
+        val updated=views(host.body).filterIsInstance<TextView>()
+        assertFalse(updated.any {it.text.startsWith("相伴第") || it.text=="个人空间"})
+        val longTitle=updated.single {it.text==longName}
+        assertTrue(longTitle.lineCount<=2 && longTitle.width<host.dp(240))
+        assertNotNull(longTitle.compoundDrawablesRelative[2])
+    }
+    @Test @Config(qualifiers="w320dp-h640dp-port-night-mdpi")
+    fun profileEditsStayReachableInDarkModeWithLargeText() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
+        try {
+            activity { host ->
+                host.navigate("profile")
+                val first=java.time.LocalDate.now().minusDays(364).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+                host.showProfile(obj("user_name" to "小栖","first_chat_at" to first.toString(),"messages" to 178,"calls" to 9,"memories" to 23))
+                capture(host.root,"personal-night-large",320,640)
+                val avatar=views(host.body).single {it.contentDescription=="更换头像"}
+                val name=views(host.body).single {it.contentDescription=="修改名称，小栖"}
+                assertEquals("相伴第 365 天",name.stateDescription)
+                assertTrue(name.isClickable && name.height>=host.dp(48))
+                assertTrue(name.left-avatar.right>=host.dp(8))
+                assertTrue(name.right<=host.body.width)
+            }
+        } finally { org.robolectric.RuntimeEnvironment.setFontScale(1f) }
     }
     @Test fun historyOpensAtTheLeftAndCanFilterActualNativeRows()=activity { activity ->
         activity.settings.put("user_name","林初")
@@ -360,9 +400,9 @@ class UiLayoutTest {
             capture(scene.view,"call-connected");scene.close();val last=scene.duration.text.toString();shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3));assertEquals(last,scene.duration.text.toString())
         }finally{scene.close()}
     }
-    @Test fun usageDashboardShowsDailyChartCurrencyGroupsAndReadableTable()=activity { host ->
+    @Test fun usageDashboardCombinesCallsAndSeparatesOnlyMoney()=activity { host ->
         host.navigate("usage");host.body.removeAllViews()
-        val totals=JSONArray().put(obj("currency" to "CNY","requests" to 51,"total_tokens" to 38220,"estimated_cost" to .1264,"unknown_tokens" to 2,"unknown_cost" to 3)).put(obj("currency" to "USD","requests" to 3,"total_tokens" to 1300,"estimated_cost" to .004))
+        val totals=JSONArray().put(obj("currency" to "CNY","requests" to 51,"total_tokens" to 38220,"input_tokens" to 29820,"output_tokens" to 8400,"estimated_cost" to .1264,"unknown_tokens" to 2,"unknown_cost" to 3)).put(obj("currency" to "USD","requests" to 3,"total_tokens" to 1300,"estimated_cost" to .004))
         val groups=JSONArray().put(obj("key" to "陪伴对话","currency" to "CNY","requests" to 32,"input_tokens" to 21800,"output_tokens" to 6400,"total_tokens" to 28200,"estimated_cost" to .09)).put(obj("key" to "记忆整理","currency" to "CNY","requests" to 19,"input_tokens" to 8020,"output_tokens" to 2000,"total_tokens" to 10020,"estimated_cost" to .0364,"unknown_tokens" to 2))
         val days=JSONArray();listOf(3200,4800,0,8000,6220,10000,6000).forEachIndexed {i,n ->days.put(obj("key" to "2026-12-0${i+1}","currency" to "CNY","requests" to 7,"total_tokens" to n,"estimated_cost" to n*.000003))}
         host.renderUsageReport(host.body,"model",obj("totals" to totals,"groups" to groups),trendReport=obj("groups" to days,"from" to "2026-12-01T00:00:00+08:00","to" to "2026-12-07T23:59:00+08:00","timezone" to "Asia/Shanghai"))
@@ -371,8 +411,72 @@ class UiLayoutTest {
         val table=views(host.body).filterIsInstance<android.widget.TableLayout>().single();assertEquals(3,table.childCount)
         capture(host.body,"usage-dashboard-full",390,host.body.measuredHeight)
         assertTrue(views(host.body).filterIsInstance<TextView>().any {it.text.toString().contains("向右滑动")})
-        views(host.body).filterIsInstance<android.widget.Button>().first {it.text.toString()=="USD"}.performClick()
-        assertFalse(views(host.body).filterIsInstance<TextView>().any {it.text.toString()=="陪伴对话"})
+        val fee=views(table).filterIsInstance<TextView>().first {it.text.toString()=="费用小计"}
+        assertTrue("首屏应显示费用列",fee.right<=(table.parent as View).width)
+        fun labels()=views(host.body).filterIsInstance<TextView>().map {it.text.toString()}
+        assertTrue(labels().contains("54 次调用   ·   39,520 Token"))
+        assertTrue(labels().contains("¥0.1264\nUS$0.004"))
+        assertFalse(labels().any {it.contains("CNY")||it.contains("USD")||it.contains("未计价")})
+        views(host.body).filterIsInstance<android.widget.Button>().first {it.text.toString()=="费用 US$"}.performClick()
+        assertTrue(labels().contains("陪伴对话"))
+        assertTrue(labels().contains("54 次调用   ·   39,520 Token"))
+    }
+
+    @Test fun usageMetricButtonsRedrawDailyBarsAndReorderRows()=activity {host ->
+        host.navigate("usage");host.body.removeAllViews()
+        // 三个指标的峰值分别在第一天、第四天和最后一天，避免等比例样本掩盖图表未刷新的问题。
+        val tokens=listOf(12500,6600,9350,3500,7800,5100,8600)
+        val costs=listOf(.08,.12,.14,.21,.04,.11,.06)
+        val counts=listOf(16,12,19,11,24,9,36)
+        val days=JSONArray()
+        tokens.indices.forEach {i ->days.put(obj("key" to "2026-12-0${i+1}","currency" to "CNY",
+            "requests" to counts[i],"total_tokens" to tokens[i],"estimated_cost" to costs[i]))}
+        val totals=JSONArray().put(obj("currency" to "CNY","requests" to counts.sum(),
+            "total_tokens" to tokens.sum(),"estimated_cost" to costs.sum()))
+        host.renderUsageReport(host.body,"day",obj("totals" to totals,"groups" to days))
+        fun verify(button:String,title:String,peakDay:Int,expectedThird:Int,file:String) {
+            views(host.body).filterIsInstance<android.widget.Button>().single {it.text.toString()==button}.performClick()
+            capture(host.root,"usage-trend-$file")
+            val children=views(host.body)
+            assertTrue(children.filterIsInstance<TextView>().any {it.text.toString()=="每日趋势 · $title"})
+            val table=children.filterIsInstance<android.widget.TableLayout>().single()
+            assertEquals("2026-12-0$peakDay",views(table.getChildAt(1)).filterIsInstance<TextView>().first().text.toString())
+            val chart=children.filterIsInstance<UsageChart>().first()
+            val image=Bitmap.createBitmap(chart.width,chart.height,Bitmap.Config.ARGB_8888)
+            chart.draw(Canvas(image))
+            val heights=IntArray(image.width) {x->(0 until image.height).count {y->image.getPixel(x,y)==Palette.trendBar}}
+            image.recycle()
+            assertTrue(heights.max()>chart.height/2)
+            assertEquals(expectedThird,heights.indexOf(heights.max())*3/chart.width)
+        }
+        verify("费用","费用（¥）",4,1,"cost")
+        verify("调用次数","调用次数",7,2,"requests")
+        verify("Token","Token",1,0,"tokens")
+    }
+
+    @Test fun usageMergesMissingPricesWithoutInventingCosts()=activity {host ->
+        val missing=obj("key" to "聊天","currency" to "","requests" to 699,"total_tokens" to 979976,
+            "unknown_tokens" to 172,"unknown_cost" to 699,"estimated_cost" to 0)
+        val priced=obj("key" to "聊天","currency" to "CNY","requests" to 13,"total_tokens" to 21671,
+            "unknown_tokens" to 3,"unknown_cost" to 0,"estimated_cost" to .27237)
+        fun show(rows:JSONArray):List<String> {
+            host.body.removeAllViews()
+            host.renderUsageReport(host.body,"model",obj("totals" to rows,"groups" to rows,"historical_estimates" to JSONArray().put(priced)))
+            return views(host.body).filterIsInstance<TextView>().map {it.text.toString()}
+        }
+        val all=show(JSONArray().put(missing).put(priced))
+        capture(host.root,"usage-merged")
+        assertTrue(all.contains("712 次调用   ·   1,001,647 Token"))
+        assertTrue(all.contains("费用小计 · 来自 13 次调用"))
+        assertTrue(all.contains("¥0.2724"))
+        assertEquals(1,all.count {it=="聊天"})
+        assertFalse(all.any {it.contains("未计价")||it.contains("CNY")||it.contains("未知")||it.contains("历史参考")})
+        val noPrice=show(JSONArray().put(missing))
+        assertFalse(noPrice.any {it.contains("费用") || it.contains("¥")})
+        assertTrue(noPrice.contains("699 次调用   ·   979,976 Token"))
+        val free=show(JSONArray().put(priced.put("estimated_cost",0)))
+        assertTrue(free.contains("¥0.00"))
+        assertEquals("US$0.000002",usageMoney(.000002,"USD"))
     }
 
     @Test fun historyDrawerSlidesFromTheEdgeAndKeepsCallRecordsInTheirOwnTab()=activity { host ->

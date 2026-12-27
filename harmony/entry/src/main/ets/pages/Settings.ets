@@ -9,6 +9,7 @@ import { BackTitle, Action, OptionRow, Segments, toast, confirm, failure, danger
 import { hasPortrait } from '../core/Portrait'
 import { PortraitEditor } from './Portrait'
 import { Usage } from './Usage'
+import { companionDayText } from '../core/ProfileSummary'
 import { gutter, headerHeight, barPadding, panelStyle, choose } from './Kit'
 
 const titles: Record<string,string>={'home':'个人主页','more':'更多','connect':'个人服务','privacy':'隐私设置','voice':'通话设置','portrait':'通话形象','app':'应用设置',
@@ -284,10 +285,7 @@ export struct Settings {
   }
   private displayName(): string { return str(this.identity,'user_name').trim() || '栖伴用户' }
   private since(): string {
-    const first=str(this.profile,'first_chat_at')
-    if (!first) return '个人空间'
-    const day=new Date(first)
-    return '初次聊天  '+day.getFullYear()+'年'+(day.getMonth()+1)+'月'+day.getDate()+'日'
+    return companionDayText(str(this.profile,'first_chat_at'))
   }
   @Builder
   stat(title: string, key: string) {
@@ -339,26 +337,38 @@ export struct Settings {
   }
   @Builder
   home() {
-    Row({space:16}) {
-      Stack() {
-        if (str(this.identity,'user_avatar')) {
-          Image('data:image/jpeg;base64,'+str(this.identity,'user_avatar')).width(64).height(64).objectFit(ImageFit.Cover).borderRadius(32)
-        } else if (str(this.identity,'user_name').trim()) {
-          Text(Array.from(this.displayName())[0]).fontSize(27).fontColor(colorsFor(this.skyTheme).accent).fontWeight(FontWeight.Medium)
-        } else { SymbolGlyph($r('sys.symbol.person')).fontSize(28).fontColor([colorsFor(this.skyTheme).accent]) }
-      }.width(64).height(64).borderRadius(32).backgroundColor(colorsFor(this.skyTheme).tint)
+    Row({space:12}) {
+      // 相机只提示头像可修改，手势统一由外层处理，长按头像仍能恢复默认。
+      Stack({alignContent:Alignment.BottomEnd}) {
+        Stack() {
+          if (str(this.identity,'user_avatar')) {
+            Image('data:image/jpeg;base64,'+str(this.identity,'user_avatar')).width(64).height(64).objectFit(ImageFit.Cover).borderRadius(32)
+          } else if (str(this.identity,'user_name').trim()) {
+            Text(Array.from(this.displayName())[0]).fontSize(27).fontColor(colorsFor(this.skyTheme).accent).fontWeight(FontWeight.Medium)
+          } else { SymbolGlyph($r('sys.symbol.person')).fontSize(28).fontColor([colorsFor(this.skyTheme).accent]) }
+        }.width(64).height(64).borderRadius(32).backgroundColor(colorsFor(this.skyTheme).tint)
+          .margin({bottom:4,right:4})
+        Stack() {
+          SymbolGlyph($r('sys.symbol.camera')).fontSize(14).fontColor([colorsFor(this.skyTheme).canvas])
+        }.width(26).height(26).borderRadius(13).backgroundColor(colorsFor(this.skyTheme).primaryAction)
+          .border({width:2,color:colorsFor(this.skyTheme).canvas}).hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+      }.width(68).height(68).accessibilityGroup(true)
         .accessibilityText(str(this.identity,'user_avatar')?'更换头像，长按恢复默认头像':'更换头像')
         .gesture(GestureGroup(GestureMode.Exclusive,
           LongPressGesture().onAction(()=>this.restoreAvatar()),
           TapGesture().onAction(()=>this.chooseAvatar())))
-      Row({space:8}) {
-        Column({space:6}) {
-        Text(this.displayName()).fontSize(23).fontWeight(FontWeight.Bold).fontColor(colorsFor(this.skyTheme).ink)
-          .maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
-        Text(this.since()).fontSize(14).fontColor(colorsFor(this.skyTheme).muted)
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(16).fontColor([colorsFor(this.skyTheme).muted])
-      }.layoutWeight(1).constraintSize({minHeight:56}).accessibilityText('修改名称，'+this.displayName())
+      Column({space:6}) {
+        Flex({alignItems:ItemAlign.Center}) {
+          Text(this.displayName()).fontSize(23).fontWeight(FontWeight.Bold).fontColor(colorsFor(this.skyTheme).ink)
+            .maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis}).flexShrink(1)
+          SymbolGlyph($r('sys.symbol.pencil_line')).fontSize(17).fontColor([colorsFor(this.skyTheme).muted])
+            .margin({left:8}).flexShrink(0).accessibilityLevel('no')
+        }.width('100%').height('auto')
+        if (this.since()) {
+          Text(this.since()).fontSize(14).fontColor(colorsFor(this.skyTheme).muted)
+        }
+      }.layoutWeight(1).constraintSize({minHeight:56}).alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Center)
+        .accessibilityGroup(true).accessibilityText('修改名称，'+this.displayName()+(this.since()?'，'+this.since():''))
         .onClick(()=>{if(!this.busy && !this.pendingAvatar){this.nameDraft=str(this.identity,'user_name');this.editingName=true}})
         .bindSheet($$this.editingName,this.nameEditor(),panelStyle())
     }.width('100%').alignItems(VerticalAlign.Center).padding({top:12,bottom:10})

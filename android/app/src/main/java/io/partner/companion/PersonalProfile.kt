@@ -11,6 +11,16 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+// 相遇当天算第 1 天。使用设备当地日历日期，跨午夜和夏令时都不按 24 小时折算。
+internal fun companionDay(firstChatAt:String, zone:ZoneId = ZoneId.systemDefault(), today:LocalDate = LocalDate.now(zone)):Long? {
+    val first=runCatching { Instant.parse(firstChatAt).atZone(zone).toLocalDate() }.getOrNull() ?: return null
+    return if(first.isAfter(today)) null else ChronoUnit.DAYS.between(first,today)+1
+}
 
 fun MainActivity.applyProfile(value:JSONObject) {
     if(value.has("user_name"))settings.put("user_name",value.optString("user_name"))
@@ -115,7 +125,16 @@ fun MainActivity.showProfile(summary:org.json.JSONObject?=null) {
     body.removeAllViews()
     setToolbar("个人主页")
     val identity=row().apply { setPadding(dp(4),dp(12),dp(4),dp(20)) }
+    // 图片异步刷新时仅替换内层头像。角标与整张头像使用同一个点击和长按区域。
+    val face=FrameLayout(this)
     val avatar=FrameLayout(this).apply {
+        addView(face,FrameLayout.LayoutParams(dp(64),dp(64),Gravity.TOP or Gravity.START))
+        val camera=icon("camera",Palette.onAccent,26).apply {
+            background=rounded(Palette.accent,13).apply { setStroke(dp(2),Palette.canvas) }
+            setPadding(dp(5),dp(5),dp(5),dp(5))
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        addView(camera,FrameLayout.LayoutParams(dp(26),dp(26),Gravity.BOTTOM or Gravity.END))
         contentDescription="更换头像"
         isFocusable=true
         setOnClickListener { chooseProfileAvatar() }
@@ -125,18 +144,18 @@ fun MainActivity.showProfile(summary:org.json.JSONObject?=null) {
             true
         }
     }
-    identity.addView(avatar,LinearLayout.LayoutParams(dp(64),dp(64)).apply {rightMargin=dp(16)})
+    identity.addView(avatar,LinearLayout.LayoutParams(dp(68),dp(68)).apply {marginEnd=dp(12)})
     val title=label("",23,true).apply {maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
-    val since=caption("个人空间")
+    val since=caption("").apply { visibility=View.GONE }
     val info=column().apply {
-        addView(title)
+        addView(title,LinearLayout.LayoutParams(-2,-2))
         addView(since)
         minimumHeight=dp(56);gravity=Gravity.CENTER_VERTICAL
         isFocusable=true;contentDescription="修改名称"
         background=ripple()
         setOnClickListener {editProfileName()}
     }
-    title.setCompoundDrawables(null,null,Glyph("chevron",Palette.muted).apply {setBounds(0,0,dp(17),dp(17))},null)
+    title.setCompoundDrawablesRelative(null,null,Glyph("pencil",Palette.muted,1.9f).apply {setBounds(0,0,dp(18),dp(18))},null)
     title.compoundDrawablePadding=dp(8)
     identity.addView(info,LinearLayout.LayoutParams(0,-2,1f));body.addView(identity)
     fun renderName(raw:String) {
@@ -144,7 +163,7 @@ fun MainActivity.showProfile(summary:org.json.JSONObject?=null) {
         title.text=name
         info.contentDescription="修改名称，$name"
         avatar.contentDescription=if(userAvatar.isEmpty())"更换头像" else "更换头像，长按恢复默认头像"
-        bindProfileAvatar(avatar,raw,userAvatar,64)
+        bindProfileAvatar(face,raw,userAvatar,64)
     }
     renderName(settings.optString("user_name"))
     val stats=row().apply {
@@ -181,8 +200,11 @@ fun MainActivity.showProfile(summary:org.json.JSONObject?=null) {
     fun renderSummary(me:org.json.JSONObject?) {
         if(me!=null){applyProfile(me);renderName(settings.optString("user_name"))}
         if(me!=null && me.has("messages")){
-            val first=runCatching {java.time.Instant.parse(me.optString("first_chat_at")).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}.getOrNull()
-            if(first!=null)since.text="初次聊天  ${first.year}年${first.monthValue}月${first.dayOfMonth}日"
+            companionDay(me.optString("first_chat_at"))?.let { day ->
+                since.text="相伴第 ${day} 天"
+                since.visibility=View.VISIBLE
+                info.stateDescription=since.text
+            }
             listOf("messages" to "发出消息","memories" to "长期记忆","calls" to "接通电话").forEach {(key,text)->
                 val group=column().apply {gravity=android.view.Gravity.CENTER_HORIZONTAL}
                 group.addView(label(me.optString(key,"—"),22,true).apply {

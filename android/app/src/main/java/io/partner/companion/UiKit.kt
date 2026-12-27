@@ -30,6 +30,8 @@ object Palette {
     val accentText get()=tone(0x30353B,0xE6E8EC,0x154E86,0xC6E4FF)
     val soft get()=tone(0xECEEF1,0x32363C,0xDCEEFF,0x2B4C6C)
     val chart get()=tone(0x505966,0xB8C2CE,0x3978B6,0x99CDFB)
+    val trendBar get()=tone(0x3978DE,0x79AFFF)
+    val trendSelected get()=tone(0x1752B4,0xB4D5FF)
     val inset get()=tone(0xF4F6F6,0x282C31,0xE8F1FA,0x243E56)
     val line get()=tone(0xDFE3E4,0x41464E,0xD5E2EE,0x425D74)
     val sentBubble get()=tone(0xD9E7FC,0x2D486B,0x2B6CAF,0x285C91)
@@ -90,6 +92,10 @@ class Glyph(private val name:String,private val color:Int=Palette.ink,private va
             "close"->{line(6f,6f,18f,18f);line(18f,6f,6f,18f)}
             "back"->{line(14f,5f,7f,12f);line(7f,12f,14f,19f)}
             "chevron"->{line(9f,6f,15f,12f);line(15f,12f,9f,18f)}
+            "pencil"->{
+                path { moveTo(4f,15.5f);lineTo(15.5f,4f);quadTo(17f,2.5f,18.5f,4f);lineTo(20f,5.5f);quadTo(21.5f,7f,20f,8.5f);lineTo(8.5f,20f);lineTo(3f,21f);close() }
+                line(14f,5.5f,18.5f,10f)
+            }
             "send"->{line(12f,19f,12f,5f);line(6f,11f,12f,5f);line(12f,5f,18f,11f)}
             "stop"->{p.style=Paint.Style.FILL;canvas.drawRoundRect(6f,6f,18f,18f,3f,3f,p)}
             "keyboard"->{canvas.drawRoundRect(2f,5f,22f,19f,3f,3f,p);for(x in listOf(6f,10f,14f,18f)){line(x,9f,x,10f)};line(6f,15f,18f,15f)}
