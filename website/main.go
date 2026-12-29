@@ -65,7 +65,7 @@ var screenshots = []string{
 	"login", "navigation", "connection", "protocol", "model", "binding", "verify",
 	"routing", "robot", "memory", "lab", "voice", "search", "trace-demo",
 	"story-chat", "story-memory", "story-drawer", "android-download",
-	"personal", "portrait", "pause", "billing", "usage",
+	"personal", "portrait", "pause", "billing", "usage", "admin-ark-setup",
 	"ark-permissions", "speech-activate", "speech-key", "speech-voice",
 	"github-settings", "github-registry", "github-package", "github-workflow",
 	"harmony-auto", "harmony-csr", "harmony-certificate", "harmony-device", "harmony-profile", "harmony-build", "harmony-release",

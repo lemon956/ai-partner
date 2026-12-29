@@ -9,7 +9,8 @@ python3 scripts/image_compose.py --check
 (
   cd website
   export GOWORK=off
-  go test ./...
+  # 指南和截图位于 website 模块之外，Go 的测试缓存无法可靠感知这些文件的变化。
+  go test -count=1 ./...
   go run . -repo "$repo" -version "$version"
 )
 python3 scripts/image_compose.py --repository "$repo" --output website/dist/compose.yaml
