@@ -56,4 +56,8 @@ config/*.local.*
 .vscode/
 .kotlin/
 docs/testing/evidence/
+# 记忆实验室导出的报告只在本地保存，兼顾另存到仓库其他目录的文件。
+/docs/memory-test/
+栖伴记忆评测-*.md
+栖伴记忆评测-*.json
 /10
