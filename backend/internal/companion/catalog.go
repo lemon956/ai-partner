@@ -481,19 +481,24 @@ func (s *Store) SaveCatalog(ctx context.Context, c ModelCatalog) error {
 		return err
 	}
 	return s.transaction(ctx, func(tx *sql.Tx) error {
-		var rev int64
-		if err := tx.QueryRowContext(ctx, "SELECT revision FROM model_catalog_meta WHERE id=1 FOR UPDATE").Scan(&rev); err != nil {
-			return err
-		}
-		if c.Revision != rev {
-			return ConfigConflictError{}
-		}
-		if err := writeCatalog(ctx, tx, c); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, "UPDATE model_catalog_meta SET revision=revision+1 WHERE id=1")
-		return err
+		return saveCatalogTx(ctx, tx, c)
 	})
+}
+
+// 调用方先校验目录。版本检查和写入共用数据库事务，方便接入流程在提交前保存密钥。
+func saveCatalogTx(ctx context.Context, tx *sql.Tx, c ModelCatalog) error {
+	var rev int64
+	if err := tx.QueryRowContext(ctx, "SELECT revision FROM model_catalog_meta WHERE id=1 FOR UPDATE").Scan(&rev); err != nil {
+		return err
+	}
+	if c.Revision != rev {
+		return ConfigConflictError{}
+	}
+	if err := writeCatalog(ctx, tx, c); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE model_catalog_meta SET revision=revision+1 WHERE id=1")
+	return err
 }
 
 func (s Settings) applyBinding(role string, b ModelBinding) Profile {

@@ -6,3 +6,7 @@
 .robot-workspace{display:grid;grid-template-columns:minmax(200px,260px) minmax(0,1fr);gap:28px;align-items:start}.robot-list{display:flex;flex-direction:column;gap:8px}.robot-list>button{display:flex;align-items:center;gap:12px;text-align:left;padding:14px 12px;border:0;border-radius:18px;background:transparent;color:inherit;min-height:72px}.robot-list>button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-text)}.robot-list>button>span:nth-child(2){flex:1;min-width:0}.robot-list strong,.robot-list small{display:block;overflow-wrap:anywhere}.robot-list small{margin-top:6px;color:var(--muted,#5d6b63)}.robot-editor{min-width:0}.robot-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.robot-editor-heading h3{margin:8px 0 20px}.robot-editor .persona-presets{margin-top:18px}@media(max-width:800px){.robot-workspace{grid-template-columns:1fr;gap:20px}.robot-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
 
 .robot-editor .robot-user-name{display:grid;gap:8px;margin-block:16px}
+
+.ark-source{display:flex;gap:4px;background:var(--bg-subtle,#f2f5f3);padding:4px;border-radius:14px}
+.ark-source button{border:0;background:transparent;color:var(--text-muted);border-radius:11px;min-height:40px;flex:1;cursor:pointer;font:inherit;font-size:14px}
+.ark-source button[aria-pressed=true]{color:var(--text-primary);background:var(--bg-canvas);box-shadow:0 1px 4px #102f241a;font-weight:600}

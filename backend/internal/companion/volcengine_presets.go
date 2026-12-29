@@ -8,6 +8,8 @@ import (
 	"net/url"
 )
 
+const arkOfficialBaseURL = "https://ark.cn-beijing.volces.com/api/v3"
+
 const VolcengineStrongPreset = "volcengine-companion-strong-v1"
 const VolcengineTaskPreset = "volcengine-companion-tasks-v3"
 const VolcengineStreamPreset = "volcengine-companion-streaming-v4"
@@ -99,7 +101,7 @@ func volcenginePresets(key, speechKey string) []ServicePreset {
 		return ServicePreset{ID: id, Name: name, Description: description, DocsURL: docs, Endpoint: ModelEndpoint{ID: id, Name: name, Adapter: adapter, BaseURL: base, APIKeyEnv: endpointKey, Enabled: true}, Models: models}
 	}
 	return []ServicePreset{
-		preset("volcengine-ark", "对话、图片生成与文本向量化 · 火山方舟", "volcengine_ark", "https://ark.cn-beijing.volces.com/api/v3", "Character 陪伴；DeepSeek V4.1 用于记忆、摘要、工具、看图与 LLM 重排；保留 Pro、Lite、Kimi、GLM 可选。Seedream 生图与编辑，独立 2048 维向量。", "https://docs.volcengine.com/docs/ark/model-list?lang=zh", character, pro, lite, deepseek, kimi, glm, image, embedding),
+		preset("volcengine-ark", "对话、图片生成与文本向量化 · 火山方舟", "volcengine_ark", arkOfficialBaseURL, "Character 陪伴；DeepSeek V4.1 用于记忆、摘要、工具、看图与 LLM 重排；保留 Pro、Lite、Kimi、GLM 可选。Seedream 生图与编辑，独立 2048 维向量。", "https://docs.volcengine.com/docs/ark/model-list?lang=zh", character, pro, lite, deepseek, kimi, glm, image, embedding),
 		preset("volcengine-asr-upload", "录音转文字 · 音频分片直传 · 火山", "volcengine_asr", "https://openspeech.bytedance.com", "将本地录音经后端分片发送并返回完整文字，无需公网音频 URL 或媒体暂存。使用流式语音识别资源授权；与实时通话用途独立配置。", "https://docs.volcengine.com/docs/doubao-voice/unidirectional-streaming-automatic-speech-recognition-websocket?lang=zh", asrUpload),
 		preset("volcengine-asr-task", "录音转文字 · 异步任务 · 火山", "volcengine_asr", "https://openspeech.bytedance.com", "录音文件识别 2.0：提交服务方可访问的音频 URL，再查询结果；本地上传需另配可访问的暂存根地址。API Key 须有 volc.seedasr.auc 授权。", "https://docs.volcengine.com/docs/doubao-voice/task-submission-http-1?lang=zh", asrTask),
 		preset("volcengine-asr", "录音转文字 · 同步响应 · 火山（存量接口）", "volcengine_asr", "https://openspeech.bytedance.com", "存量账号可选接口，需单独获得 volc.bigasr.auc_turbo 授权；该接口已从控制台下线，普通新账号应优先选择异步任务预设。不能仅改资源 ID，须同时选配对应协议。", "https://docs.volcengine.com/docs/doubao-voice/access-must-read-1?lang=zh", asr),

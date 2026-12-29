@@ -49,14 +49,18 @@ type arkCandidate struct {
 	Permission      string   `json:"permission"`
 }
 type arkDiscovery struct {
-	ID          string         `json:"discovery_id"`
-	EndpointID  string         `json:"endpoint_id"`
-	Revision    int64          `json:"revision"`
-	Models      []arkCandidate `json:"models"`
-	Truncated   bool           `json:"truncated"`
-	expires     time.Time
-	fingerprint string
-	profiles    map[string]Profile
+	ID           string         `json:"discovery_id"`
+	EndpointID   string         `json:"endpoint_id"`
+	Revision     int64          `json:"revision"`
+	Models       []arkCandidate `json:"models"`
+	Truncated    bool           `json:"truncated"`
+	NewEndpoint  bool           `json:"new_endpoint,omitempty"`
+	EndpointName string         `json:"endpoint_name"`
+	planned      ModelEndpoint
+	fileRevision string
+	expires      time.Time
+	fingerprint  string
+	profiles     map[string]Profile
 }
 
 func arkConnection(e ModelEndpoint) bool {
@@ -266,10 +270,12 @@ func arkAlreadyAdded(c ModelCatalog, endpoint, remote string) bool {
 	return false
 }
 
-// 探测阶段仅列出候选模型及其已有状态，由用户选择后再进入写入流程。
+// 探测仅返回候选模型。新连接的原始密钥不进入探测缓存，导入时由后台页面再次提交并校验。
 func (s *Server) discoverArkModels(w http.ResponseWriter, r *http.Request) error {
 	var input struct {
-		EndpointID string `json:"endpoint_id"`
+		EndpointID   string `json:"endpoint_id"`
+		APIKey       string `json:"api_key"`
+		FileRevision string `json:"file_revision"`
 	}
 	if err := readInput(w, r, &input); err != nil {
 		return err
@@ -282,19 +288,39 @@ func (s *Server) discoverArkModels(w http.ResponseWriter, r *http.Request) error
 		return httpError{422, "请先配置服务连接"}
 	}
 	var e ModelEndpoint
-	for _, c := range catalog.Endpoints {
-		if c.ID == input.EndpointID {
-			e = c
-			break
-		}
-	}
-	if !e.Enabled || !arkConnection(e) {
-		return httpError{422, "请选择已保存并启用的火山方舟连接"}
-	}
 	provider := s.mediaProvider()
-	key, err := arkCredential(e, provider)
-	if err != nil {
-		return httpError{422, err.Error()}
+	var create bool
+	key := strings.TrimSpace(input.APIKey)
+	if input.APIKey != "" {
+		if input.EndpointID != "" {
+			return httpError{422, "新密钥只能用于方舟官方连接，请勿同时指定已有连接"}
+		}
+		e, create, err = s.planArkEndpoint(catalog, key, provider)
+		if err != nil {
+			return err
+		}
+		if create {
+			s.Manager.mu.RLock()
+			current := s.Manager.revision
+			s.Manager.mu.RUnlock()
+			if current != input.FileRevision {
+				return configError(ConfigConflictError{})
+			}
+		}
+	} else {
+		for _, c := range catalog.Endpoints {
+			if c.ID == input.EndpointID {
+				e = c
+				break
+			}
+		}
+		if !e.Enabled || !arkConnection(e) {
+			return httpError{422, "请选择已保存并启用的火山方舟连接"}
+		}
+		key, err = arkCredential(e, provider)
+		if err != nil {
+			return httpError{422, err.Error()}
+		}
 	}
 	address := strings.TrimRight(e.BaseURL, "/") + "/models"
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
@@ -328,9 +354,19 @@ func (s *Server) discoverArkModels(w http.ResponseWriter, r *http.Request) error
 	if json.Unmarshal(body, &data) != nil || data.Data == nil {
 		return httpError{502, "火山模型目录格式不兼容，未添加任何模型"}
 	}
-	d := arkDiscovery{ID: identifier(), EndpointID: e.ID, Revision: catalog.Revision, Models: []arkCandidate{}, expires: time.Now().Add(10 * time.Minute), fingerprint: arkFingerprint(e, key), profiles: map[string]Profile{}}
+	d := arkDiscovery{ID: identifier(), EndpointID: e.ID, EndpointName: e.Name, NewEndpoint: create, Revision: catalog.Revision, Models: []arkCandidate{}, expires: time.Now().Add(10 * time.Minute), fingerprint: arkFingerprint(e, key), profiles: map[string]Profile{}}
+	if create {
+		d.planned = e
+		d.fileRevision = input.FileRevision
+	}
 	seen := map[string]bool{}
 	for _, meta := range data.Data {
+		// 即使目录返回成功，也不把误放入模型元数据的鉴权信息带回管理端、缓存或模型库。
+		for _, value := range []string{meta.ID, meta.Name, meta.Domain, meta.Status} {
+			if value == key || strings.Contains(value, "Bearer "+key) || (len(key) >= 8 && strings.Contains(value, key)) {
+				return httpError{502, "方舟目录包含异常字段，未保存任何更改"}
+			}
+		}
 		if seen[meta.ID] {
 			continue
 		}
@@ -380,6 +416,7 @@ func (s *Server) importArkModels(w http.ResponseWriter, r *http.Request) error {
 		DiscoveryID string   `json:"discovery_id"`
 		Revision    int64    `json:"revision"`
 		IDs         []string `json:"ids"`
+		APIKey      string   `json:"api_key"`
 	}
 	if err := readInput(w, r, &input); err != nil {
 		return err
@@ -401,14 +438,27 @@ func (s *Server) importArkModels(w http.ResponseWriter, r *http.Request) error {
 		return httpError{409, "模型库已变化，请刷新探测结果后再添加"}
 	}
 	var e ModelEndpoint
-	for _, c := range catalog.Endpoints {
-		if c.ID == d.EndpointID {
-			e = c
-			break
+	var key string
+	if d.NewEndpoint {
+		if d.Revision != catalog.Revision {
+			return httpError{409, "服务列表已变化，请重新探测"}
 		}
+		e = d.planned
+		key = strings.TrimSpace(input.APIKey)
+		catalog.Endpoints = append(catalog.Endpoints, e)
+	} else {
+		if input.APIKey != "" {
+			return httpError{422, "已保存的服务不接受新密钥，请重新探测"}
+		}
+		for _, c := range catalog.Endpoints {
+			if c.ID == d.EndpointID {
+				e = c
+				break
+			}
+		}
+		key, err = arkCredential(e, s.mediaProvider())
 	}
-	key, err := arkCredential(e, s.mediaProvider())
-	if err != nil || !e.Enabled || arkFingerprint(e, key) != d.fingerprint {
+	if err != nil || key == "" || !e.Enabled || arkFingerprint(e, key) != d.fingerprint {
 		return httpError{409, "连接或密钥已变化，请重新探测"}
 	}
 	added, skipped := []string{}, []string{}
@@ -438,7 +488,12 @@ func (s *Server) importArkModels(w http.ResponseWriter, r *http.Request) error {
 		return httpError{422, "模型总数最多 64 个，请减少选择或移除不用的模型"}
 	}
 	if len(added) > 0 {
-		if err = s.Store.SaveCatalog(r.Context(), *catalog); err != nil {
+		if d.NewEndpoint {
+			err = s.saveArkSetup(r.Context(), *catalog, e, key, d.fileRevision)
+		} else {
+			err = s.Store.SaveCatalog(r.Context(), *catalog)
+		}
+		if err != nil {
 			return configError(err)
 		}
 	}

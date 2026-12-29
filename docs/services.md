@@ -117,4 +117,4 @@ Tavily 使用 `provider: tavily`、`base_url: https://api.tavily.com`。SearXNG 
 
 ## 火山方舟与豆包语音
 
-[方舟模型目录](ark-model-discovery.md)用于查找可添加的模型。豆包语音的录音识别、实时识别和语音合成需要分别核对授权，详见[通话配置](realtime-voice.md)。
+在「服务与密钥」点击[一键接入火山方舟](ark-model-discovery.md)，输入方舟 API Key 即可保存服务连接、密钥和兼容模型。豆包语音的录音识别、实时识别和语音合成需要分别核对授权，详见[通话配置](realtime-voice.md)。

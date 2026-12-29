@@ -169,7 +169,15 @@ export default function ModelCatalogPanel({ active=true, navigate, secretField, 
     hint={page==='apis'?'保存服务及其新增预设模型，其他模型修改保留在草稿。':'只保存当前分类，其他分类的草稿保留。'}/>;
   const feedback=<>{error && <p className="form-error" role="alert">{error}</p>}{newer&&<div className="admin-conflict"><p>模型库发生了并行修改，草稿已保留。同步后请检查再保存。</p><button type="button" className="button secondary" onClick={()=>{if(editingDraft&&catalogDraft){const synced=synchronizeCatalogEditor(base!,catalogDraft,editingDraft,newer);setCatalogDraft(synced.outside);setEditingDraft(synced.edited);}else setDraft(mergeCatalog(base!,draft,newer).value);setBase(newer);setNewer(null);setError('');setNotice('已保留草稿并同步，请检查后保存。');}}>保留草稿并同步模型库</button></div>}{notice && <p className="catalog-notice" role="status">{notice}</p>}</>;
   return <div className="catalog-panel">
-	{showArk&&base&&<ArkModelsDialog catalog={base} pendingSecrets={pendingSecrets} capacity={64-draft.models.length} blocked={blocked||busy} close={()=>setShowArk(false)} imported={(value,count)=>{const remaining=rebaseCatalog(base,draft,value);setBase(remaining.base);setDraft(remaining.draft);setNewer(remaining.conflicts.length?value:null);saved();setNotice(`已添加 ${count} 个模型，其他草稿与用途分配已保留。`);}}/>}
+  {showArk&&base&&<ArkModelsDialog catalog={base} fileRevision={fileRevision} pendingSecrets={pendingSecrets}
+    capacity={Math.max(0,64-Math.max(base.models.length,draft.models.length))} blocked={blocked||busy}
+    close={()=>setShowArk(false)} imported={(value,count,report)=>{
+      const remaining=rebaseCatalog(base,draft,value);
+      setBase(remaining.base);setDraft(remaining.draft);setNewer(remaining.conflicts.length?value:null);
+      setQuery('');setError('');setShowPresets(false);saved();
+      const service=report.new_endpoint?'已保存「'+report.endpoint_name+'」及密钥':'已复用「'+report.endpoint_name+'」';
+      setNotice(service+'，新增 '+count+' 个模型。原有功能分配不变。');
+    }}/> }
     {!editor&&feedback}
     {issue&&!editor&&<div className="catalog-warning" role="alert"><strong>{issue.model.name}：连接配置不匹配</strong><p>{issue.message}</p>{page==='apis'&&<button type="button" className="button secondary" onClick={()=>editAPI(issue.model.endpoint_id)}>修复此服务连接</button>}</div>}
     {page==='protocols'&&<ProtocolCompatibilityPanel secretField={secretField} profiles={draft.protocol_compatibilities||[]} listedProfiles={listed.protocol_compatibilities||[]} editing={editor==='protocols'} dirty={editorDirty} begin={profiles=>beginEditor('protocols',{...draft,protocol_compatibilities:profiles})} close={cancelEditor} drivers={drivers} changed={profiles=>setDraft({...draft,protocol_compatibilities:profiles})} invalid={setCompatibilityError} footer={saveBar} busy={busy} feedback={feedback}/>}
@@ -178,11 +186,14 @@ export default function ModelCatalogPanel({ active=true, navigate, secretField, 
       openModels={()=>navigate('models')}
       openBinding={role=>{setBindingGroup(purposeGroup(role));setTargetRole(role);navigate('bindings');}}/>}
     {page === 'apis' && <>
-      <div className="catalog-toolbar"><p className="hint">{listed.endpoints.length} 个服务连接 · 密钥保存在后端</p><div className="catalog-actions"><button type="button" className="button secondary" onClick={()=>setShowPresets(!showPresets)}>从预设添加</button><button type="button" className="button primary" disabled={draft.endpoints.length>=40} onClick={()=>{const id=`api-${suffix()}`;const ref=`PARTNER_MODEL_${suffix().toUpperCase()}`;editAPI(id,{...draft,endpoints:[...draft.endpoints,{id,name:'新的服务',adapter:'explicit',auth:{type:'bearer',secret_ref:ref},base_url:'',api_key_env:ref,enabled:true}]});}}>添加服务</button></div></div>
+      <div className="catalog-toolbar"><p className="hint">{listed.endpoints.length} 个服务连接 · 密钥保存在后端</p><div className="catalog-actions"><button type="button" className="button secondary" disabled={busy||blocked} onClick={()=>setShowArk(true)}>一键接入火山方舟</button><button type="button" className="button secondary" onClick={()=>setShowPresets(!showPresets)}>从预设添加</button><button type="button" className="button primary" disabled={draft.endpoints.length>=40} onClick={()=>{const id=`api-${suffix()}`;const ref=`PARTNER_MODEL_${suffix().toUpperCase()}`;editAPI(id,{...draft,endpoints:[...draft.endpoints,{id,name:'新的服务',adapter:'explicit',auth:{type:'bearer',secret_ref:ref},base_url:'',api_key_env:ref,enabled:true}]});}}>添加服务</button></div></div>
       {showPresets && <fieldset className="profile-fields"><legend>可选服务预设</legend>
         <label>选择服务<select value={presetID} onChange={event => setPresetID(event.target.value)}>{options?.models.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <p className="hint">{selectedPreset?.description} {selectedPreset && <a href={selectedPreset.docs_url} target="_blank" rel="noreferrer">查看官方文档</a>}</p>
-        <button type="button" className="button secondary" disabled={busy || !selectedPreset} onClick={addPreset}><Plus size={16}/>配置此预设</button>
+        <div className="catalog-actions">
+          {selectedPreset?.id==='volcengine-ark'&&<button type="button" className="button primary" disabled={busy||blocked} onClick={()=>setShowArk(true)}>填写 API Key 一键接入</button>}
+          <button type="button" className="button secondary" disabled={busy || !selectedPreset} onClick={addPreset}><Plus size={16}/>{selectedPreset?.id==='volcengine-ark'?'手动配置预设':'配置此预设'}</button>
+        </div>
         <p className="hint">填写并保存预设后再分配功能用途。模型和价格可能调整，请以服务控制台为准。</p>
       </fieldset>}
       <div className="catalog-picker" aria-label="服务列表">{listed.endpoints.map(e=><article key={e.id} className="catalog-service-card"><button type="button" className="catalog-service-open" onClick={()=>editAPI(e.id)}><strong>{e.name}</strong><small>{e.base_url||'待填写地址'}</small></button><div className="catalog-card-meta"><span>{e.auth?modelAuthNames[e.auth.type]:'兼容旧连接'}</span><span>{e.enabled?'启用':'停用'} · {draft.models.filter(m=>usesConnection(m,e.id)).length} 个模型</span></div><div className="catalog-card-actions"><button type="button" className="text-button" onClick={()=>editAPI(e.id)}><Pencil size={15}/>编辑连接</button><button type="button" className="text-button danger" aria-label={`删除服务 ${e.name}`} disabled={busy} onClick={()=>setDeleting({kind:'apis',id:e.id})}><Trash2 size={15}/>删除</button></div></article>)}</div>
