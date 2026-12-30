@@ -9,7 +9,7 @@ val signingValues = Properties().apply { if (useLocalKey) signingFile.inputStrea
 android {
     namespace = "io.partner.companion"
     compileSdk = 35
-    defaultConfig { applicationId = "io.partner.companion"; minSdk = 34; targetSdk = 35; versionCode = 890; versionName = "0.8.9"; testInstrumentationRunner = "android.test.InstrumentationTestRunner" }
+    defaultConfig { applicationId = "io.partner.companion"; minSdk = 34; targetSdk = 35; versionCode = 900; versionName = "0.8.10"; testInstrumentationRunner = "android.test.InstrumentationTestRunner" }
     signingConfigs {
         if (useLocalKey) create("localRelease") {
             storeFile = signingFile.parentFile.resolve(signingValues.getProperty("storeFile"))
