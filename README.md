@@ -2,7 +2,7 @@
 
 <p align="center"><strong>有人记得你上次没走完的那条路。</strong></p>
 <p align="center">简体中文 · <a href="README.en.md">English</a></p>
-<p align="center"><a href="https://lemon956.github.io/ai-partner/">官网</a>　·　<a href="https://lemon956.github.io/ai-partner/quickstart.html">安装图解</a>　·　<a href="https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk">下载 Android APK</a>　·　<a href="https://lemon956.github.io/ai-partner/harmony-client.html">鸿蒙签名与打包</a></p>
+<p align="center"><a href="https://lemon956.github.io/ai-partner/">官网</a>　·　<a href="https://lemon956.github.io/ai-partner/quickstart.html">安装图解</a>　·　<a href="https://github.com/lemon956/ai-partner/releases/download/android-v0.8.10/partner-android.apk">下载 Android APK</a>　·　<a href="https://lemon956.github.io/ai-partner/harmony-client.html">鸿蒙签名与打包</a></p>
 
 栖伴是可以部署在自己电脑或服务器上的个人 AI 伙伴。想说话时，发一段语音，或者打个电话。隔了几天再聊，栖伴可以从你愿意留下的记忆里，接上那天的话题。
 

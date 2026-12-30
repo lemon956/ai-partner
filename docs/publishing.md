@@ -93,8 +93,8 @@ bash scripts/build_site.sh
 **Bash / Zsh · Fish**
 
 ```sh
-git tag v0.8.18
-git push origin v0.8.18
+git tag v0.8.19
+git push origin v0.8.19
 ```
 
 工作流先校验标签与应用版本，在临时数据库上验证 Linux AMD64 版的健康接口、前后台和鉴权，成功后构建并推送 Linux AMD64 与 ARM64 镜像。使用 Actions 自带的 `GITHUB_TOKEN`。标签包括版本号和 `sha-` 加提交的前 12 位，安装文件固定到版本号。核对 [Actions](https://github.com/lemon956/ai-partner/actions) 后，可执行以下命令检查镜像。
@@ -102,8 +102,8 @@ git push origin v0.8.18
 **Bash / Zsh · Fish**
 
 ```sh
-docker buildx imagetools inspect ghcr.io/lemon956/ai-partner:0.8.18
-docker pull ghcr.io/lemon956/ai-partner:0.8.18
+docker buildx imagetools inspect ghcr.io/lemon956/ai-partner:0.8.19
+docker pull ghcr.io/lemon956/ai-partner:0.8.19
 ```
 
 默认安装文件只替换应用和网关的本地构建。数据库、网关、无头浏览器、Playwright 等第三方镜像沿用各自的上游来源。网关、浏览器等均为可选项。

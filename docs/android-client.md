@@ -1,10 +1,10 @@
 # Android 客户端
 
-[下载 Android 0.8.9 安装包](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk) · [SHA-256 校验文件](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk.sha256?download=1) · [历史版本与源码](https://github.com/lemon956/ai-partner/releases)
+[下载 Android 0.8.10 安装包](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.10/partner-android.apk) · [SHA-256 校验文件](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.10/partner-android.apk.sha256?download=1) · [历史版本与源码](https://github.com/lemon956/ai-partner/releases)
 
 适用于 **Android 14 及以上**。使用原生鸿蒙请查看[鸿蒙签名与打包图解](harmony-client.md)。
 
-> Android 0.8.9 支持新版抽屉、个人主页和 3D 通话。建议配合[服务端 0.8.18](quickstart.md)使用。已安装官方 0.8.8 的用户可直接覆盖安装。
+> Android 0.8.10 在发送消息后自动滚动到新消息，聊天中可查看设备操作进度和结果。用量趋势图支持切换 Token、费用和调用次数。建议配合[服务端 0.8.19](quickstart.md)使用。已安装官方 0.8.9 的用户可直接覆盖安装。
 
 ## 安装与更新
 
@@ -13,7 +13,7 @@
 
 ![栖伴 GitHub Release 的 Assets，下载 APK 和同名校验文件](images/setup/android-download.png)
 
-截图来源为[栖伴在 GitHub Releases 发布的 Android 安装包](https://github.com/lemon956/ai-partner/releases/tag/android-v0.8.9)。
+截图来源为[栖伴在 GitHub Releases 发布的 Android 安装包](https://github.com/lemon956/ai-partner/releases/tag/android-v0.8.10)。
 
 3. 准备[已部署的服务](quickstart.md)、服务地址和个人访问令牌。模型、服务商密钥、机器人和路由统一在独立的管理后台配置。
 

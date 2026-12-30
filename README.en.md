@@ -2,7 +2,7 @@
 
 <p align="center"><strong>Someone who remembers the walk you never finished.</strong></p>
 <p align="center"><a href="README.md">简体中文</a> · English</p>
-<p align="center"><a href="https://lemon956.github.io/ai-partner/">Website</a> · <a href="https://lemon956.github.io/ai-partner/quickstart.html">Setup guide</a> · <a href="https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk">Download Android APK</a> · <a href="https://lemon956.github.io/ai-partner/harmony-client.html">Build for HarmonyOS</a></p>
+<p align="center"><a href="https://lemon956.github.io/ai-partner/">Website</a> · <a href="https://lemon956.github.io/ai-partner/quickstart.html">Setup guide</a> · <a href="https://github.com/lemon956/ai-partner/releases/download/android-v0.8.10/partner-android.apk">Download Android APK</a> · <a href="https://lemon956.github.io/ai-partner/harmony-client.html">Build for HarmonyOS</a></p>
 
 Partner is a personal AI companion you host on your computer or server. Send a voice note, call for a chat, or come back a few days later. The memories you choose to keep can help Partner pick up where you left off.
 

@@ -1,6 +1,6 @@
 # 设置 3D 通话形象
 
-先[接通实时语音](realtime-voice.md)。使用 [Android 0.8.9](android-client.md) 和 [服务端 0.8.18](quickstart.md) 可直接试用内置形象「小芽」。原生鸿蒙目前仅在启用 `PARTNER_CALL_AVATAR=1` 的调试构建中包含形象资源。自定义形象在管理后台按机器人分配。
+先[接通实时语音](realtime-voice.md)。使用 [Android 0.8.10](android-client.md) 和 [服务端 0.8.19](quickstart.md) 可直接试用内置形象「小芽」。原生鸿蒙目前仅在启用 `PARTNER_CALL_AVATAR=1` 的调试构建中包含形象资源。自定义形象在管理后台按机器人分配。
 
 ## 先试用小芽
 
