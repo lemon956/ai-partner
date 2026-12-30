@@ -9,6 +9,18 @@ export const mcpPresets=[
 ] as const;
 export const localPresets = mcpPresets.filter(p=>'tools' in p);
 export const hostedPresets = mcpPresets.filter(p=>'source' in p);
+// 自定义连接与内置预设共用十个名额。读取工具目录之前，默认不开放任何工具。
+export function createCustomMCP(existing:MCPConnection[]):MCPConnection {
+ if(existing.length>=10)throw new Error('外部工具连接最多 10 个');
+ let n=1;
+ while(existing.some(c=>c.id==='mcp-'+n))n++;
+ return {id:'mcp-'+n,url:'',api_key_env:'',enabled:false,allowed_tools:[]};
+}
+
+export function mcpSecretName(id:string) {
+ return 'PARTNER_TOOL_MCP_'+(id||'CUSTOM').replace(/[^a-z0-9_]/gi,'_').toUpperCase()+'_KEY';
+}
+
 // 从预设生成独立的 MCP 连接配置，供用户确认地址、认证和工具权限。
 export function createMCPConnection(presetID:string,existing:MCPConnection[]):MCPConnection{
  if(existing.length>=10)throw new Error('外部工具连接最多 10 个');

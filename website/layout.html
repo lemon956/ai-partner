@@ -2,6 +2,7 @@
 <html lang="zh-Hans">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#ffffff">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Title}} · 栖伴 Partner</title>
 <meta name="description" content="栖伴是可自托管的个人 AI 陪伴助手。了解部署、管理后台、模型配置、记忆系统、实时通话和工具。">
@@ -9,6 +10,10 @@
 <link rel="stylesheet" href="assets/style.css">
 <script defer src="assets/search.js"></script>
 <script defer src="assets/site.js"></script>
+{{if eq .Group "工作原理"}}
+<link rel="stylesheet" href="assets/guides.css">
+<script defer src="assets/guides.js"></script>
+{{end}}
 </head>
 <body>
 <header><div class="wrap top">
@@ -27,14 +32,23 @@
 <aside id="sidebar" aria-label="文档导航">
 <a class="back" href="index.html">← 栖伴首页</a>
 {{$group := ""}}{{range .Pages}}{{if ne .Group $group}}<h3>{{.Group}}</h3>{{$group = .Group}}{{end}}
-<a href="{{.ID}}.html" {{if eq .ID $.ID}}aria-current="page"{{end}}>{{.Title}}</a>
+<a href="{{.ID}}.html" {{if eq .ID $.NavID}}aria-current="page"{{end}}>{{.Title}}</a>
 {{end}}</aside>
 {{if eq .ID "index"}}{{template "home.html" .}}{{else}}
 <main id="content"><div class="crumb">{{.Group}}　/　{{.Title}} <small>v{{.Version}}</small></div>
+{{if eq .NavID "admin-configuration"}}
+<nav class="model-guides" aria-label="模型接入方式">
+<a href="admin-configuration.html" {{if eq .ID "admin-configuration"}}aria-current="page"{{end}}>手动接入</a>
+<a href="ark-model-discovery.html" {{if eq .ID "ark-model-discovery"}}aria-current="page"{{end}}>火山方舟导入</a>
+</nav>
+{{else if eq .Group "移动端参考"}}
+<div class="client-guides"><a href="android-client.html">Android 客户端</a> · <a href="harmony-client.html">鸿蒙客户端</a></div>
+{{end}}
+<article data-guide="{{.ID}}">{{.Body}}</article>
+{{if .Architecture}}<script type="application/json" id="architecture">{{.Architecture}}</script>{{end}}
 {{if eq .ID "principles"}}<section class="topics" aria-label="原理专题">
 {{range .Pages}}{{if and (eq .Group "工作原理") (ne .ID "principles")}}<a href="{{.ID}}.html">{{.Title}} <span>→</span></a>{{end}}{{end}}
 </section>{{end}}
-<article>{{.Body}}</article>
 <a class="edit" href="https://github.com/{{.Repo}}/blob/main/docs/{{.ID}}.md">在 GitHub 上查看原文 ↗</a>
 <div class="pager">{{with .Prev}}<a href="{{.ID}}.html">← {{.Title}}</a>{{end}}{{with .Next}}<a href="{{.ID}}.html">{{.Title}} →</a>{{end}}</div>
 </main>

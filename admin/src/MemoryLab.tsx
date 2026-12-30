@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ChevronDown,FlaskConical,LoaderCircle,Play,Plus,Save,Trash2} from 'lucide-react';
+import {TriangleAlert,ChevronDown,FlaskConical,LoaderCircle,Play,Plus,Save,Trash2} from 'lucide-react';
 import {api} from './api';
 import {presets,step,scenarioStep,type LabUser,type Policy,type Report,type Scenario,type Step} from './memory-lab';
 import LabResults from './LabResults';
@@ -105,6 +105,9 @@ export default function MemoryLab({active,saved}:{active:boolean;saved:Policy}){
         {!!reports.length&&<button type="button" disabled={busy} aria-pressed={show} onClick={()=>switchView(true)}>实验报告 {reports.length}</button>}
       </div>}
     </div>
+    <p className="lab-cost-warning" role="note"><TriangleAlert size={17} aria-hidden="true"/>
+      <span><strong>运行评测和实验会消耗 Token，可能产生费用。</strong> 预估请求与费用、查看历史报告不会调用模型。</span>
+    </p>
     <MemoryExams active={active&&standard&&!advanced} advanced={()=>{setAdvanced(true);switchView(false)}}/>
     <MemoryBenchmark back={()=>{setAdvanced(false);switchView(false)}} visible={active&&standard&&advanced} policy={policy} onCustom={()=>{setStandard(false);switchView(false)}}/>
     {standard?null:show?<LabResults reports={reports} clear={()=>{setReports([]);switchView(false)}} edit={()=>switchView(false)}/>:

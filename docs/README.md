@@ -5,11 +5,12 @@
 ## 先聊起来
 
 1. 用[镜像安装](quickstart.md)或[从源码部署](deployment.md)启动服务。
-2. 在管理后台[接通第一个模型](admin-configuration.md)，或[从火山方舟导入](ark-model-discovery.md)。
+2. 在管理后台打开[模型接入](admin-configuration.md)，选择手动接入或火山方舟导入。
 3. [给伙伴起名字、选风格](companion-biographies.md)，在网页或手机开始对话。
 
 | 想做什么 | 去哪里看 |
 | --- | --- |
+| 在浏览器里聊 | [Web 客户端](web-client.md) |
 | 在手机上聊 | [Android 安装](android-client.md) · [鸿蒙签名与打包](harmony-client.md) · [隐私与权限](privacy-and-companions.md) |
 | 记住近况和约定 | [配置记忆](memory-settings.md) · [记忆评测](memory-lab.md) |
 | 打电话、发图片和语音 | [实时通话](realtime-voice.md) · [3D 通话形象](call-avatar.md) · [聊天媒体](chat-media.md) |
@@ -22,7 +23,7 @@
 
 ## 工作原理
 
-[一次回答的流程](principles.md) · [模型选择和降级](routing-principles.md) · [记忆更新与召回](memory.md) · [语音与打断](voice-principles.md) · [搜索与来源](search-principles.md) · [追踪与隐私](trace-principles.md)
+[系统架构](principles.md) · [记忆系统](memory.md) · [记忆评测](memory-lab.md) · [工具执行](tools-and-reminders.md) · [实时通话](voice-principles.md)
 
 ## 开发与维护
 

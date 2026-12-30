@@ -101,3 +101,8 @@
 .retrieval-trace :is(.lab-scroll,p){margin:8px 0}
 .retrieval-trace .lab-scroll{border-radius:10px;background:white}
 .memory-lab .bench-question{grid-template-columns:minmax(0,1fr)}
+
+/* 题库、单场景和自定义实验共用一条费用说明，避免只有确认时才看到费用。 */
+.memory-lab .lab-cost-warning{display:flex;align-items:flex-start;gap:9px;padding:12px 15px;background:#fff3f1;color:#a42631;border-radius:12px;font-size:14px}
+.lab-cost-warning svg{flex:none;margin-top:3px}
+.memory-lab .lab-cost-warning strong{color:inherit;font-weight:650}

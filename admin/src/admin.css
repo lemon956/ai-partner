@@ -155,7 +155,62 @@
 .mcp-presets article{display:flex;flex-direction:column;align-items:flex-start;gap:12px;background:var(--bg-inset);border-radius:22px;padding:22px;min-width:0}
 .mcp-preset-title{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.mcp-preset-title strong{font-size:16px;font-weight:600}.mcp-preset-title span{font-size:11px;color:var(--text-muted)}
 .mcp-presets article p{margin:0;font-size:13px;line-height:1.8;color:var(--text-muted)}.mcp-presets article small{color:var(--accent-text);font-size:12px}.mcp-presets article details{font-size:12px;width:100%;line-height:1.8}.mcp-presets article details p{margin:12px 0}.mcp-presets article>.button{margin-top:auto;width:100%;font-size:13px}
-.admin-app .mcp-connection{border:0;border-radius:24px;background:var(--bg-inset);padding:24px;margin:22px 0}.mcp-connection legend{font-size:15px;color:var(--text-secondary);padding:0 10px}.mcp-discovery-action{display:flex;align-items:center;gap:16px;margin:22px 0;flex-wrap:wrap}.mcp-discovery-action>.button{flex-shrink:0}.mcp-tool-list{max-height:360px;overflow:auto;padding:8px 16px;background:#ffffff8c;border-radius:18px}.mcp-tool-list>p{font-size:13px;color:#65806b}.mcp-tool-list .admin-checkbox{padding:12px 0!important;margin:0;border-bottom:1px solid #e6ece5}.mcp-tool-list strong{font-size:13px;overflow-wrap:anywhere}.mcp-tool-list small{font-size:12px;overflow-wrap:anywhere;white-space:pre-wrap}.mcp-settings>h3 small{font-size:13px;color:#7b897c}
+/* 外部连接共用页顶保存操作。添加入口始终在列表之前，启用开关和连接信息同排。 */
+.mcp-external{container-type:inline-size;border-top:1px solid var(--border);padding-top:24px}
+.mcp-toolbar,.mcp-buttons,.mcp-summary,.mcp-expand,.mcp-discovery-action,.mcp-remove,.mcp-remove button{display:flex;align-items:center;gap:10px}
+.mcp-toolbar,.mcp-discovery-action{justify-content:space-between;gap:16px;flex-wrap:wrap}
+.mcp-toolbar{margin-bottom:18px}
+.mcp-toolbar h3{font-size:17px;font-weight:600;margin:0}
+.mcp-external small{display:block;color:var(--text-muted);font-size:13px;line-height:1.6;margin-top:3px}
+.mcp-external .button{width:auto;min-height:39px;padding:8px 14px;white-space:nowrap;gap:7px;font-size:14px}
+.mcp-external .button:disabled{color:var(--text-muted);border-color:var(--border);background:var(--bg-inset)}
+.mcp-external .mcp-presets{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:16px}
+.mcp-external .mcp-presets .button{margin-top:auto}
+.mcp-empty,.mcp-selected{font-size:14px;line-height:1.7;color:var(--text-muted);padding:13px 16px;background:var(--bg-inset);border-radius:12px;margin:0}
+.mcp-connection{margin-top:12px;border:1px solid var(--border);background:var(--bg-surface,#fff);border-radius:16px}
+.mcp-summary{justify-content:space-between;padding:0 20px}
+.mcp-expand{flex:1;min-width:0;padding:16px 0;text-align:left;overflow-wrap:anywhere;color:var(--text-primary)}
+.mcp-expand strong,.mcp-discovery-action strong{font-size:15px;font-weight:600}
+.mcp-expand svg,.mcp-buttons svg{flex:none;transition:transform .18s}
+.mcp-expand svg{color:var(--accent-text)}
+.mcp-expand[aria-expanded=false] svg{transform:rotate(-90deg)}
+.mcp-buttons [aria-expanded=true] svg{transform:rotate(180deg)}
+.admin-app .mcp-enable{display:inline-flex;flex-direction:row;align-items:center;gap:8px;flex-shrink:0;cursor:pointer;font-size:13px;margin:0;padding:7px 0}
+.admin-app .mcp-enable input{appearance:none;display:block;width:38px;height:22px;flex:none;cursor:pointer;margin:0;background:#8797a5;padding:3px;border:0;border-radius:24px}
+.mcp-enable input:before{display:block;content:"";height:16px;width:16px;border-radius:50%;background:white;transition:transform .17s}
+.admin-app .mcp-enable input:checked{background:var(--accent-text)}
+.mcp-enable input:checked:before{transform:translateX(16px)}
+.mcp-body:not([hidden]){display:grid;gap:16px;margin:0 20px;padding:19px 0 12px;border-top:1px solid var(--border);grid-template-columns:minmax(0,1fr)}
+.mcp-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px}
+.mcp-fields label,.mcp-advanced label,.mcp-body .admin-secret label{display:grid;gap:8px;min-width:0}
+.mcp-body input:not([type=checkbox]),.mcp-body textarea{width:100%;min-width:0}
+.mcp-body input[aria-invalid=true]{border-color:#ad3d42}
+.mcp-external .form-error{color:#ad3d42}
+.admin-app .mcp-auth{margin:0;padding:0;align-items:center;gap:8px}
+.mcp-discovery-action{border-top:1px solid var(--border);padding-top:18px}
+.mcp-selected{overflow-wrap:anywhere;color:var(--text-secondary)}
+.mcp-tool-list{max-height:320px;overflow:auto;background:var(--bg-inset);border-radius:12px;padding:0 16px}
+.mcp-tool-list>p{font-size:13px;color:var(--text-muted);margin:12px 0}
+.mcp-tool-list .admin-checkbox{padding:11px 0;margin:0;border-top:1px solid var(--border);align-items:flex-start;gap:10px}
+.mcp-body .admin-checkbox input{flex:none;width:17px;height:17px}
+.mcp-tool-list .admin-checkbox strong{font-size:14px;overflow-wrap:anywhere}
+.mcp-tool-list .admin-checkbox small{font-size:13px;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap;margin:3px 0 0}
+.mcp-advanced{font-size:14px;color:var(--text-secondary)}
+.mcp-advanced summary{cursor:pointer;width:fit-content}
+.mcp-advanced label{margin-top:12px}
+.mcp-remove{justify-content:flex-end;border-top:1px solid var(--border);padding-top:9px}
+.mcp-remove button{font-size:13px;min-height:34px;color:#ad3d42;padding:5px 9px;gap:6px;border-radius:8px}
+.mcp-remove button:hover:not(:disabled){background:#fdf0ef}
+@container (max-width:610px){
+ .mcp-external .mcp-presets,.mcp-fields{grid-template-columns:minmax(0,1fr)}
+ .mcp-toolbar{gap:12px}
+ .mcp-buttons{width:100%;flex-wrap:wrap;gap:8px}
+ .mcp-buttons .button,.mcp-discovery-action .button{flex:1;justify-content:center;padding-inline:9px;min-height:42px;font-size:13px}
+ .mcp-discovery-action{flex-direction:column;align-items:stretch;gap:10px}
+ .mcp-summary{padding-inline:12px}
+ .mcp-body:not([hidden]){margin-inline:13px}
+ .mcp-expand{gap:6px}
+}
 @media(max-width:1100px){.mcp-presets{grid-template-columns:1fr}.mcp-presets article{gap:12px}.mcp-presets article>.button{width:auto;min-width:150px}}
 .admin-app .admin-checkbox{gap:12px}.admin-app .admin-checkbox small{color:var(--text-muted)}
 .admin-conflict{background:#fff6e6;color:#725b33;border-radius:22px;padding:22px;margin-bottom:24px;line-height:1.8}

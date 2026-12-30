@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"image/png"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -19,6 +21,29 @@ func TestGenerate(t *testing.T) {
 	}
 	if len(items) != 3 || items[2].URL != "quickstart.html#快速开始-1" || strings.Contains(string(body), "<script>") {
 		t.Error("wrong index or unsafe HTML")
+	}
+}
+
+// 主菜单按平台组织，模型接入的两个网址应共用同一个选中项。
+func TestGuideNavigation(t *testing.T) {
+	menu := map[string]page{}
+	for _, p := range navigation() {
+		menu[p.ID] = p
+	}
+	for _, id := range []string{"web-client", "android-client", "harmony-client"} {
+		if menu[id].Group != "客户端" {
+			t.Errorf("missing client guide %s", id)
+		}
+	}
+	for _, id := range []string{"privacy-and-companions", "chat-media", "ark-model-discovery"} {
+		if _, found := menu[id]; found {
+			t.Errorf("unexpected top-level guide %s", id)
+		}
+	}
+	for _, p := range pages {
+		if p.ID == "ark-model-discovery" && menu[p.NavID()].Title != "模型接入" {
+			t.Error("Ark import should use the model access tab")
+		}
 	}
 }
 
@@ -80,6 +105,118 @@ func TestGuidesAndScreenshots(t *testing.T) {
 	for file, found := range expected {
 		if !found {
 			t.Errorf("unused screenshot %s", file)
+		}
+	}
+}
+
+// 模块名也是拓扑和 Markdown 之间的连接键。禁止漏掉说明、连到不存在的
+// 模块或出现孤立节点，避免页面静默退回原文却通过文档构建。
+func TestInteractiveGuideSources(t *testing.T) {
+	data, err := os.ReadFile("architecture.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var graphs map[string]struct {
+		Title string
+		Nodes [][]any
+		Edges [][]string
+		Bands [][]any
+	}
+	if err := json.Unmarshal(data, &graphs); err != nil {
+		t.Fatal(err)
+	}
+	guides := map[string]bool{}
+	for _, p := range pages {
+		guides[p.ID] = true
+		if p.Group != "工作原理" {
+			continue
+		}
+		src, err := os.ReadFile("../docs/" + p.ID + ".md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := document(p, "owner/project", src)
+		html := string(body)
+		_, rest, found := strings.Cut(html, "</h1>\n<blockquote>")
+		labels, _, closed := strings.Cut(rest, "</blockquote>")
+		g := graphs[p.ID]
+		if !found || !closed || g.Title == "" || len(g.Bands) == 0 || len(g.Nodes) == 0 || len(g.Nodes) != strings.Count(labels, "<li><strong>") {
+			t.Fatalf("%s needs a diagram and a description for every module", p.ID)
+		}
+		delete(graphs, p.ID)
+		modules := map[string]bool{}
+		for _, node := range g.Nodes {
+			if len(node) < 6 {
+				t.Fatalf("%s incomplete module %v", p.ID, node)
+			}
+			name, ok := node[0].(string)
+			_, exists := modules[name]
+			label := regexp.MustCompile(`<li><strong>(?:<a [^>]*>)?` + regexp.QuoteMeta(name) + `(?:</a>)?</strong> [^<]`)
+			if !ok || exists || !label.MatchString(labels) {
+				t.Fatalf("%s invalid or missing module %q", p.ID, name)
+			}
+			modules[name] = false
+		}
+		for _, edge := range g.Edges {
+			if len(edge) < 3 || edge[0] == edge[1] || edge[2] == "" {
+				t.Fatalf("%s invalid edge %v", p.ID, edge)
+			}
+			for _, name := range edge[:2] {
+				if _, ok := modules[name]; !ok {
+					t.Fatalf("%s unknown module on edge %v", p.ID, edge)
+				}
+				modules[name] = true
+			}
+		}
+		for name, used := range modules {
+			if !used {
+				t.Errorf("%s disconnected module %q", p.ID, name)
+			}
+		}
+		if p.ID == "memory-lab" && (!strings.Contains(html, `id="试着判一道题"`) || !strings.Contains(html, `id="六套题库"`) || strings.Count(html, "<table>") < 3) {
+			t.Error("example and question banks need their Markdown fallbacks")
+		}
+	}
+	if len(graphs) > 0 {
+		t.Error("unused diagrams in architecture.json")
+	}
+	for old, target := range movedGuides {
+		if guides[old] || !guides[target] || link(old+".md", "owner/project") != target+".html" {
+			t.Errorf("invalid guide move %s → %s", old, target)
+		}
+	}
+}
+
+// 检查站内 Markdown 地址与锚点。外部论文和仓库源码链接无需联网校验。
+func TestGuideLinks(t *testing.T) {
+	bodies := map[string]string{}
+	for _, p := range pages {
+		src, err := os.ReadFile("../docs/" + p.ID + ".md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := document(p, "owner/project", src)
+		bodies[p.ID+".html"] = string(body)
+	}
+	links := regexp.MustCompile(`href="([^"]+)"`)
+	for name, body := range bodies {
+		for _, match := range links.FindAllStringSubmatch(body, -1) {
+			u, err := url.Parse(match[1])
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+				continue
+			}
+			if u.IsAbs() || u.Host != "" || u.Path == "compose.yaml" {
+				continue
+			}
+			file := u.Path
+			if file == "" {
+				file = name
+			}
+			target, ok := bodies[file]
+			if !ok || (u.Fragment != "" && !strings.Contains(target, `id="`+u.Fragment+`"`)) {
+				t.Errorf("%s links to missing destination %s", name, match[1])
+			}
 		}
 	}
 }

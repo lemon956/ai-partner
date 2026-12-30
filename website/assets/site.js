@@ -1,7 +1,7 @@
 const find = selector => document.querySelector(selector)
 const menu = find('.menu')
 const panel = find('#search-dialog')
-const field = find('input')
+const field = panel.querySelector('input')
 const results = find('#results')
 const sidebar = find('#sidebar')
 

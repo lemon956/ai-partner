@@ -99,9 +99,9 @@ docker compose up -d --force-recreate partner
 | 模型库 | 账号已开通的模型 ID |
 | 功能模型 | 为「日常对话」选模型 |
 
-**[继续看图配置第一个模型 →](admin-configuration.md)**
+**[模型接入 · 手动配置或导入火山方舟 →](admin-configuration.md)**
 
-验证通过后，打开 [聊天网页](http://127.0.0.1:8000/) 用 `.env` 中的 `PARTNER_ACCESS_TOKEN` 登录，发送第一条消息。看看[怎样接着上次的话题聊](companion.md)。手机可[直接下载 Android APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk)，参照[连接说明](android-client.md)登录。鸿蒙设备见[申请签名和打包图解](harmony-client.md)。
+验证通过后，打开 [聊天网页](http://127.0.0.1:8000/) 用 `.env` 中的 `PARTNER_ACCESS_TOKEN` 登录，发送第一条消息。详见 [Web 客户端](web-client.md)。看看[怎样接着上次的话题聊](companion.md)。手机可[直接下载 Android APK](https://github.com/lemon956/ai-partner/releases/download/android-v0.8.9/partner-android.apk)，参照[连接说明](android-client.md)登录。鸿蒙设备见[申请签名和打包图解](harmony-client.md)。
 
 ## 更新已安装的镜像
 
