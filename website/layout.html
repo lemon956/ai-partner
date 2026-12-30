@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="assets/style.css">
 <script defer src="assets/search.js"></script>
 <script defer src="assets/site.js"></script>
+{{if .HasCode}}<script defer src="assets/code.js"></script>{{end}}
 {{if eq .Group "工作原理"}}
 <link rel="stylesheet" href="assets/guides.css">
 <script defer src="assets/guides.js"></script>
@@ -49,6 +50,26 @@
 </nav>
 {{else if eq .Group "移动端参考"}}
 <div class="client-guides"><a href="android-client.html">Android 客户端</a> · <a href="harmony-client.html">鸿蒙客户端</a></div>
+{{end}}
+{{if .HasCode}}
+<template id="code-frame">
+<div class="code-frame">
+<div class="code-bar">
+<div class="code-shell" role="group" aria-label="选择终端，整页命令同步切换">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 7 7-7 7m9-1h7"/></svg>
+<button type="button" value="bash">Bash / Zsh</button>
+<button type="button" value="fish">Fish</button>
+</div>
+<div class="code-language">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H8Q6 4 6 7v2q0 3-3 3 3 0 3 3v2q0 3 2 3h1m6-16h1q2 0 2 3v2q0 3 3 3-3 0-3 3v2q0 3-2 3h-1"/></svg>
+</div>
+<button class="copy" type="button" aria-live="polite">
+<svg viewBox="0 0 24 24" aria-hidden="true"><g><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2"/></g><path d="m4 12 5 5L20 6"/></svg>
+<span>复制</span>
+</button>
+</div>
+</div>
+</template>
 {{end}}
 <article data-guide="{{.ID}}">{{.Body}}</article>
 {{if .Architecture}}<script type="application/json" id="architecture">{{.Architecture}}</script>{{end}}

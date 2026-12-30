@@ -92,25 +92,72 @@ article li{margin-bottom:9px}
 article :is(ul,ol){padding-left:1.5em}
 article a,.pager a,.edit:hover{color:var(--blue);text-decoration:underline;text-underline-offset:4px;text-decoration-color:#a8c8d6}
 article a[download]{font-weight:650}
-article code{background:var(--pale);padding:.18em .34em;border-radius:5px;font:14px/1.8 ui-monospace,monospace}
-article pre{background:#253d4c;padding:20px;border-radius:14px;position:relative}
-article pre code{background:none;padding:16px 0 0;display:block;overflow:auto;color:#ecf5f7}
-pre button{position:absolute;top:7px;right:15px;color:#bddfe7;font-size:13px}
-pre button:hover{color:white}
-.shell-sample{margin:17px 0;border-radius:14px;background:#253d4c;color:#e8f4f6}
-.shell-bar,.shell-bar [role=group]{display:flex;align-items:center;gap:4px}
-.shell-bar{justify-content:space-between;flex-wrap:wrap;padding:8px 12px;background:#ffffff08;border-bottom:1px solid #ffffff1c}
-.shell-bar button{font:500 14px/1.4 system-ui,sans-serif;border-radius:8px;min-height:36px;padding:6px 12px;color:#ccdfe6}
-.shell-bar button:hover{background:#ffffff11;color:white}
-.shell-bar button[aria-pressed=true]{background:#daf0f6;color:#143e53;font-weight:650}
-.shell-bar button:focus-visible{outline:2px solid #ffd599;outline-offset:1px}
-.shell-bar .copy{font-size:13px}
-article .shell-sample pre{margin:0;padding:15px 20px 18px}
-article .shell-sample code{padding:0;white-space:pre-wrap;overflow-wrap:anywhere}
-@media(max-width:500px){
- .shell-bar{padding:5px 8px}
- .shell-bar button{padding:5px 10px;min-height:40px}
- article .shell-sample pre{padding:12px}
+/* 行内参数使用淡底色。代码示例的空白由 pre 保留，软换行不改变实际命令。 */
+article code{font: .89em/1.65 ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
+article :not(pre)>code{color:#265775;background:#f0f6fa;border-radius:5px;padding:.14em .36em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+article pre,.code-frame{background:#f8fbfd;border:1px solid #dbe7ef;border-radius:14px}
+article pre{padding:16px 18px}
+article pre code{display:block;position:relative;font-size:14px;line-height:1.8;color:#293f55;tab-size:4;white-space:pre-wrap;overflow-wrap:anywhere}
+article pre code.language-text{white-space:pre;overflow-x:auto;scrollbar-width:thin}
+.code-frame{margin:18px 0;box-shadow:0 2px 4px #1c496305;transition:border-color .2s}
+.code-frame:focus-within{border-color:#89bddc}
+.code-frame pre{margin:0;background:none;border:none}
+.code-bar,.code-shell,.code-language,.code-bar .copy{display:flex;align-items:center}
+.code-bar{
+  justify-content:space-between;gap:4px;flex-wrap:wrap;padding:0 9px 0 18px;
+  border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0;
+  border-bottom:1px solid #e1eaf0;background:linear-gradient(100deg,#edf6fc,#f1f9f8);
+  font-size:13px;line-height:1.4;color:#475f70;user-select:none
+}
+.code-bar svg{height:17px;width:17px}
+.code-shell,.code-language{gap:10px;min-height:44px;font-weight:600}
+.code-shell svg,.code-language svg{color:var(--blue);stroke-width:2.2;width:19px;height:19px}
+.code-language{color:var(--blue);letter-spacing:.02em}
+.code-language svg{color:var(--green)}
+.code-bar button{border-radius:7px;transition:background .17s,color .17s;white-space:nowrap}
+.code-bar button:focus-visible{outline-offset:-2px}
+.code-shell button{position:relative;min-height:44px;min-width:44px;padding-inline:5px;color:var(--dim);font-weight:500}
+.code-shell button:hover,.code-shell [aria-pressed=true]{color:#126998}
+.code-shell [aria-pressed=true]{font-weight:650}
+.code-shell button::after{
+  content:"";position:absolute;bottom:-1px;height:2.5px;inset-inline:4px;
+  background:#2189c3;border-radius:3px;transform:scaleX(0);transition:transform .24s var(--ease)
+}
+.code-shell [aria-pressed=true]::after{transform:scaleX(1)}
+.code-bar .copy{font-weight:500;gap:6px;padding:0 9px;min-height:32px}
+.code-bar .copy:hover{background:#fff;color:var(--blue)}
+.code-bar .copy:active{background:#dceef6}
+.code-bar .copy.copied{color:#11725d;background:#ddf5eb}
+.copy:not(.copied) svg>path,.copy.copied svg g{display:none}
+.copy.copied svg>path{stroke-dasharray:24;animation:checkmark .28s var(--ease)}
+@keyframes checkmark{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+
+/* 只标记源文件的行号，长命令折行时保持对齐，复制不带行号。 */
+.code-frame .numbered{padding-left:3.6ch}
+.code-frame [data-line]{
+  display:inline-block;vertical-align:top;width:100%;
+  --continuation:min(15%,var(--indent,0ch) + 2ch);
+  padding-left:var(--continuation);text-indent:calc(-1 * var(--continuation))
+}
+.numbered [data-line]::before{
+  content:attr(data-line) / "";position:absolute;left:0;width:2ch;text-align:right;text-indent:0;
+  color:#647e90;font-size:.9em;line-height:2;user-select:none
+}
+.token-key{color:#0d67ae;font-weight:600}
+.token-string{color:#077462}
+.token-flag,.token-keyword{color:#7851b2}
+.token-flag{display:inline-block;max-width:100%;text-indent:0;vertical-align:top}
+.token-number{color:#a14910}
+.token-variable{color:#1b6095}
+.token-comment{color:#5c7282}
+@media(max-width:560px){
+ .code-frame pre,article pre{padding:13px}
+ .code-bar{padding:0 5px 0 12px}
+ .code-shell{gap:5px}
+ .code-bar .copy{min-height:40px;gap:5px}
+ article pre code{font-size:13px}
+ .code-frame .numbered{padding-left:3ch}
+ .code-frame [data-line]{--continuation:min(3ch,var(--indent,0ch) + 2ch)}
 }
 article table{display:block;overflow:auto;border-collapse:collapse;font-size:14px;overflow-wrap:normal}
 article th,article td{border:1px solid #e0e8ee;text-align:left;padding:9px 14px;min-width:8em}

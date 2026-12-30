@@ -105,6 +105,7 @@ type view struct {
 	Repo, Version string
 	Pages         []page
 	Body          template.HTML
+	HasCode       bool
 	Architecture  json.RawMessage
 	Prev, Next    *page
 }
@@ -211,7 +212,7 @@ func main() {
 	check(json.Unmarshal(graphs, &diagrams))
 	check(os.RemoveAll("dist"))
 	check(os.MkdirAll("dist/assets", 0755))
-	for _, asset := range []string{"style.css", "site.js", "guides.css", "guides.js", "leaf.svg", "campus.webp"} {
+	for _, asset := range []string{"style.css", "site.js", "code.js", "guides.css", "guides.js", "leaf.svg", "campus.webp"} {
 		data, err := os.ReadFile("assets/" + asset)
 		check(err)
 		check(os.WriteFile("dist/assets/"+asset, data, 0644))
@@ -232,6 +233,7 @@ func main() {
 			check(err)
 			body, items := document(p, *repo, src)
 			data.Body = body
+			data.HasCode = strings.Contains(string(body), "<pre>")
 			search = append(search, items...)
 			for i, item := range menu {
 				if item.ID != p.NavID() {
