@@ -35,6 +35,9 @@ func TestGuideNavigation(t *testing.T) {
 			t.Errorf("missing client guide %s", id)
 		}
 	}
+	if menu["gateway-admin"].Group != "管理后台" || menu["gateway"].Group != "部署与访问" {
+		t.Error("gateway setup and administration should be reachable from both sections")
+	}
 	for _, id := range []string{"privacy-and-companions", "chat-media", "ark-model-discovery"} {
 		if _, found := menu[id]; found {
 			t.Errorf("unexpected top-level guide %s", id)
@@ -57,6 +60,8 @@ func TestGuidesAndScreenshots(t *testing.T) {
 		"github-":          "docs.github.com",
 		"github-registry":  "github.com",
 		"android-download": "github.com",
+		"domain-register":  "cloud.tencent.com",
+		"dns-record":       "docs.dnspod.cn",
 	}
 	expected := make(map[string]bool)
 	for _, name := range screenshots {

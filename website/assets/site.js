@@ -19,6 +19,16 @@ window.addEventListener('resize', () => { if (window.innerWidth > 880) showMenu(
 const current = sidebar.querySelector('[aria-current]')
 if (current) sidebar.scrollTop = current.offsetTop - sidebar.clientHeight / 2
 
+// 窄屏下网关参数表按场景纵向阅读。列名取自文档本身，避免另维护一套端口说明。
+for (const table of document.querySelectorAll('article:is([data-guide="gateway"],[data-guide="gateway-admin"],[data-guide="lan-https"]) table')) {
+  const headers = table.tHead?.rows[0]?.cells
+  if (!headers) continue
+  for (const cell of table.querySelectorAll('tbody td')) {
+    cell.dataset.field = headers[cell.cellIndex].textContent
+  }
+  table.classList.add('gateway-fields')
+}
+
 // 从静态站构建出的索引查找页面，无需向栖伴的个人服务发送查询内容。
 function search() {
   const q = field.value.trim().toLowerCase()

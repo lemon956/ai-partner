@@ -41,6 +41,12 @@
 <a href="admin-configuration.html" {{if eq .ID "admin-configuration"}}aria-current="page"{{end}}>手动接入</a>
 <a href="ark-model-discovery.html" {{if eq .ID "ark-model-discovery"}}aria-current="page"{{end}}>火山方舟导入</a>
 </nav>
+{{else if or (eq .ID "gateway") (eq .ID "gateway-admin") (eq .ID "lan-https")}}
+<nav class="model-guides" aria-label="网关配置指南">
+<a href="gateway.html" {{if eq .ID "gateway"}}aria-current="page"{{end}}>部署准备</a>
+<a href="gateway-admin.html" {{if eq .ID "gateway-admin"}}aria-current="page"{{end}}>后台设置</a>
+<a href="lan-https.html" {{if eq .ID "lan-https"}}aria-current="page"{{end}}>设备信任</a>
+</nav>
 {{else if eq .Group "移动端参考"}}
 <div class="client-guides"><a href="android-client.html">Android 客户端</a> · <a href="harmony-client.html">鸿蒙客户端</a></div>
 {{end}}

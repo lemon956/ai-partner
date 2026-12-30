@@ -64,6 +64,8 @@ curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/a
 
 看到 `"status":"ok"` 后，在部署主机上打开 [管理后台](http://127.0.0.1:8000/admin/)。首次启动需要等待数据库就绪。
 
+**无需另装 Nginx。** 以上步骤默认仅供本机访问。要通过公网域名连接，可[配置 DNS 并启用内置 Caddy](gateway.md#公网域名-https)，或[复用已有的 Nginx](gateway.md#使用外部域名网关)。
+
 ## 4. 登录管理后台
 
 新安装时，在部署目录的 `.env` 中查看 `PARTNER_ADMIN_USERNAME` 和 `PARTNER_ADMIN_PASSWORD`，用这两项登录管理后台。第 2 步已自动生成密码。
@@ -85,7 +87,7 @@ docker compose up -d --force-recreate partner
 
 ![管理后台的账号和密码登录页，包含显示密码按钮及忘记密码说明](images/setup/login.png)
 
-远程登录请使用 [HTTPS 网关](gateway.md)或 [SSH 端口转发](deployment.md#远程访问)。个人访问令牌和模型供应商密钥都不能代替管理员密码。
+在另一台设备上访问时，按场景选择[局域网](gateway.md#局域网访问)、[只有公网 IP](gateway.md#只有公网-ip) 或[公网域名](gateway.md#公网域名-https)。已经启动网关的用户可以直接看[后台配置图解](gateway-admin.md)。个人访问令牌和模型供应商密钥都不能代替管理员密码。
 
 ## 5. 找到首次配置入口
 

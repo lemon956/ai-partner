@@ -203,5 +203,35 @@ body:has(dialog[open]){overflow:hidden}
 nav.model-guides{display:flex;gap:22px;margin:15px 0 18px;border-bottom:1px solid var(--line)}
 .model-guides a{height:auto;line-height:1.5;padding:10px 2px;color:var(--dim);font-size:15px}
 .model-guides a[aria-current]{color:var(--blue);border-color:var(--blue)}
+
+/* 网关指南的四个入口直接链接到相应部署步骤，正文在 GitHub 中仍是普通列表。 */
+article[data-guide="gateway"] > ul:first-of-type {
+  list-style:none;padding:0;display:grid;gap:10px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))
+}
+article[data-guide="gateway"] > ul:first-of-type li {margin:0}
+article[data-guide="gateway"] > ul:first-of-type a {
+  position:relative;display:block;height:100%;border-radius:13px;padding:15px 36px 15px 17px;
+  background:var(--pale);color:var(--dim);font-size:14px;line-height:1.65;text-decoration:none;
+  transition:background .18s var(--ease)
+}
+article[data-guide="gateway"] > ul:first-of-type a::after {
+  content:"↓";position:absolute;right:16px;top:13px;color:var(--blue);font-size:18px
+}
+article[data-guide="gateway"] > ul:first-of-type strong {display:block;color:var(--blue);font-size:16px;margin-bottom:3px}
+article[data-guide="gateway"] > ul:first-of-type a:is(:hover,:focus-visible) {background:var(--mint)}
+article:has(.gateway-fields) {container-type:inline-size}
+.gateway-fields td {overflow-wrap:anywhere}
+@container (max-width:620px) {
+  .gateway-fields thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .gateway-fields tbody,.gateway-fields tr,.gateway-fields td {display:block}
+  .gateway-fields tr {padding:12px 0;border-bottom:1px solid var(--line)}
+  .gateway-fields td {border:0;padding:3px 0;overflow-wrap:anywhere;line-height:1.65}
+  .gateway-fields td:first-child {color:var(--ink);font-size:15px;font-weight:650}
+  .gateway-fields tr:has(td:nth-child(3)) td:not(:first-child)::before,
+  .gateway-fields tr:only-child td:first-child::before {
+    content:attr(data-field);display:block;color:var(--dim);font-size:12px;margin-top:3px
+  }
+}
 .client-guides{margin-top:16px;color:var(--blue);font-size:14px}
 article[data-guide="memory-settings"] blockquote{border-color:#c3333d;background:#fff4f3;color:#ad2531;border-radius:0 10px 10px 0;font-size:15px}
